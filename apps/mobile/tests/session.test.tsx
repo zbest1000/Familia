@@ -366,6 +366,7 @@ describe("starting", () => {
     const answers: Record<string, object> = {
       "/users/me": { accountState: "ready", firstName: "Ada" },
       "/health-profile": { answers: {} },
+      "/medication-day": { doses: [], medications: [] },
       "/reminders/plan": { timeZone: "UTC", until: "", planned },
     };
     // eslint-disable-next-line security/detect-object-injection -- a path of our own API
@@ -389,6 +390,32 @@ describe("starting", () => {
     await act(async () => shown?.unmount());
     expect(await start()).toContain('"AuthStack"');
     expect(phone.scheduled.size).toBe(0);
+  });
+
+  it("removes everything that the features keep, and tries again if one of them can't", async () => {
+    const HEALTH = "familia.health.ada";
+    store.kept.set(HEALTH, '{"steps":{"last":null}}').set("familia.card", "1");
+    store.kept.set("familia.card.0", "{}");
+    answer((path) => json(200, path === "/users/me" ? { accountState: "ready" } : []));
+    await session.bootstrapSession();
+    // The features say what they keep when the screens are loaded.
+    await import("../src/navigation/RootNavigator");
+    const { phone } = await import("./notifications");
+    const water = { identifier: "water@", content: {}, trigger: {} } as never;
+    phone.scheduled.set("water@", water);
+    store.stuck = [HEALTH];
+    await session.signOut();
+    expect(phone.scheduled.size).toBe(0);
+    // What is left, whose it is, and that it still has to go.
+    expect([...store.kept.keys()].sort()).toEqual([
+      ...["familia.deviceId", HEALTH, "familia.sessionOver", "familia.userId"],
+    ]);
+
+    store.stuck = [];
+    vi.resetModules();
+    session = await import("../src/lib/api");
+    expect(await start()).toContain('"AuthStack"');
+    expect([...store.kept.keys()]).toEqual(["familia.deviceId"]);
   });
 
   const TOKENS = ["familia.accessToken", "familia.refreshToken", "familia.userId"];

@@ -33,9 +33,9 @@
         "android.permission.health.READ_STEPS",
         "android.permission.health.READ_SLEEP",
         "android.permission.health.READ_OXYGEN_SATURATION",
-        "android.permission.CAMERA"
         "android.permission.health.READ_WEIGHT",
-        "android.permission.health.READ_BLOOD_PRESSURE"
+        "android.permission.health.READ_BLOOD_PRESSURE",
+        "android.permission.CAMERA",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.RECEIVE_BOOT_COMPLETED"
       ],
@@ -79,7 +79,7 @@
         }
       ],
       "./plugins/with-health-connect",
-      ["@kingstinct/react-native-healthkit", { "background": false }]
+      ["@kingstinct/react-native-healthkit", { "background": false }],
       [
         "expo-notifications",
         {

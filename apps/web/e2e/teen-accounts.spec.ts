@@ -42,7 +42,11 @@ test("a teen waits, a parent confirms and later ends it", async ({ page, browser
   for (const path of ["health/conditions", "health-profile", "emergency-card", "guardians/x"]) {
     expect(await status(page, path), path).toBeGreaterThanOrEqual(400);
   }
-  for (const path of ["/records", "/home", "/me", "/checkin", "/setup/account", "/setup/family"]) {
+  for (const path of [
+    ...["/me/reminders", "/me/doctor", "/me/doctor/new", "/me/doctor/notes", "/me/emergency/code"],
+    ...["/family/sharing", "/family/shared"],
+    ...["/records", "/home", "/me", "/checkin", "/setup/account", "/setup/family"],
+  ]) {
     await page.goto(path);
     await expect(heading(page, en["teen.wait.title"])).toBeVisible();
   }

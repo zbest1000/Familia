@@ -7,6 +7,7 @@ import { api } from "../../lib/api";
 import { useLocale } from "../../lib/signed-in";
 import { openWebsite } from "../../lib/website";
 import { useGo } from "../../navigation/go";
+import { recordRoutes } from "../../records/routes";
 import {
   Button,
   Card,
@@ -27,6 +28,8 @@ import { useSend } from "./use-send";
 import { refillInWords, scheduleInWords, shownIn, zoneHere } from "./words";
 
 import type { ReactNode } from "react";
+
+const MEDICATIONS = recordRoutes("medications");
 
 /** Today's doses. The day may have changed since, so it loads again when they come back. */
 export const useToday = () =>
@@ -54,10 +57,8 @@ export function TodayScreen() {
             <Empty text={t("en", current.length > 0 ? "doses.none" : "doses.noMedications")}>
               {current.length > 0 ? null : (
                 <Button
-                  role="link"
                   label={t("en", "medications.add")}
-                  accessibilityHint={t("en", "phone.onWebsite.hint")}
-                  onPress={() => void openWebsite("/records/medications/new")}
+                  onPress={() => go.to(MEDICATIONS.add, { kind: "medications" })}
                 />
               )}
             </Empty>

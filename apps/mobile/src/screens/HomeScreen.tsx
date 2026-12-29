@@ -1,14 +1,8 @@
 import { t } from "@familia/copy";
 import { RECORD_KINDS, shownName } from "@familia/domain";
+import { isTeen } from "@familia/sdk";
 import { useIsFocused } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
-import { doseOf, t } from "@familia/copy";
-import { isCurrent, isSensitive, recordMarks } from "@familia/domain";
-import { isTeen } from "@familia/sdk";
-import { color, space } from "@familia/tokens";
-import { Card, Text } from "@familia/ui-mobile";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { entriesOf, entryAt, features } from "../features";
 import { EntryRows } from "../features/EntryRows";
@@ -67,18 +61,6 @@ export function HomeScreen() {
       }
     >
       {isHere ? <StatusBar style={isDarkSky(time) ? "light" : "dark"} /> : null}
-      <View
-        style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}
-      >
-        <Text variant="h1">
-          {me ? t("en", "home.hello", { name: me.firstName }) : t("en", "nav.home")}
-        </Text>
-        <SignOutButton />
-      </View>
-      <Text emphasis="secondary" style={{ marginTop: space.s2 }}>
-        {t("en", me && isTeen(me) ? "teen.home.intro" : "home.intro")}
-      </Text>
-
       {CARDS.map(({ key, HomeCard }) => (
         <HomeCard key={key} />
       ))}
@@ -87,7 +69,7 @@ export function HomeScreen() {
       ))}
 
       <Heading>{t("en", "home.myHealth")}</Heading>
-      <Text emphasis="secondary">{t("en", "home.intro")}</Text>
+      <Text emphasis="secondary">{t("en", isTeen(me) ? "teen.home.intro" : "home.intro")}</Text>
       {lists.failed ? (
         <LoadFailed message={lists.failed} onRetry={() => void lists.reload()} />
       ) : null}

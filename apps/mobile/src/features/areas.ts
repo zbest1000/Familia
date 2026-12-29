@@ -67,6 +67,11 @@ export const AREAS: Record<Place, Area[][]> = {
       plain("cycle", "cycle.title", "cycle.about", "/cycle"),
       plain("pregnancy", "pregnancy.title", "pregnancy.link.about", "/me/weeks"),
       plain("emergency", "emergency.title", "emergency.about", "/me/emergency"),
+      plain("reminders", "reminders.title", "reminders.about", "/me/reminders"),
+    ],
+    [
+      plain("doctor", "doctor.title", "doctor.about", "/me/doctor"),
+      plain("guardian", "teen.mine.title", "teen.mine.about", "/me/guardian"),
     ],
     [
       plain("privacy", "privacy.title", "me.privacy.about", "/me/privacy"),

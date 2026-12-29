@@ -11,7 +11,6 @@ import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { useLocale } from "../../lib/signed-in";
-import { openWebsite } from "../../lib/website";
 import { useGo } from "../../navigation/go";
 import {
   Button,
@@ -122,6 +121,7 @@ function Entries({
 }
 
 function AboutBmi({ height }: { height: Height }) {
+  const go = useGo();
   const words = () => {
     if (height === "failed") return t("en", "measurements.bmi.failed");
     if (!height) return t("en", "measurements.bmi.noHeight");
@@ -135,10 +135,8 @@ function AboutBmi({ height }: { height: Height }) {
       {height ? null : (
         <Button
           look="quiet"
-          role="link"
           label={t("en", "measurements.bmi.addHeight")}
-          accessibilityHint={t("en", "phone.onWebsite.hint")}
-          onPress={() => void openWebsite("/me/health")}
+          onPress={() => go.to("Health")}
         />
       )}
     </>

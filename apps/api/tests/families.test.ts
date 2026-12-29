@@ -731,6 +731,9 @@ describe("leaving all families", () => {
       "being restricted",
       async (me) => {
         await owner.consentRecord.deleteMany({ where: { userId: me.userId, kind: "terms" } });
+        // From before we asked for a country. An adult who was let in can't restrict their own
+        // account with a wrong birth date: see teen-accounts.test.ts.
+        await owner.user.update({ where: { id: me.userId }, data: { country: null } });
         const young = { ...DETAILS, firstName: undefined, dateOfBirth: "2015-08-09" };
         await send(me, "post", "/account/setup", young).expect(403, { error: "adults_only" });
       },

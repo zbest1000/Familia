@@ -3,6 +3,7 @@
 import { MOST_ONCE_PLAN_DAYS, MOST_PLAN_DAYS } from "@familia/domain";
 
 import { api } from "../api";
+import { atSignOut } from "../at-sign-out";
 
 import * as phone from "./phone";
 import { changesFrom, inZone, notesOf, type Note } from "./planning";
@@ -116,6 +117,12 @@ export function forget(): Promise<void> {
     await phone.clear();
   }).catch(() => undefined);
 }
+
+// It doesn't wait for a plan that is on its way, which may take as long as the API does.
+atSignOut(async () => {
+  void forget();
+  await phone.clear();
+});
 
 /**
  * They turned a reminder on. If the phone may not show any yet, it asks them. It stops doing so

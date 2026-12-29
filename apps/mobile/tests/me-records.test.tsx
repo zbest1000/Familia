@@ -296,11 +296,25 @@ describe("lab results", () => {
     expect(words()).toContain("5.1 mmol/L");
   });
 
-  it("are changed on the website", async () => {
+  it("are added in the app", async () => {
+    const goTo = vi.spyOn(alone, "navigate");
     await show(<ResultsScreen />, DETAILS);
     expect(words()).toContain("No lab results yet.");
     await press("Add a lab result");
-    expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/records/results/new");
+    expect(goTo).toHaveBeenLastCalledWith("AddResult", { kind: "results" });
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("say nothing of a sensitive one on its own screen until they press Show", async () => {
+    on("listLabResults").mockResolvedValue([SECRET, { ...SECRET, id: "s2", value: "778" }]);
+    on("getLabResult").mockResolvedValue(SECRET);
+    await show(<ResultScreen {...at("s")} />, DETAILS);
+    expect(words()).toContain("Sensitive lab result");
+    expect(words()).not.toMatch(/Secret test|77[78]|over time/);
+    await press("Show, Sensitive lab result");
+    expect(words()).toMatch(/Secret test[^]*777[^]*over time/);
+    await comeBack();
+    expect(words()).not.toMatch(/Secret test|77[78]/);
   });
 
   it("puts the oldest at the left and the highest at the top", () => {
@@ -353,6 +367,41 @@ describe("the timeline", () => {
     await type("Search", "777");
     expect(words()).toContain("Nothing found.");
     expect(LISTS.map((name) => on(name).mock.calls.length)).toEqual(asked);
+  });
+
+  it("opens the screen of each kind", async () => {
+    const goTo = vi.spyOn(alone, "navigate");
+    const base = { source: "manual", sensitivity: "sensitive", status: "active", ...MADE };
+    const day = "2026-01-02T12:00:00.000Z";
+    const none = { physical: null, mental: null, energy: null, freeText: null };
+    const measured = { kind: "heart_rate", perMinute: 61 };
+    const some: [string, object, string, string, object][] = [
+      ["listConditions", base, "Sensitive condition", "Condition", { kind: "conditions" }],
+      ["listMedications", base, "Sensitive medication", "Medication", { kind: "medications" }],
+      ["listAllergies", base, "Sensitive allergy", "Allergy", { kind: "allergies" }],
+      ["listImmunizations", base, "Sensitive vaccine", "Vaccine", { kind: "vaccines" }],
+      ["listVisits", base, "Sensitive visit", "Visit", { kind: "visits" }],
+      ["listLabResults", base, "Sensitive lab result", "Result", { kind: "results" }],
+      ["listDocuments", base, t("en", "vault.sensitive"), "Document", {}],
+      [
+        "listMeasurements",
+        { ...MADE, measuredOn: "2026-01-02", notes: null, reading: measured },
+        t("en", "measurements.value.heart_rate", { value: 61 }),
+        ...(["ChangeMeasurement", {}] as const),
+      ],
+      [
+        "listCheckIns",
+        { ...MADE, ...none, pain: null, scoredAt: day, symptoms: ["headache"] },
+        t("en", "journal.symptom.headache"),
+        ...(["OneCheckIn", {}] as const),
+      ],
+    ];
+    for (const [list, one] of some) on(list).mockResolvedValue([{ id: list, ...one }]);
+    await show(<TimelineScreen />, DETAILS);
+    for (const [id, , name, route, params] of some) {
+      await press(`Open: ${name}`);
+      expect(goTo).toHaveBeenLastCalledWith(route, { ...params, id });
+    }
   });
 
   it("can show one kind", async () => {
@@ -416,10 +465,12 @@ it("their rows open screens of the app, and those of the website still lead ther
     return String(found?.props.accessibilityLabel);
   };
   expect(row("Lab results")).not.toContain("On the website");
-  expect(row("Medications")).toContain("On the website");
+  expect(row("Connect")).toContain("On the website");
   await press(row("Timeline"));
   await press("Open: Cholesterol");
   expect(words().trim().split("\n")[0]).toBe(t("en", "results.one"));
+  await press("Change");
+  expect(field("Result").props.value).toBe("5.1");
   expect(opened).not.toHaveBeenCalled();
 });
 

@@ -56,8 +56,7 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       `${APP_NAME} is a place to keep your own health records. This is a test version, and you can use it with your own data.`,
       "Some things are still being checked. A lawyer hasn't checked these texts yet, and no health professional has checked the app. Something may go wrong, so also keep important records somewhere else.",
       "It doesn't give medical advice, and it can't tell you what you have or how to treat it. It doesn't check that what you enter is right. For questions about your health, talk to a doctor. In an emergency, call your local emergency number.",
-      "Other people who use the app can't see your health records, unless you choose to share some with people in your families. If you write a family alert, the people you send it to can read it.",
-      "Other people who use the app can't see your health records. There is one exception: the parent or guardian of someone from 13 to 17 can open their emergency card. If you write a family alert, the people you send it to can read it.",
+      "Other people who use the app can't see your health records, unless you choose to share some with people in your families. There is one exception: the parent or guardian of someone from 13 to 17 can open their emergency card. If you write a family alert, the people you send it to can read it.",
       "We don't sell your data. There are no ads and no trackers.",
       `${APP_NAME} is for adults for now, in the countries where we have opened it. In some of them, someone from 13 to 17 can also have an account, but only after a parent or legal guardian has confirmed it here. If that ends, their account is paused.`,
       "You can't yet delete your account or download all your data in the app. If you want us to delete it, write to support.",
@@ -67,16 +66,12 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
     version: "2026-12-29",
     draft: true,
     // Doses, checkups and visits can now decide when we send an email: a new use of them.
-    asksAgain: true,
-    version: "2026-12-28-2",
-    draft: true,
-    // As for the terms.
-    version: "2026-12-28-2",
-    draft: true,
-    // What is new is only about people from 13 to 17 and whoever confirms them.
-    // New: the numbers from a phone's health app. Each kind comes in only after the person turns
+    // This alone is why everyone is asked again. The rest of what is new would not ask:
+    // Sharing in a family, as for the terms.
+    // What is only about people from 13 to 17 and whoever confirms them.
+    // The numbers from a phone's health app. Each kind comes in only after the person turns
     // it on. Whether that is enough, or everyone has to agree again, is a question for the lawyer.
-    asksAgain: false,
+    asksAgain: true,
     title: "Keeping your health data",
     body: [
       "We keep what you enter and upload: conditions, medications, allergies, vaccines, visits, check-ins and documents. We also keep the text that we read from your documents, and what you tell us in the health questions.",
@@ -87,7 +82,7 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "You can change an answer or take it back in the app. We then don't keep what it was before. Our log says that your health answers were changed, and when, but not which one or what it said.",
       "The phone app can bring in numbers from Apple Health on an iPhone, or from Health Connect on an Android phone. There are six kinds: steps, sleep, heart rate, blood oxygen, weight and blood pressure. We read a kind only after you turn it on and your phone lets us. We never write anything back.",
       "The first time, the last 30 days come in, and after that what is new when you open the app. We keep the steps and the hours of sleep of each day, and the lowest and highest heart rate and blood oxygen. Each weight and blood pressure goes to your measurements.",
-      "We keep these numbers with your account, as we keep your records, and use them only to show them to you.",
+      "We keep these numbers with your account, as we keep your records, and use them only to show them to you. The weights and blood pressures are then part of your measurements, so they are also in what you choose to share of those.",
       "You can turn off a kind in the phone app at any time, under Health apps and devices. We then stop reading it, and keep what came in before. There you can also delete everything that was brought in. This can't be undone. Our log still says that it was deleted, and when, but not what the numbers were.",
       "We use your records and your answers to show them to you, and to make a summary for your doctor when you ask for one. You choose what goes into it. Your check-ins and documents are never in it.",
       "Some of what we keep, you can't see in the app yet: the text from your documents.",
@@ -113,7 +108,8 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "If you say whether you're related by blood, we keep your answer and don't show it to the other person. But if you both say yes, an alert about something that can run in families says so, and the person who gets it can then tell what you answered.",
       "Other people can then learn your name. People in your families see your first and last name, and so does someone an invite connected you with, until one of you declines. So do people who get an alert that you send, as it always has your name.",
       "You can choose to show some kinds of your records to people in your families. Nobody sees any until you do. We keep what you chose, for whom, and which kind each of them looked at and when. You can take it back at any time, but not what someone has already seen.",
-      "If you are from 13 to 17, the parent or guardian who confirmed you sees your name and age and can open your emergency card. They see nothing else that you save. You see their name, what they are to you, and when they last opened the card.",
+      "If you are from 13 to 17, the parent or guardian who confirmed you sees your name and age and can open your emergency card. They see nothing else that you save. But if you are in a family together, you can choose to share more with them.",
+      "If you have a guardian here, you see their name, what they are to you, and when they last opened the card.",
       "We keep who confirmed whom, what they said they are to each other, when, and our messages about it, also after it ends.",
       "If a guardian ends it, or can't be one any more, we tell the teen in the app and by email. While their account is paused, people in their families still see their name and age, and the alerts that they sent.",
       "On the 18th birthday of a teen, their guardian's part ends by itself. If the two don't share a family yet, we ask both whether they want to be one here.",

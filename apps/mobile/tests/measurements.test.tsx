@@ -3,7 +3,7 @@
 import { partsOfDate, todayHere, type Measurement } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
 import * as native from "react-native";
-import { Alert, Linking, StyleSheet } from "react-native";
+import { Alert, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -107,14 +107,13 @@ describe("the measurements", () => {
   });
 
   it("ask for the height only beside a weight, and lead to it", async () => {
-    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(true);
     api.listMeasurements.mockResolvedValue([three[2]]);
     await show(<MeasurementsScreen />);
     expect(api.getHealthProfile).not.toHaveBeenCalled();
     api.listMeasurements.mockResolvedValue(three);
     await show(<MeasurementsScreen />);
     await press("Go to your health answers");
-    expect(opened).toHaveBeenCalledWith("http://localhost:3001/me/health");
+    expect(goTo).toHaveBeenCalledWith("Health", undefined);
     // Without an answer nobody knows whether there is one.
     api.getHealthProfile.mockRejectedValue(new Error("offline"));
     await show(<MeasurementsScreen />);

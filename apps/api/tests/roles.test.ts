@@ -63,6 +63,10 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   Reminder: { app: "SIUD", system: "", worker: "" },
   ReminderSettings: { app: "SIUD", system: "", worker: "" },
   Session: { app: "", system: "SIU", worker: "" },
+  // Only functions read and write what someone shares. See family-sharing.test.ts.
+  SharingChoice: { app: "", system: "", worker: "" },
+  SharingIncluded: { app: "", system: "", worker: "" },
+  SharingItem: { app: "", system: "", worker: "" },
   StagedExtraction: { app: "SIUD", system: "", worker: "SIU" },
   TotpCredential: { app: "", system: "SIUD", worker: "" },
   User: { app: "SI", system: "SIU", worker: "" }, // and UPDATE, but not of every column

@@ -78,28 +78,20 @@ it("reads Apple Health only while the app is open", () => {
 describe("on Android", () => {
   const { android } = expo;
 
-  it("asks for nothing that the app doesn't use, besides the health data to come", () => {
-    // Health Connect's are declared already. Unlocking adds its own (expo-local-authentication).
-    // The camera is for a photo of a document. The person is asked when they press the button.
-    expect(android.permissions.filter((one) => !one.includes(".permission.health.READ_"))).toEqual([
-      "android.permission.CAMERA",
-    ]);
-    expect(android.permissions).toHaveLength(5);
   it("asks for nothing that the app doesn't use, and only reads health data", () => {
-    // One for each kind of src/lib/health-source.ts. Google Play wants a reason for each of them.
     // Unlocking adds its own (expo-local-authentication).
-    expect(android.permissions).toEqual(
-      ["HEART_RATE", "STEPS", "SLEEP", "OXYGEN_SATURATION", "WEIGHT", "BLOOD_PRESSURE"].map(
+    expect(android.permissions).toEqual([
+      // One for each kind of src/lib/health-source.ts. Google Play wants a reason for each of them.
+      ...["HEART_RATE", "STEPS", "SLEEP", "OXYGEN_SATURATION", "WEIGHT", "BLOOD_PRESSURE"].map(
         (kind) => `android.permission.health.READ_${kind}`,
       ),
-    );
-    // Reminders are shown by the phone, also after it was turned off and on. They may come a few
-    // minutes late, so the app doesn't ask for exact alarms, which Google allows few apps.
-    expect(android.permissions.filter((one) => !one.includes(".permission.health.READ_"))).toEqual([
+      // For a photo of a document. The person is asked when they press the button.
+      "android.permission.CAMERA",
+      // Reminders are shown by the phone, also after it was turned off and on. They may come a few
+      // minutes late, so the app doesn't ask for exact alarms, which Google allows few apps.
       "android.permission.POST_NOTIFICATIONS",
       "android.permission.RECEIVE_BOOT_COMPLETED",
     ]);
-    expect(android.permissions).toHaveLength(6);
     expect(android.blockedPermissions).toEqual([
       "android.permission.READ_EXTERNAL_STORAGE",
       "android.permission.WRITE_EXTERNAL_STORAGE",
@@ -133,7 +125,7 @@ describe("on Android", () => {
 
   it("takes photos without the microphone, and runs on a tablet that has no camera", async () => {
     const { plugins } = configFor({ config: expo });
-    const [, options] = plugins.find(([name]) => name === "expo-image-picker");
+    const [, options] = plugins.find((plugin) => plugin[0] === "expo-image-picker");
     expect(options.microphonePermission).toBe(false);
     const [withOptionalCamera] = plugins.find(
       (plugin) => typeof plugin[0] === "function" && plugin[0].name === "withOptionalCamera",
@@ -147,6 +139,8 @@ describe("on Android", () => {
       ["android.hardware.camera", "false"],
       ["android.hardware.camera.autofocus", "false"],
     ]);
+  });
+
   it("has an answer to each permission that expo-notifications wants", () => {
     const root = dirname(require.resolve("expo-notifications/package.json"));
     const read = (file) => readFileSync(join(root, "android", file), "utf8");

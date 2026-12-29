@@ -5,6 +5,7 @@ import { doseOf, t, type CopyKey } from "@familia/copy";
 import {
   isSensitive,
   knownOf,
+  RECORD_KINDS,
   visitTimeOf,
   type CheckIn,
   type OnTimeline,
@@ -12,6 +13,7 @@ import {
   type Reading,
 } from "@familia/domain";
 
+import { DOCUMENTS, recordRoutes } from "../../records/routes";
 import { api } from "../api";
 
 import { marksOf, testValue, visitInWords } from "./records";
@@ -46,6 +48,16 @@ export type TimelineKind = {
   title: CopyKey;
   load: (dates: Dates) => Promise<TimelineItem[]>;
 };
+
+/** Which screen shows one of them, and what to open it with. */
+export function screenOf(kind: Kind, id: string): [route: string, params: object] {
+  if (kind === "documents") return [DOCUMENTS.one, { id }];
+  if (kind === "measurements") return ["ChangeMeasurement", { id }];
+  if (kind === "checkIns") return ["OneCheckIn", { id }];
+  const record = RECORD_KINDS.find((one) => one === kind);
+  if (!record) throw new Error(`the timeline has no ${kind}`);
+  return [recordRoutes(record).one, { kind: record, id }];
+}
 
 type Saved = { id: string; createdAt: string; sensitivity: string };
 

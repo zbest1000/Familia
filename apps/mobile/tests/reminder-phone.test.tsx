@@ -17,7 +17,11 @@ import { phone } from "./notifications";
 import type { PlannedReminder, ReminderPlan } from "@familia/domain";
 
 const { api, saved } = vi.hoisted(() => ({
-  api: { getReminderPlan: vi.fn(), getReminders: vi.fn(), getHealthProfile: vi.fn() },
+  api: {
+    ...{ getReminderPlan: vi.fn(), getReminders: vi.fn(), getHealthProfile: vi.fn() },
+    // Home shows how many doses are left.
+    getMedicationDay: vi.fn(async () => ({ doses: [], medications: [] })),
+  },
   saved: new Set<() => void>(),
 }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));

@@ -1,5 +1,6 @@
 import { t } from "@familia/copy";
 import { addedSince, onlyWithCandidates } from "@familia/domain";
+import { isTeen } from "@familia/sdk";
 import { Card, Text } from "@familia/ui-mobile";
 import { useEffect, useState } from "react";
 
@@ -58,6 +59,7 @@ export function EmergencyScreen() {
   }
   return (
     <Screen intro={t("en", "emergency.intro")}>
+      {isTeen(me) ? <Text>{t("en", "teen.emergency.guardianSees")}</Text> : null}
       <CallNumber country={me.country} />
       {failed ? (
         <LoadFailed message={failed} onRetry={() => void reload()} />

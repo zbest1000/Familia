@@ -43,9 +43,12 @@ type After<Prefix extends string, Key = CopyKey> = Key extends `${Prefix}.${infe
   ? Rest
   : never;
 
-/** One for each of the values, which have their texts under the name of the field. */
+/**
+ * One for each of the values, which have their texts under the name of the field.
+ * `string` below spares TypeScript a comparison of all texts with all texts, which it gives up on.
+ */
 const choices = <Prefix extends string>(prefix: Prefix, values: After<Prefix>[]): Choice[] =>
-  values.map((value) => ({ value, label: `${prefix}.${value}` as CopyKey }));
+  values.map((value: string) => ({ value, label: `${prefix}.${value}` as CopyKey }));
 
 const NOT_SURE: Choice = { value: "unknown", label: "form.notSure" };
 

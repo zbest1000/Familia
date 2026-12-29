@@ -344,6 +344,7 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { userId: u.userId, timeZone: "UTC", lookedUntil: new Date() };
     const where = { userId: u.userId };
     return (await owner.reminderSettings.upsert({ where, create: data, update: {} })).userId;
+  },
   SharingChoice: async (u) => (await aSharingChoice(u)).id,
   SharingIncluded: async (u) => {
     const [choice, readerId] = [await aSharingChoice(u), (await newUser()).userId];
@@ -354,6 +355,7 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const [choice, recordId] = [await aSharingChoice(u), randomUUID()];
     await owner.sharingItem.create({ data: { choiceId: choice.id, kind: "visits", recordId } });
     return recordId;
+  },
   GuardianLink: async (u) => {
     const id = await confirmTeen(owner, u.userId, (await newUser()).userId);
     await owner.guardianLink.update({ where: { id }, data: { statement: secretOf(u) } });
@@ -367,6 +369,7 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const other = { otherUserId: (await newUser()).userId, otherName: secretOf(u) };
     const data = { userId: u.userId, kind: "confirmed", ...other };
     return (await owner.guardianNotice.create({ data })).id;
+  },
   DoctorShare: async (u) => {
     const data = {
       ...{ userId: u.userId, choice: { sections: ["notes"], items: [] } },
@@ -1080,6 +1083,7 @@ const recordToCheck = async (u: TestUser) => {
 
 /** The person confirmed the account of a teen. */
 const myTeen = async (u: TestUser) => confirmTeen(owner, (await newUser()).userId, u.userId);
+
 /** A record that a doctor wrote and its person accepted. */
 const doctorNoteOnRecord = async (u: TestUser): Promise<string> => {
   const where = { id: await F.DoctorNote(u) };

@@ -209,6 +209,8 @@ export class EmailService implements OnModuleInit {
       () => true,
       () => false,
     );
+  }
+
   /** To a teen whose guardian ended it, or can't be one any more. Never throws. */
   async notifyGuardianEnded({ to }: { to: string }): Promise<void> {
     await this.notify(to, "email.guardianEnded.subject", "email.guardianEnded.body", {

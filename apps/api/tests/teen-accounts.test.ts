@@ -4,7 +4,7 @@
 
 import { randomInt, randomUUID } from "node:crypto";
 
-import { LEGAL } from "@familia/copy";
+import { countingVersions, LEGAL } from "@familia/copy";
 import { sha256 } from "@familia/crypto";
 import {
   ageGroup,
@@ -17,6 +17,7 @@ import request from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { UserDbService } from "../src/common/user-db.service";
+import { ReminderMailService } from "../src/reminders/reminder-mail.service";
 import { DocumentSweepService } from "../src/sweep/document-sweep.service";
 
 import { createTestApp } from "./support/app";
@@ -30,7 +31,7 @@ import { bornYearsAgo, confirmTeen } from "./support/teens";
 import type { INestApplication } from "@nestjs/common";
 
 type Person = Awaited<ReturnType<typeof createUser>> & { email: string };
-type Method = "get" | "post" | "patch" | "delete";
+type Method = "get" | "post" | "put" | "patch" | "delete";
 
 const originalEnv = { ...process.env };
 const SECRET = "Quillfeather";
@@ -718,6 +719,136 @@ describe("ending it", () => {
       );
     }
     expect((await owner.guardianLink.findUniqueOrThrow({ where: { id } })).state).toBe("active");
+  });
+});
+
+describe("what a teen shares by their own choice", () => {
+  const VISIT = { sections: ["conditions"] };
+  const condition = () =>
+    owner.condition.create({
+      data: {
+        ...{ userId: teen.userId, profileId: teen.profileId, source: "manual" },
+        ...{ name: SECRET, status: "active" },
+      },
+    });
+  const shareConditions = (reader: Person) =>
+    send(teen, "put", "/sharing/person", {
+      userId: reader.userId,
+      setting: { kinds: ["conditions"], notes: false, items: [] },
+    }).expect(204);
+  const read = (reader: Person, kind = "conditions") =>
+    send(reader, "post", "/sharing/read", { userId: teen.userId, kind });
+  const sharesOf = async (guardian: Person) =>
+    (await mine(guardian)).teens.map(({ shares }: { shares: string[] }) => shares);
+
+  it("with their guardian is named to them, and is no more than for anyone else", async () => {
+    const id = await connect();
+    await condition();
+    // Being the guardian is not enough, nor is being in a family.
+    await read(grownUp).expect(404);
+    await shareFamily(owner, grownUp.userId, teen.userId);
+    expect(await sharesOf(grownUp)).toEqual([[]]);
+    await read(grownUp).expect(404);
+
+    await shareConditions(grownUp);
+    expect(await sharesOf(grownUp)).toEqual([["conditions"]]);
+    expect(JSON.stringify((await read(grownUp).expect(200)).body)).toContain(SECRET);
+    await read(grownUp, "visits").expect(404);
+
+    // The function tells nobody else, not even the teen.
+    const { terms, health_data } = countingVersions();
+    const asked = async (me: Person) =>
+      asPerson(
+        me,
+        (tx) => tx.$queryRaw<unknown[]>`
+          SELECT app.my_teen_shares(${id}, ${terms}::text[], ${health_data}::text[]) AS kinds`,
+      );
+    expect(await asked(grownUp)).toEqual([{ kinds: ["conditions"] }]);
+    for (const other of [teen, await person("Sam", 40)]) {
+      expect(await asked(other)).toEqual([{ kinds: [] }]);
+    }
+
+    process.env.FAMILY_ENABLED = "0";
+    try {
+      expect(await sharesOf(grownUp)).toEqual([[]]);
+    } finally {
+      delete process.env.FAMILY_ENABLED;
+    }
+
+    await send(teen, "post", "/blocks", { userId: grownUp.userId }).expect(204);
+    expect(await sharesOf(grownUp)).toEqual([[]]);
+    await read(grownUp).expect(404);
+  });
+
+  it("is closed to everyone while the account is paused, and is there again after", async () => {
+    const id = await connect();
+    await condition();
+    const friend = await person("Finn", 30);
+    await shareFamily(owner, friend.userId, teen.userId);
+    await shareConditions(friend);
+    const { body } = await send(teen, "post", "/doctor-shares", VISIT).expect(201);
+    const secret = { token: (body.secret.url as string).split("#")[1], code: body.secret.code };
+    const open = () => send(friend, "post", "/doctor-shares/open", secret);
+    const leave = () =>
+      send(friend, "post", "/doctor-shares/notes", {
+        ...{ ...secret, doctorName: "Dr. Test", draftId: randomUUID() },
+        items: [{ kind: "note", text: "Hello" }],
+      });
+    const schedule = { kind: "times", times: ["08:00"], weekdays: [1] };
+    await owner.reminder.create({
+      data: { userId: teen.userId, kind: "water", schedule, isOn: true, byEmail: true },
+    });
+    const past = new Date(Date.now() - 60_000);
+    await owner.reminderSettings.create({
+      data: { userId: teen.userId, timeZone: "UTC", lookedUntil: past, lookAt: past },
+    });
+    const { terms, health_data } = countingVersions();
+    const toRemind = () => owner.$queryRaw<unknown[]>`
+      SELECT * FROM app.reminders_to_look_at('', 10, ${terms}::text[], ${health_data}::text[])`;
+    const withFriend = async () => (await send(friend, "get", "/sharing/with-me")).body.length;
+
+    const works = async () => {
+      expect(JSON.stringify((await open().expect(200)).body)).toContain(SECRET);
+      await leave().expect(204);
+      await read(friend).expect(200);
+      expect(await withFriend()).toBe(1);
+      expect(await toRemind()).toEqual([{ userId: teen.userId }]);
+    };
+    await works();
+
+    await send(grownUp, "delete", `/guardians/${id}`).expect(204);
+    await open().expect(404);
+    await leave().expect(404);
+    await read(friend).expect(404);
+    expect(await withFriend()).toBe(0);
+    expect(await toRemind()).toEqual([]);
+    const mail = app.get(ReminderMailService, { strict: false });
+    await expect(mail.look(teen.userId)).rejects.toMatchObject({ response: PAUSED });
+    expect(await owner.doctorNote.count({ where: { userId: teen.userId } })).toBe(1);
+    // One for each part of the app. account-state.test.ts asks every route.
+    for (const [method, path, sent] of [
+      ["get", "/reminders/plan", undefined],
+      ["get", "/sharing", undefined],
+      ["post", "/sharing/preview", { userId: friend.userId, kind: "conditions" }],
+      ["get", "/doctor-shares", undefined],
+      ["post", `/doctor-shares/${body.share.id}/show`, undefined],
+      ["get", "/emergency/wallet", undefined],
+      ["get", "/wearables/imported", undefined],
+      ["post", "/wearables/measurements", { measurements: [] }],
+    ] as const) {
+      const res = await send(teen, method, path, sent);
+      expect([path, res.status, res.body]).toEqual([path, 403, PAUSED]);
+    }
+
+    await connect(teen, await person("Gus", 50));
+    await works();
+
+    await owner.$queryRaw`SELECT app.delete_account(${teen.userId}, ${teen.email})`;
+    await open().expect(404);
+    await leave().expect(404);
+    await read(friend).expect(404);
+    expect(await withFriend()).toBe(0);
+    expect(await toRemind()).toEqual([]);
   });
 });
 

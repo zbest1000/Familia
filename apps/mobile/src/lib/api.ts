@@ -7,7 +7,7 @@ import { randomUUID } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 
 import { reachable } from "./address";
-import { removeCardCopy } from "./me/card-copy";
+import { forgetAll } from "./at-sign-out";
 
 const baseUrl = reachable(
   (Constants.expoConfig?.extra as { apiBaseUrl?: string } | undefined)?.apiBaseUrl ??
@@ -101,16 +101,16 @@ function store(session: Session): Promise<void> {
 
 /**
  * Removes each of them, also if another one can't be removed. The next start then tries
- * again. It knows from `OVER_KEY`, which goes only when nothing is left.
+ * again. It knows from `OVER_KEY`, which goes only when nothing is left. What the features keep
+ * of the person goes with the session, and whose it is stays known until that is done.
  */
-function removeStored(): Promise<void> {
+function removeStored(userId: string | null): Promise<void> {
   return inTurn(async () => {
     await SecureStore.setItemAsync(OVER_KEY, "1").catch(() => undefined);
-    const keys = [ACCESS_KEY, REFRESH_KEY, USER_KEY];
     const removed = await Promise.allSettled([
-      ...keys.map((key) => SecureStore.deleteItemAsync(key)),
-      // What they kept here of their health goes with the session.
-      removeCardCopy(),
+      SecureStore.deleteItemAsync(ACCESS_KEY),
+      SecureStore.deleteItemAsync(REFRESH_KEY),
+      forgetAll(userId).then(() => SecureStore.deleteItemAsync(USER_KEY)),
     ]);
     if (removed.some(({ status }) => status === "rejected")) {
       throw new Error("could not remove all of the session");
@@ -131,7 +131,7 @@ export async function bootstrapSession(): Promise<{
     const isOver = (await SecureStore.getItemAsync(OVER_KEY)) !== null;
     if (access && !isOver) startSession(userId, access, refresh);
     // They signed out, and something could not be removed then. Nothing is shown before this.
-    else if (access || refresh || userId || isOver) await removeStored();
+    else if (access || refresh || userId || isOver) await removeStored(userId);
   } catch {
     // It can't be read, for example after the phone was restored from a backup, or still not
     // removed. Signing in again replaces it.
@@ -171,7 +171,7 @@ export async function setSession(args: {
 async function endHere(session: Session): Promise<void> {
   if (session !== current) return;
   current = null;
-  const removed = removeStored();
+  const removed = removeStored(session.userId);
   notify(null);
   // What can't be removed now is not used at the next start, which removes it. Only if the
   // phone can't note that either is it used again, unless the API ended the session.

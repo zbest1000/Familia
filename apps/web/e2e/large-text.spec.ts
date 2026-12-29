@@ -166,9 +166,9 @@ const FORMS = {
   "lib/pregnancy/date-form.tsx": 1,
   "lib/records/record-form.tsx": 1,
   "lib/records/record-page.tsx": 1,
+  "lib/reminders/reminder-form.tsx": 1,
   "lib/scan-code.tsx": 1,
   "lib/session.tsx": 1,
-  "lib/reminders/reminder-form.tsx": 1,
   "lib/sharing/kinds-form.tsx": 1, // for a family and for one person
   "lib/teen/confirm.tsx": 1, // opened in the test of teen accounts
 };

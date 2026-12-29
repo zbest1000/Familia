@@ -6,7 +6,8 @@ import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { useLocale } from "../../lib/signed-in";
-import { openWebsite } from "../../lib/website";
+import { useGo } from "../../navigation/go";
+import { recordRoutes } from "../../records/routes";
 import { Button, Rows, Text } from "../../ui";
 import { clockInWords } from "../daily/words";
 
@@ -136,14 +137,13 @@ function Dose({
 
 /** Where a sensitive one says its name, if there is one: no list here does. */
 export function WhichOne({ medications }: { medications: DoseMedication[] }) {
+  const go = useGo();
   if (!medications.some(isSensitive)) return null;
   return (
     <Button
       look="quiet"
-      role="link"
       label={t("en", "phone.doses.whichOne")}
-      accessibilityHint={t("en", "phone.onWebsite.hint")}
-      onPress={() => void openWebsite("/records/medications")}
+      onPress={() => go.to(recordRoutes("medications").list, { kind: "medications" })}
     />
   );
 }

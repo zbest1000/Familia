@@ -7,7 +7,7 @@ import { cleanImage, typeOfImage } from "../src/records/clean-image";
 import { JPEG, PNG, WEBP } from "./photos";
 
 const has = (bytes: Uint8Array, what: string | number[]) =>
-  Buffer.from(bytes).includes(typeof what === "string" ? what : Uint8Array.from(what));
+  Buffer.from(bytes).includes(typeof what === "string" ? what : Buffer.from(what));
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 const text = (value: string) => [...value].map((letter) => letter.charCodeAt(0));
 /** 51, 30 and 26 as fractions, as EXIF writes a place: big-endian and little-endian. */

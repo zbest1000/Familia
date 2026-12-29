@@ -148,11 +148,13 @@ describe("the texts", () => {
   });
 
   it("ask nobody again because of teen accounts", () => {
-    const old = [
-      { kind: "terms" as const, version: "2026-12-28" },
-      { kind: "health_data" as const, version: "2026-12-27-4" },
-    ];
-    expect(currentConsents(old)).toMatchObject({ terms: "current", health_data: "current" });
+    const old = [{ kind: "terms" as const, version: "2026-12-28" }];
+    expect(currentConsents(old)).toMatchObject({ terms: "current" });
+    // The text about health data came out together with reminders. Those alone ask again: see below.
+    const since = VERSIONS.health_data.findIndex(({ version }) => version === "2026-12-27-4") + 1;
+    expect(since).toBeGreaterThan(0);
+    const asking = VERSIONS.health_data.slice(since).filter(({ asksAgain }) => asksAgain);
+    expect(asking.map(({ version }) => version)).toEqual(["2026-12-29"]);
   });
 
   it("say what is kept but can't be seen or deleted yet", () => {

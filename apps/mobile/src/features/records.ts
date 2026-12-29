@@ -13,6 +13,7 @@ import type { Feature } from "./types";
 import type { CopyKey } from "@familia/copy";
 import type { RecordKind } from "@familia/domain";
 
+/** The list of lab results is in me.ts. */
 type Listed = Exclude<RecordKind, "results">;
 
 /** Opened with the kind, and `more` with `{ kind, id }`. See `recordRoutes`. */
@@ -28,7 +29,7 @@ const listOf = (kind: Listed): Feature => {
   };
 };
 
-const addTo = (kind: Listed, title: CopyKey, about: CopyKey): Feature => ({
+const addTo = (kind: RecordKind, title: CopyKey, about: CopyKey): Feature => ({
   ...{ key: kind, place: "add", title, about, params: { kind } },
   ...{ route: recordRoutes(kind).add, screen: AddRecordScreen },
 });
@@ -44,6 +45,7 @@ export const addMedication = addTo("medications", "add.medication", "add.medicat
 export const addAllergy = addTo("allergies", "add.allergy", "add.allergy.about");
 export const addVaccine = addTo("vaccines", "add.vaccine", "add.vaccine.about");
 export const addVisit = addTo("visits", "add.visit", "add.visit.about");
+export const addResult = addTo("results", "add.result", "add.result.about");
 
 export const documents: Feature = {
   ...{ key: "documents", place: "records", title: "nav.documents" },

@@ -8,6 +8,7 @@ import type {
   AccountConsent,
   Allergy,
   AnswerKey,
+  AutomaticReminderKind,
   BroughtIn,
   CareTeamFields,
   CareTeamMember,
@@ -40,6 +41,7 @@ import type {
   EndsAnswers,
   FamilyHistoryEntry,
   FamilyHistoryInput,
+  FamilySharingInput,
   GuardianNoticeKind,
   GuardianRelationship,
   HealthAnswersInput,
@@ -58,6 +60,7 @@ import type {
   NoticeKind,
   PacketChoices,
   PacketInput,
+  PersonSharing,
   PlanSide,
   Pregnancy,
   PregnancyBasis,
@@ -66,6 +69,10 @@ import type {
   PregnancyEndReason,
   RefillInput,
   RelationshipAnswer,
+  ReminderInput,
+  ReminderPlan,
+  Reminders,
+  ReminderSwitches,
   SensitiveToShare,
   SexualHealthChanges,
   SharedBy,
@@ -73,15 +80,8 @@ import type {
   SharedKind,
   SharingChoices,
   SharingView,
-  FamilySharingInput,
-  PersonSharing,
   UnprintablePlace,
   User,
-  AutomaticReminderKind,
-  ReminderInput,
-  ReminderPlan,
-  Reminders,
-  ReminderSwitches,
 } from "@familia/domain";
 
 // ─── Auth payloads ──────────────────────────────────────────────────────
@@ -1818,6 +1818,7 @@ export class FamiliaClient {
   async changeReminderSettings(input: { timeZone?: string; emails?: false }): Promise<Reminders> {
     return this.http.patch("reminders/settings", { json: input }).json();
   }
+
   // ─── Teen accounts ──────────────────────────────────────────────────────
 
   /** My guardian, the teens whose guardian I am, and what happened to that. */
@@ -1866,58 +1867,7 @@ export class FamiliaClient {
   async teenEmergencyCard(id: string): Promise<{ card: EmergencyView | null }> {
     return this.http.get(`guardians/${id}/emergency-card`).json();
   }
-}
 
-/** The address has a secret after the "#". Never log it or send it to a server. */
-export type GuardianInvite = { url: string; expiresAt: string };
-
-export type TeenPreview = { firstName: string; lastName: string | null; age: number };
-
-export type MyGuardian = {
-  firstName: string;
-  lastName: string | null;
-  relationship: GuardianRelationship;
-  confirmedAt: string;
-  /** When they last opened my emergency card. */
-  cardOpenedAt: string | null;
-};
-
-export type MyTeen = TeenPreview & {
-  id: string;
-  relationship: GuardianRelationship;
-  confirmedAt: string;
-  /** What else the teen shares with me. Always empty until there are choices for sharing. */
-  shares: string[];
-};
-
-export type Guardians = {
-  guardian: MyGuardian | null;
-  teens: MyTeen[];
-  notices: {
-    id: string;
-    kind: GuardianNoticeKind;
-    /** The other person's first name. Null if they deleted their account. */
-    name: string | null;
-    /** On an 18th birthday: that we also ask them both whether they want to be a family. */
-    familyProposed: boolean;
-    createdAt: string;
-  }[];
-};
-
-/** Someone from 13 to 17. The API decides what they can do; this only decides what is said. */
-export const isTeen = (user: Me): boolean =>
-  !!user.dateOfBirth &&
-  ageGroup(user.dateOfBirth.slice(0, 10), user.accountState === "ready" ? user.timezone : null) ===
-    "teen";
-
-/** Why the API refused a teen's link or a confirmation. Null for other failures. */
-export async function guardianProblem(
-  err: unknown,
-): Promise<"link_over" | "text_changed" | "too_many_teens" | "no_guardian_needed" | null> {
-  if (!hasStatus(err, 404) && !hasStatus(err, 409)) return null;
-  const code = await errorCode(err.response);
-  const problems = ["link_over", "text_changed", "too_many_teens", "no_guardian_needed"] as const;
-  return problems.find((problem) => problem === code) ?? null;
   // ---- Visit shares, for a doctor ----
   async doctorShares(): Promise<DoctorShares> {
     return this.http.get("doctor-shares").json();
@@ -1979,6 +1929,8 @@ export async function guardianProblem(
   /** For the doctor, signed out. 404 as above, and 409 as in `doctorShareProblem`. */
   async leaveDoctorNotes(token: string, code: string, notes: DoctorNotes): Promise<void> {
     await this.http.post("doctor-shares/notes", { json: { ...notes, token, code } });
+  }
+
   /** The wallets that a card with the code can be made for. */
   async emergencyWallets(): Promise<{ google: boolean; apple: boolean }> {
     return this.http.get("emergency/wallet").json();
@@ -1996,6 +1948,58 @@ export async function guardianProblem(
   async appleWalletCard(input: WalletCardInput): Promise<Blob> {
     return this.http.post("emergency/wallet/apple", { json: input }).blob();
   }
+}
+
+/** The address has a secret after the "#". Never log it or send it to a server. */
+export type GuardianInvite = { url: string; expiresAt: string };
+
+export type TeenPreview = { firstName: string; lastName: string | null; age: number };
+
+export type MyGuardian = {
+  firstName: string;
+  lastName: string | null;
+  relationship: GuardianRelationship;
+  confirmedAt: string;
+  /** When they last opened my emergency card. */
+  cardOpenedAt: string | null;
+};
+
+export type MyTeen = TeenPreview & {
+  id: string;
+  relationship: GuardianRelationship;
+  confirmedAt: string;
+  /** What else the teen shares with me. Always empty until there are choices for sharing. */
+  shares: string[];
+};
+
+export type Guardians = {
+  guardian: MyGuardian | null;
+  teens: MyTeen[];
+  notices: {
+    id: string;
+    kind: GuardianNoticeKind;
+    /** The other person's first name. Null if they deleted their account. */
+    name: string | null;
+    /** On an 18th birthday: that we also ask them both whether they want to be a family. */
+    familyProposed: boolean;
+    createdAt: string;
+  }[];
+};
+
+/** Someone from 13 to 17. The API decides what they can do; this only decides what is said. */
+export const isTeen = (user: Me): boolean =>
+  !!user.dateOfBirth &&
+  ageGroup(user.dateOfBirth.slice(0, 10), user.accountState === "ready" ? user.timezone : null) ===
+    "teen";
+
+/** Why the API refused a teen's link or a confirmation. Null for other failures. */
+export async function guardianProblem(
+  err: unknown,
+): Promise<"link_over" | "text_changed" | "too_many_teens" | "no_guardian_needed" | null> {
+  if (!hasStatus(err, 404) && !hasStatus(err, 409)) return null;
+  const code = await errorCode(err.response);
+  const problems = ["link_over", "text_changed", "too_many_teens", "no_guardian_needed"] as const;
+  return problems.find((problem) => problem === code) ?? null;
 }
 
 export type EmergencyCard = {
@@ -2028,6 +2032,8 @@ export async function doctorShareProblem(err: unknown): Promise<DoctorShareProbl
   if (!hasStatus(err, 409)) return null;
   const code = await errorCode(err.response);
   return DOCTOR_SHARE_PROBLEMS.find((one) => one === code) ?? null;
+}
+
 /** `withName`: with their first name on it. */
 export type WalletCardInput = { token: string; withName: boolean };
 

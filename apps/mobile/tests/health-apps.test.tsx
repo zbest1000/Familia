@@ -4,6 +4,7 @@ import { APP_NAME } from "@familia/copy";
 import { FamiliaClient } from "@familia/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { forgetAll } from "../src/lib/at-sign-out";
 import { HealthSync, healthSyncOf, PAUSE } from "../src/lib/health-sync";
 import { BringInOnOpen } from "../src/screens/health-apps/BringInOnOpen";
 import { BroughtInScreen } from "../src/screens/health-apps/BroughtInScreen";
@@ -387,6 +388,24 @@ describe("while it brings something in", () => {
     await mine.deleteAll();
     expect(calls).toEqual(["saved", "deleted"]);
     expect(keptOfMe()).toEqual({});
+  });
+
+  it("keeps nothing after they sign out, also if something was on its way", async () => {
+    let arrive = () => {};
+    api.ingestWearableSamples.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (arrive = resolve)),
+    );
+    const mine = healthSyncOf(nativeHealth as HealthSource, { userId: me.id, weightUnit: "kg" });
+    await mine.turnOn("steps");
+    await vi.waitFor(() => expect(api.ingestWearableSamples).toHaveBeenCalled());
+    await forgetAll(me.id);
+    // The same person is back before the answer comes.
+    arrive();
+    await mine.bringIn();
+    expect(kept.has(`familia.health.${me.id}`)).toBe(false);
+    const next = healthSyncOf(nativeHealth as HealthSource, { userId: me.id, weightUnit: "kg" });
+    await next.look();
+    expect(next.view.on).toEqual([]);
   });
 
   it("starts anew if what the phone kept can't be read", async () => {

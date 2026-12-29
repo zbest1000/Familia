@@ -1,3 +1,4 @@
+import { t } from "@familia/copy";
 import { Alert, BackHandler, Linking } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -76,9 +77,18 @@ describe("the home screen", () => {
     api.listLabResults.mockResolvedValue([record("final")]);
     await show(<HomeScreen />);
     expect(words()).toMatch(
-      /Conditions\n1 now\nMedications\n2 now\nAllergies\nNothing yet\nVaccines\n1 on your list\nVisits\n1 coming up\nLab results\n1 on your list\nOn the website/,
+      /Conditions\n1 now\nMedications\n2 now\nAllergies\nNothing yet\nVaccines\n1 on your list\nVisits\n1 coming up\nLab results\n1 on your list/,
     );
     expect(words()).not.toMatch(/Secretol|sensitive/i);
+  });
+
+  it("tells a teen what their parent or guardian can open", async () => {
+    await show(<HomeScreen />);
+    expect(words()).not.toContain("guardian");
+    await close();
+    const birthYear = new Date().getUTCFullYear() - 15;
+    await show(<HomeScreen />, { dateOfBirth: `${birthYear}-01-01` });
+    expect(words()).toContain("Your parent or guardian can open your emergency card.");
   });
 
   it("keeps a name that is written from the right apart, without hidden marks", async () => {
@@ -168,8 +178,8 @@ describe("the places at the bottom", () => {
     await show(<MainNavigator />);
     await press("Records");
     expect(words()).toContain("What you've written down and uploaded.");
-    await press("Lab results, Tests of your blood, urine and more, On the website");
-    expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/records/results");
+    await press(`Doctor packet, ${t("en", "records.packet.about")}, On the website`);
+    expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/packet");
     await press("Me");
     expect(words()).toContain("Activity log");
     expect(words()).toContain("help@example.com");

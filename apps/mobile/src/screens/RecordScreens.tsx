@@ -28,6 +28,8 @@ import { useRecord } from "../records/use-record";
 import { useShown } from "../records/use-shown";
 import { Button, Card, Empty, Heading, Row, Rows, Screen, Text, useLoad, WhenLoaded } from "../ui";
 
+import { Trend } from "./me/Trend";
+
 import type { ScreenProps } from "../features/types";
 import type { Saved } from "../records/use-record-form";
 
@@ -212,6 +214,7 @@ function OneRecord({
           <Known name="record.isSensitive" value={t("en", "record.isSensitive.yes")} />
         ) : null}
       </Card>
+      {kind === "results" ? <Trend key={record.updatedAt} id={record.id} /> : null}
       <OnCareTeam kind={kind} record={record} />
       {source === "fhir_import_pending" ? (
         <Button

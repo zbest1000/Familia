@@ -131,10 +131,10 @@ describe("functions that run as the owner", () => {
       ["delete_old_codes", "familia_system"],
       ["emergency_card_changed"], // a trigger: nobody calls it
       ["end_family_link", "familia_app"],
-      ["end_family_sharing"], // likewise, when someone is no longer in a family
-      ["end_item_sharing"], // likewise
+      ["end_family_sharing"], // a trigger, when someone is no longer in a family
       ["end_guardian_invite", "familia_app"],
       ["end_guardian_link", "familia_app"],
+      ["end_item_sharing"], // a trigger: nobody calls it
       ["end_links_of_minor"], // a trigger: nobody calls it
       ["end_medication_schedule"], // a trigger: nobody calls it
       ["end_my_guardian_links", "familia_app"],
@@ -165,24 +165,25 @@ describe("functions that run as the owner", () => {
       ["my_proposed_families", "familia_app"],
       ["my_relationships", "familia_app"],
       ["my_sharing", "familia_app"],
+      ["my_teen_shares", "familia_app"],
       ["offer_family", "familia_app"],
+      ["open_doctor_share", "familia_app"], // for the link and the code of a visit share, likewise
       // For whoever has the code of a card, signed out. See emergency.test.ts.
-      ["open_doctor_share", "familia_app"], // likewise, for a visit share
       ["open_emergency_card", "familia_app"],
       ["preview_family", "familia_app", "familia_system"], // a link can be opened signed out
+      ["preview_guardian_invite", "familia_app"],
       ["preview_shared", "familia_app"],
       ["read_shared", "familia_app"],
-      ["preview_guardian_invite", "familia_app"],
       ["ready_recipients", "familia_app"],
       ["received_alerts", "familia_app"],
-      ["refuse_connection_of_minor"], // likewise
+      ["refuse_connection_of_minor"], // a trigger: nobody calls it
       ["refuse_none_statement"], // likewise
       ["reminders_to_look_at", "familia_system"],
       ["remove_member", "familia_app"],
       ["requeue_document", "familia_system"],
       ["restrict_my_account", "familia_app"],
-      ["sensitive_to_share", "familia_app"],
       ["see_guardian_notices", "familia_app"],
+      ["sensitive_to_share", "familia_app"],
       ["set_family_link", "familia_app"],
       ["set_guardian_invite", "familia_app"],
       ["set_muted", "familia_app"],

@@ -70,9 +70,9 @@ export class AuditService {
         | "personal_log"
         | "emergency_card"
         | "to_check"
-        | "reminders";
+        | "reminders"
         | "sharing_choices"
-        | "sharing_preview";
+        | "sharing_preview"
         | "doctor_notes"
         | "doctor_choices";
       subjectId?: string;

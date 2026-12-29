@@ -108,6 +108,36 @@ describe("a list", () => {
   });
 });
 
+it("a lab result can be added, looked at, changed and removed", async () => {
+  const cholesterol = (some: object = {}) =>
+    record({ id: "7", name: "Cholesterol", status: "final", value: "5.1", unit: null, ...some });
+  answers("POST health/lab-results", (body) => {
+    has("lab-results", cholesterol(body));
+    return [201, cholesterol(body)];
+  });
+  await show(<MainNavigator />);
+  await press("Add");
+  await press("Lab result, From a blood test or another test");
+  await type("Name of the test", "Cholesterol");
+  await type("Result", "5.1");
+  await press("Save");
+  expect(sentTo("POST health/lab-results")[0]).toMatchObject({ name: "Cholesterol", value: "5.1" });
+  await press("Look at it");
+  expect(words()).toMatch(/^Lab result\n[^]*Cholesterol[^]*5\.1/);
+  answers("PATCH health/lab-results/7", (body) => {
+    has("lab-results", cholesterol({ ...body, updatedAt: LATER }));
+    return [200, cholesterol({ ...body, updatedAt: LATER })];
+  });
+  await press("Change");
+  await type("Result", "4.8");
+  await press("Save");
+  expect(words()).toMatch(/^Lab result\n[^]*4\.8/);
+  answers("DELETE health/lab-results/7", [200, {}]);
+  await press("Remove");
+  await press("Remove it for good");
+  expect(sentTo("DELETE health/lab-results/7")).toHaveLength(1);
+});
+
 describe("a sensitive record", () => {
   const SECRET = asthma({ name: "Secretitis", notes: "Hush", sensitivity: "sensitive" });
 

@@ -73,10 +73,7 @@ export class GuardiansService {
             age: link.age,
             relationship: link.relationship,
             confirmedAt: iso(link.confirmedAt),
-            shares: await whatTeenSharesWithGuardian(reading, {
-              linkId: link.id,
-              guardianUserId: userId,
-            }),
+            shares: await whatTeenSharesWithGuardian(reading, { linkId: link.id }),
           });
         }
       }

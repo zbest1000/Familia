@@ -34,6 +34,8 @@ const { api } = vi.hoisted(() => ({
     deleteReminder: vi.fn(),
     switchAutomaticReminder: vi.fn(),
     getHealthProfile: vi.fn(),
+    // Home shows how many doses are left.
+    getMedicationDay: vi.fn(async () => ({ doses: [], medications: [] })),
   },
 }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));

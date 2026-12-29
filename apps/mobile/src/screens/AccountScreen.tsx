@@ -51,14 +51,14 @@ export function AccountNotReadyScreen({
   }
   if (state === "needs_guardian") {
     return (
-      <Screen
+      <Instead
         title={t("en", "phone.guardian.title")}
         texts={[t("en", "phone.guardian")]}
         checkLabel={t("en", "phone.checkAgain")}
         check={check}
       >
         <OpenWebsite page="/setup/guardian" />
-      </Screen>
+      </Instead>
     );
   }
   return (

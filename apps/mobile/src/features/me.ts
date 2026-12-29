@@ -1,3 +1,4 @@
+import { recordRoutes } from "../records/routes";
 import { ActivityScreen } from "../screens/me/ActivityScreen";
 import {
   CareTeamEditScreen,
@@ -20,6 +21,7 @@ import { ProfileScreen } from "../screens/me/ProfileScreen";
 import { ResultScreen, ResultsScreen } from "../screens/me/ResultsScreens";
 import { SecurityScreen } from "../screens/me/SecurityScreen";
 import { TimelineScreen } from "../screens/me/TimelineScreen";
+import { EditRecordScreen } from "../screens/RecordScreens";
 
 import type { Feature } from "./types";
 
@@ -112,14 +114,27 @@ export const insurance: Feature = {
     { route: "InsuranceEdit", title: "insurance.title", screen: InsuranceEditScreen },
   ],
 };
+export const addInsurance: Feature = {
+  key: "insurance",
+  place: "add",
+  title: "insurance.add.short",
+  route: "AddInsurance",
+  screen: InsuranceEditScreen,
+  // So that the screen always has some.
+  params: {},
+};
 export const results: Feature = {
   key: "results",
   place: "records",
   title: "results.title",
   kind: "results",
-  route: "LabResults",
+  // As every other kind of record, so that the forms in records.ts lead here.
+  route: recordRoutes("results").list,
   screen: ResultsScreen,
-  more: [{ route: "LabResult", title: "results.one", screen: ResultScreen }],
+  more: [
+    { route: recordRoutes("results").one, title: "results.one", screen: ResultScreen },
+    { route: recordRoutes("results").edit, title: "results.edit", screen: EditRecordScreen },
+  ],
 };
 export const timeline: Feature = {
   key: "timeline",

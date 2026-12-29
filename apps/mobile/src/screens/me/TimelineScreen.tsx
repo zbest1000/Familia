@@ -6,7 +6,7 @@ import { useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { useDates } from "../../lib/me/dates";
-import { TIMELINE, type TimelineItem, type TimelineKind } from "../../lib/me/timeline";
+import { screenOf, TIMELINE, type TimelineItem, type TimelineKind } from "../../lib/me/timeline";
 import { useLoad } from "../../lib/use-load";
 import { useGo } from "../../navigation/go";
 import {
@@ -190,7 +190,7 @@ function TimelineRows({ rows }: { rows: Found[] }) {
   );
 }
 
-/** Only a lab result can be opened here. The other kinds have their own lists under Records. */
+/** A sensitive one says nothing here, and also not on its own screen until they press Show. */
 function Item({ item, isFirst }: { item: Found; isFirst: boolean }) {
   const go = useGo();
   const { id, kind, name, one, when, more, marks, foundIn, isHidden } = item;
@@ -215,14 +215,12 @@ function Item({ item, isFirst }: { item: Found; isFirst: boolean }) {
           ) : null}
         </View>
       </View>
-      {kind === "results" ? (
-        <Button
-          look="quiet"
-          label={t("en", "phone.open")}
-          accessibilityLabel={`${t("en", "phone.open")}: ${name}`}
-          onPress={() => go.to("LabResult", { id })}
-        />
-      ) : null}
+      <Button
+        look="quiet"
+        label={t("en", "phone.open")}
+        accessibilityLabel={`${t("en", "phone.open")}: ${name}`}
+        onPress={() => go.to(...screenOf(kind, id))}
+      />
     </View>
   );
 }

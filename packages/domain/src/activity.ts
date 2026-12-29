@@ -112,12 +112,14 @@ const BY_TYPE = {
   "sharing.viewed": "sharedViewed",
   "sharing.changed": "sharingChanged",
   "sharing.ended": "sharingEnded",
+
   "guardian.invited": "guardianInvited",
   "guardian.invite_ended": "guardianInviteEnded",
   "guardian.confirmed": "guardianConfirmed",
   "guardian.ended": "guardianEnded",
   "guardian.card_viewed": "guardianSawCard",
   "guardian.grown_up": "guardianGrownUp",
+
   "doctor_share.created": "doctorShareMade",
   "doctor_share.shown": "doctorShareShown",
   "doctor_share.ended": "doctorShareEnded",

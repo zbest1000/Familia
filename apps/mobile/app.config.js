@@ -103,6 +103,7 @@ const withOptionalCamera = (config) =>
     manifest["uses-feature"] = [...others, ...optional];
     return context;
   });
+
 /**
  * The phone shows reminders itself. expo-notifications could also receive them from the servers
  * of Google and Apple, and brings what that needs. None of it stays: nothing of the app starts

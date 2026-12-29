@@ -19,9 +19,8 @@ import { MainNavigator } from "./MainNavigator";
  */
 function SignedIn() {
   const { view, check } = useAccount();
-  if (view.is === "loading") return <LoadingOrCard />;
   useForgetReminders(view.is === "known" && view.me.accountState !== "ready");
-  if (view.is === "loading") return <Loading />;
+  if (view.is === "loading") return <LoadingOrCard />;
   if (view.is === "failed") return <AccountUnknownScreen why={view.why} check={check} />;
   const { me } = view;
   if (me.accountState !== "ready") {
@@ -40,7 +39,7 @@ function SignedIn() {
 export function RootNavigator() {
   const [hydrated, setHydrated] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
-  // When they sign out or the session ends, and at a start without anyone, if that failed.
+  // At a start without anyone. Signing out removes them too: see lib/at-sign-out.ts.
   useForgetReminders(hydrated && !signedIn);
   useZoneOfPhone(signedIn);
 

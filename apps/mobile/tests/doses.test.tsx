@@ -1,7 +1,7 @@
 // Today's doses, past ones, and the card on Home that only counts them.
 
 import { FamiliaClient } from "@familia/sdk";
-import { Alert, BackHandler, Linking } from "react-native";
+import { Alert, BackHandler } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -147,13 +147,13 @@ describe("today's doses", () => {
     expect(third).not.toBe(first);
   });
 
-  it("lead to the website without any medication", async () => {
-    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(true);
+  it("lead to the form without any medication", async () => {
+    const goTo = vi.spyOn(alone, "navigate");
     api.getMedicationDay.mockResolvedValue(today({ doses: [], medications: [] }));
     await show(<TodayScreen />);
     expect(words()).toContain("You have no current medications here.");
     await press("Add a medication");
-    expect(opened).toHaveBeenCalledWith("http://localhost:3001/records/medications/new");
+    expect(goTo).toHaveBeenCalledWith("AddMedication", { kind: "medications" });
   });
 
   it("don't look empty if they can't be loaded", async () => {

@@ -440,6 +440,7 @@ describe("an anonymous alert, from when there were some", () => {
       "FamilyLink",
       "FamilyMember",
       "FirstBlock",
+      "GuardianInvite",
       "RecoveryCode",
       "Session",
       "TotpCredential",

@@ -1,5 +1,5 @@
 // Brings new numbers from the health app of the phone to the API. What is turned on, and how far
-// each kind was read, is kept on this phone for each person. The numbers themselves are not.
+// each kind was read, is kept on this phone until they sign out. The numbers themselves are not.
 
 import { t } from "@familia/copy";
 import { ImportedMeasurement, type DayNumber } from "@familia/domain";
@@ -7,6 +7,7 @@ import { healthProfileProblem } from "@familia/sdk";
 import * as SecureStore from "expo-secure-store";
 
 import { api, getUserId } from "./api";
+import { atSignOut } from "./at-sign-out";
 import {
   HEALTH_TYPES,
   type HealthSource,
@@ -63,6 +64,8 @@ export class HealthSync {
   /** Something failed that may work the next time. */
   private canTryAgain = false;
   private lastWrite: Promise<void> = Promise.resolve();
+  /** They signed out. What still runs sends and keeps nothing any more. */
+  private isOver = false;
 
   constructor(
     readonly source: HealthSource,
@@ -192,7 +195,7 @@ export class HealthSync {
   private async send(found: NewNumbers, isStillOn: () => boolean): Promise<boolean> {
     const mayGoOn = () => {
       // The request would go to whoever is signed in now.
-      if (getUserId() !== this.person.userId) throw new NotTheirTurn();
+      if (this.isOver || getUserId() !== this.person.userId) throw new NotTheirTurn();
       return isStillOn();
     };
     const capturedAt = new Date().toISOString();
@@ -220,16 +223,22 @@ export class HealthSync {
   }
 
   private get key() {
-    return `familia.health.${this.person.userId}`;
+    return keyOf(this.person.userId);
+  }
+
+  /** After it, nothing is written any more. */
+  async end(): Promise<void> {
+    this.isOver = true;
+    await this.lastWrite;
   }
 
   /** What is on now counts at once. It fails if the phone can't keep it for the next time. */
   private async change(next: Kept): Promise<void> {
     this.kept = next;
     this.show({});
-    const write = this.lastWrite.then(() =>
-      SecureStore.setItemAsync(this.key, JSON.stringify(this.kept)),
-    );
+    const write = this.lastWrite.then(async () => {
+      if (!this.isOver) await SecureStore.setItemAsync(this.key, JSON.stringify(this.kept));
+    });
     this.lastWrite = write.catch(() => undefined);
     await write;
   }
@@ -250,6 +259,8 @@ export class HealthSync {
     for (const listener of this.listeners) listener();
   }
 }
+
+const keyOf = (userId: string) => `familia.health.${userId}`;
 
 const UNITS: Record<DayNumber["metric"], string> = {
   steps: "steps",
@@ -288,3 +299,11 @@ export function healthSyncOf(source: HealthSource, person: Person): HealthSync {
   last.person = person;
   return last;
 }
+
+// Nothing is on for whoever signs in next, also if that is the same person: they turn it on again.
+atSignOut(async (userId) => {
+  const mine = last;
+  last = null;
+  await mine?.end();
+  if (userId) await SecureStore.deleteItemAsync(keyOf(userId));
+});
