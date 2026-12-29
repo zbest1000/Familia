@@ -166,6 +166,7 @@ model User {
   medicationSchedules MedicationSchedule[]
   medicationRefills   MedicationRefill[]
   doseMarks           DoseMark[]
+  lateActions         LateAction[]
   careTeam            CareTeamMember[]
   insurancePlans      InsurancePlan[]
   labResults          LabResult[]
@@ -1105,10 +1106,26 @@ model DoseMark {
   markedAt     DateTime
   /// For one taken as needed: from the page, so that sending it again does not add another.
   draftId      String?    @db.Uuid
+  /// The late action that made it. Null as soon as someone changes the mark.
+  actionId     String?    @db.Uuid
 
   @@unique([medicationId, dueAt])
   @@unique([userId, draftId])
   @@index([userId, at])
+  @@index([userId, actionId])
+}
+
+/// The ID of a mark or a check-in from a watch or Siri, so that a second copy does nothing. Never
+/// what it was about. Kept for 30 days.
+model LateAction {
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id         String    @db.Uuid
+  receivedAt DateTime
+  /// The same as `receivedAt` if the undo came first.
+  undoneAt   DateTime?
+
+  @@id([userId, id])
 }
 
 // ─── Care team ─────────────────────────────────────────────────────────────

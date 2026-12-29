@@ -249,6 +249,14 @@ const POLICIES = [
   ],
   ["LabResult", "lab_result_self", "ALL", "familia_app", '("userId" = app.current_user_id())', "-"],
   [
+    "LateAction",
+    "late_action_self",
+    "ALL",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    "-",
+  ],
+  [
     "Measurement",
     "measurement_self",
     "ALL",

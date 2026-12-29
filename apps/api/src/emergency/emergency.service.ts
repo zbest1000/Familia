@@ -82,8 +82,14 @@ export class EmergencyService {
     });
   }
 
-  async shown(userId: string): Promise<{ card: EmergencyView | null }> {
-    return this.userDb.read(userId, async (tx) => ({ card: await shownOf(tx, userId) }));
+  /** `hasSensitiveAllergy` is for the person alone, so it is beside the card and never in it. */
+  async shown(
+    userId: string,
+  ): Promise<{ card: EmergencyView | null; hasSensitiveAllergy: boolean }> {
+    return this.userDb.snapshot(userId, async (tx) => ({
+      card: await shownOf(tx, userId),
+      hasSensitiveAllergy: await showsSensitiveAllergy(tx, userId),
+    }));
   }
 
   async keepOnDevice(meta: Meta): Promise<{ card: EmergencyView }> {
@@ -140,6 +146,19 @@ async function shownOf(
       AS card
     FROM "EmergencyCard" WHERE "userId" = ${userId}`;
   return row?.card ?? null;
+}
+
+/** Whether one of the allergies on the card is sensitive, which it can be only after a yes. */
+async function showsSensitiveAllergy(
+  tx: Pick<ReadTx, "emergencyCard" | "allergy" | "medication" | "condition">,
+  userId: string,
+): Promise<boolean> {
+  const saved = await tx.emergencyCard.findUnique({ where: { userId } });
+  if (!saved) return false;
+  const { items } = EmergencyChoice.parse(saved.choice);
+  const chosen = new Set(items.flatMap(({ id, sensitive }) => (sensitive ? [id] : [])));
+  const candidates = await candidatesOf(tx, userId);
+  return candidates.some((one) => one.kind === "allergy" && one.isSensitive && chosen.has(one.id));
 }
 
 const CURRENT = { in: ["active", "unknown", "paused", "in_remission"] };

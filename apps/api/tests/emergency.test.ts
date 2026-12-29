@@ -373,6 +373,37 @@ describe("the card", () => {
   });
 });
 
+describe("whether a sensitive allergy is on the card", () => {
+  const own = async () => (await send(me, "get", "/emergency/shown").expect(200)).body;
+
+  it("is told to the person alone, and never in the card", async () => {
+    expect(await own()).toEqual({ card: null, hasSensitiveAllergy: false });
+    const plain = await allergy({ allergen: "Latex" });
+    const hidden = await allergy({ allergen: "Zebrapenicillin", ...SENSITIVE });
+    const other = await condition({ name: "Zebrosis", ...SENSITIVE });
+    await saved({ items: [item("allergy", plain), item("condition", other, true)] });
+    expect((await own()).hasSensitiveAllergy).toBe(false);
+
+    const since = (await read()).savedAt;
+    const choice = { ...EMPTY, items: [item("allergy", plain), item("allergy", hidden, true)] };
+    await send(me, "patch", CARD, { choice, since }).expect(200);
+    const { card, hasSensitiveAllergy } = await own();
+    expect(hasSensitiveAllergy).toBe(true);
+    expect(card.allergies).toHaveLength(2);
+    const { text: stranger } = await open(await turnOn()).expect(200);
+    for (const text of [stranger, JSON.stringify(card)]) {
+      expect(text).toContain("Zebrapenicillin");
+      expect(text.toLowerCase()).not.toContain("sensitive");
+    }
+
+    // One that became sensitive without a yes is not on the card any more.
+    const where = { id: hidden };
+    await owner.allergy.update({ where, data: { status: "inactive" } });
+    await owner.allergy.update({ where: { id: plain }, data: SENSITIVE });
+    expect(await own()).toMatchObject({ card: { allergies: [] }, hasSensitiveAllergy: false });
+  });
+});
+
 describe("someone else", () => {
   it("who is signed in gets nothing of my card, my code or my records", async () => {
     const id = await allergy({ allergen: "Zebrapenicillin" });
@@ -398,7 +429,7 @@ describe("someone else", () => {
       bloodType: null,
       card: null,
     });
-    expect(answers[1]?.body).toEqual({ card: null });
+    expect(answers[1]?.body).toEqual({ card: null, hasSensitiveAllergy: false });
     expect(answers[2]?.body).toEqual({ link: null, openings: [] });
     for (const { text } of answers) expect(text).not.toContain("Zebra");
     // Mine is still on.
@@ -570,7 +601,7 @@ describe("the copy for a device", () => {
     await saved({ showName: true });
     const { body } = await send(me, "post", "/emergency/device").expect(200);
     const { body: later } = await send(me, "get", "/emergency/shown").expect(200);
-    expect(later).toEqual(body);
+    expect(later).toEqual({ ...body, hasSensitiveAllergy: false });
     expect(body.card).toEqual((await read()).card);
     const entries = await owner.auditEntry.findMany({
       where: { targetUserId: me.userId, eventType: "emergency.profile_updated" },

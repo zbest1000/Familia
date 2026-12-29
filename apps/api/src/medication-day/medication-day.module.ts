@@ -3,6 +3,7 @@ import { Module } from "@nestjs/common";
 import { AuditModule } from "../audit/audit.module";
 import { AuthModule } from "../auth/auth.module";
 
+import { LateActionsService } from "./late-actions";
 import { MedicationDayController } from "./medication-day.controller";
 import { MedicationDayService } from "./medication-day.service";
 
@@ -10,6 +11,6 @@ import { MedicationDayService } from "./medication-day.service";
 @Module({
   imports: [AuthModule, AuditModule],
   controllers: [MedicationDayController],
-  providers: [MedicationDayService],
+  providers: [MedicationDayService, LateActionsService],
 })
 export class MedicationDayModule {}
