@@ -35,7 +35,7 @@ export function ChangeMeasurementScreen({ route }: ScreenProps<{ id: string }>) 
       saved={one.data === "gone" ? null : one.data}
       learn={one.learn}
       onSaved={(sent) => {
-        if (sent) sayNext(t("en", "phone.measurements.saved"));
+        if (sent) sayNext(t("en", `phone.num.saved.${sent.reading.kind}`));
         go.back();
       }}
       above={state}

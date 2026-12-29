@@ -6,12 +6,13 @@ import {
   type TypedHeight,
 } from "@familia/domain";
 import { space } from "@familia/tokens";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { marksInLine, measurementMarks } from "../../lib/me/records";
 import { inOneLine } from "../../lib/one-line";
+import { useIsSlow } from "../../lib/use-is-slow";
 import { useGo } from "../../navigation/go";
 import {
   Add,
@@ -24,7 +25,6 @@ import {
   Row,
   Rows,
   Screen,
-  SOON,
   Text,
   useDayInWords,
   useLoad,
@@ -59,23 +59,51 @@ async function load() {
  * answer is soon there and has nothing, the line was never seen.
  */
 function useHasKinds({ data, failed }: { data: { all: Measurement[] } | null; failed: unknown }) {
-  const [isSlow, setSlow] = useState(false);
-  useEffect(() => {
-    const wait = setTimeout(() => setSlow(true), SOON);
-    return () => clearTimeout(wait);
-  }, []);
+  const isSlow = useIsSlow();
   return data ? data.all.length > 0 : isSlow || failed !== null;
+}
+
+/**
+ * After they added one, the page shows its kind, or "saved" would stand above another one. Not if
+ * they chose a kind themselves meanwhile.
+ */
+function useAdded(all: Measurement[] | null, show: (kind: MeasurementKind) => void) {
+  const known = useRef<Measurement[] | null>(null);
+  const isAdding = useRef(false);
+  useEffect(() => {
+    if (!all) return;
+    const before = known.current && new Set(known.current.map(({ id }) => id));
+    known.current = all;
+    // The first list: nothing in it is new.
+    if (!before) return;
+    // A health app can bring in some at the same time.
+    const added = all.find(({ id, source }) => !before.has(id) && source !== "wearable");
+    if (!isAdding.current || !added) return;
+    isAdding.current = false;
+    show(added.reading.kind);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only what is new in the list counts
+  }, [all]);
+  return isAdding;
 }
 
 export function MeasurementsScreen() {
   const go = useGo();
   const loaded = useLoad(load, t("en", "measurements.loadFailed"));
   const [chosen, setChosen] = useState<MeasurementKind | null>(null);
+  const isAdding = useAdded(loaded.data?.all ?? null, setChosen);
   // What they measured last, until they choose.
   const kind = chosen ?? loaded.data?.all[0]?.reading.kind ?? "weight";
   // The form begins with the kind that they look at, also if they chose it before the list is there.
   const known = chosen ?? (loaded.data?.all.length ? kind : null);
-  const onAdd = () => go.to("AddMeasurement", { fromList: true, ...(known && { kind: known }) });
+  const onAdd = () => {
+    isAdding.current = true;
+    go.to("AddMeasurement", { fromList: true, ...(known && { kind: known }) });
+  };
+  const onChoose = (next: MeasurementKind | "") => {
+    if (!next) return;
+    isAdding.current = false;
+    setChosen(next);
+  };
   const add = t("en", "measurements.add");
   const hasKinds = useHasKinds(loaded);
   return (
@@ -96,7 +124,7 @@ export function MeasurementsScreen() {
             }))}
             // Which one is the newest is not known yet, and then none looks chosen.
             value={loaded.data ? kind : (chosen ?? "")}
-            onChange={(next) => next && setChosen(next)}
+            onChange={onChoose}
           />
         </View>
       ) : null}

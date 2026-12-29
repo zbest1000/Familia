@@ -8,6 +8,7 @@ import { useDates } from "../../lib/me/dates";
 import { marksInLine } from "../../lib/me/records";
 import { screenOf, TIMELINE, type TimelineItem, type TimelineKind } from "../../lib/me/timeline";
 import { inOneLine } from "../../lib/one-line";
+import { useIsSlow } from "../../lib/use-is-slow";
 import { useLoad } from "../../lib/use-load";
 import { useGo } from "../../navigation/go";
 import {
@@ -100,6 +101,10 @@ export function TimelineScreen() {
       ),
     [ofKind, words],
   );
+  // With the gray shapes, so that nothing moves down when the answer comes, and they stay as long as
+  // we don't know that there is nothing.
+  const isSlow = useIsSlow();
+  const canFind = all.length > 0 || missing.length > 0 || (loading && isSlow);
   const isSearching = words.length > 0 && ofKind.length > 0;
   const clear = (
     <Button look="quiet" label={t("en", "phone.num.clear")} onPress={() => setSearch("")} />
@@ -115,7 +120,7 @@ export function TimelineScreen() {
           }}
         />
       ) : null}
-      {all.length > 0 ? (
+      {canFind ? (
         <View style={styles.find}>
           <TextField
             label={t("en", "timeline.search")}
@@ -126,11 +131,6 @@ export function TimelineScreen() {
             autoCapitalize="none"
             returnKeyType="search"
           />
-          {all.some((item) => item.isHidden) ? (
-            <Text variant="bodySmall" emphasis="secondary">
-              {t("en", "timeline.sensitiveHint")}
-            </Text>
-          ) : null}
           <Filters<Kind | "">
             label={t("en", "timeline.show")}
             choices={[
@@ -140,6 +140,12 @@ export function TimelineScreen() {
             value={kind ?? ""}
             onChange={(next) => setKind(next || null)}
           />
+          {/* Only the list tells whether it is needed. Below both, it moves neither of them. */}
+          {all.some((item) => item.isHidden) ? (
+            <Text variant="bodySmall" emphasis="secondary">
+              {t("en", "timeline.sensitiveHint")}
+            </Text>
+          ) : null}
           {isSearching && rows.length > 0 ? (
             <View style={styles.found}>
               <Text accessibilityLiveRegion="polite" style={styles.count}>
@@ -240,21 +246,23 @@ function TimelineRows({ rows, isOneKind }: { rows: Found[]; isOneKind: boolean }
 /** A sensitive one says nothing here, and also not on its own screen until they press Show. */
 function Item({ item, isOneKind }: { item: Found; isOneKind: boolean }) {
   const go = useGo();
-  const { id, kind, name, value, one, saysKind, when, more, marks, foundIn, isHidden } = item;
+  const { id, kind, name, value, said, one, saysKind, when, more, marks, foundIn, isHidden } = item;
   const found = t("en", "timeline.foundIn", { fields: foundIn.join(", ") });
   // The name of a sensitive one says its kind already, and so does the filter.
   const about = [isHidden || saysKind || isOneKind ? "" : one, when ?? ""].filter(Boolean);
+  const notes = [
+    inOneLine(about),
+    ...more,
+    marksInLine(marks),
+    foundIn.length > 0 ? found : "",
+  ].filter(Boolean);
   return (
     <Row
       kind={isHidden ? "covered" : kind}
       title={name}
       value={value}
-      note={[
-        inOneLine(about),
-        inOneLine(more),
-        marksInLine(marks),
-        foundIn.length > 0 ? found : "",
-      ].filter(Boolean)}
+      note={notes}
+      {...(said && { accessibilityLabel: [name, ...notes, ...said].join(", ") })}
       onPress={() => go.to(...screenOf(kind, id))}
     />
   );

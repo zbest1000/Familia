@@ -17,8 +17,9 @@ import { DOCUMENTS, recordRoutes } from "../../records/routes";
 import { nameOf, symptomInWords } from "../../screens/check-ins/answers";
 import { valueInWords } from "../../screens/measurements/words";
 import { api } from "../api";
+import { inOneLine } from "../one-line";
 
-import { marksInList, measurementMarks, testValue, visitInWords } from "./records";
+import { marksInList, measurementMarks, resultInRow, visitInWords } from "./records";
 
 import type { Dates } from "./dates";
 import type { Kind } from "../../ui";
@@ -27,11 +28,13 @@ type Shown = {
   name: string;
   /** The number or the words that it is about, exactly as they are. It stands in ink. */
   value?: string | undefined;
+  /** The value for a screen reader, where that needs more words. */
+  said?: string[];
   /** The name says already of which kind it is. */
   saysKind?: boolean;
   /** Each makes a row of its own. With none, there is one row, where the date is not known. */
   when: { at: string; words: string }[];
-  /** The most useful of the rest, in a few words. */
+  /** The most useful of the rest, in a few words. Each is a line of its own. */
   more: string[];
   /** What to know before relying on it. */
   marks: string[];
@@ -150,7 +153,11 @@ async function allCheckIns(): Promise<CheckIn[]> {
   }
 }
 
-/** The answers in the order of the form, shorter than on its own page: there can be one each day. */
+/**
+ * The answers in the order of the form, shorter than on its own page: there can be one each day. The
+ * numbers are the first line, at the same place in each row, and the symptoms the next. They have
+ * commas: a dot would stand alone at the end of many lines.
+ */
 function checkInInWords(checkIn: CheckIn): string[] {
   const scores = CHECK_IN_QUESTIONS.flatMap((question) => {
     // eslint-disable-next-line security/detect-object-injection -- one of four names
@@ -161,7 +168,8 @@ function checkInInWords(checkIn: CheckIn): string[] {
       t("en", "phone.num.score", { question: nameOf(question), value }).replace(" ", "\u00a0"),
     ];
   });
-  const said = [...checkIn.symptoms.map(symptomInWords), ...scores];
+  const symptoms = checkIn.symptoms.map(symptomInWords);
+  const said = known(scores.join(", "), symptoms.join(", "));
   // One with neither has a note.
   return said.length > 0 ? said : [t("en", "journal.hasNote")];
 }
@@ -193,7 +201,7 @@ export const TIMELINE: TimelineKind[] = [
         ...on(dates, one.startDate, "timeline.start"),
         ...on(dates, one.stopDate, "timeline.end"),
       ],
-      more: known(doseOf(one), one.route, one.frequencyText),
+      more: known(inOneLine([doseOf(one), one.route, one.frequencyText])),
       marks: marksInList("medications", one),
       details: details(
         ["field.reason", one.reason],
@@ -212,7 +220,7 @@ export const TIMELINE: TimelineKind[] = [
     show: (one, dates) => ({
       name: one.allergen,
       when: on(dates, one.firstObserved, "timeline.firstNoticed"),
-      more: known(severity(one.severity), one.reaction),
+      more: known(inOneLine([severity(one.severity), one.reaction])),
       marks: marksInList("allergies", one),
       details: details(["field.notes", one.notes]),
     }),
@@ -269,18 +277,22 @@ export const TIMELINE: TimelineKind[] = [
     one: "results.one",
     sensitive: "results.sensitive",
     list: () => api.listLabResults(),
-    show: (one, dates) => ({
-      name: one.name,
-      when: on(dates, one.takenOn),
-      value: testValue(one) ?? undefined,
-      more: [],
-      marks: marksInList("results", one),
-      details: details(
-        ["field.performedBy", one.performedBy],
-        ["field.panel", one.panel],
-        ["field.notes", one.notes],
-      ),
-    }),
+    show: (one, dates) => {
+      // As in their own list: with the lab's mark below the result.
+      const { value, said } = resultInRow(one);
+      return {
+        name: one.name,
+        when: on(dates, one.takenOn),
+        ...{ value, said },
+        more: [],
+        marks: marksInList("results", one),
+        details: details(
+          ["field.performedBy", one.performedBy],
+          ["field.panel", one.panel],
+          ["field.notes", one.notes],
+        ),
+      };
+    },
   }),
   source({
     kind: "measurements",

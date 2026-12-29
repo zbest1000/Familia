@@ -25,20 +25,22 @@ export function AddMeasurementScreen({
   const [done, setDone] = useState<MeasurementInput | null>(null);
   const inWords = useDayInWords();
   const { fromList = false, kind } = route.params;
-  const saved = t("en", "phone.measurements.saved");
+  const saidOf = ({ reading }: MeasurementInput) => t("en", `phone.num.saved.${reading.kind}`);
   function onSaved(sent: MeasurementInput | null) {
+    // A new one is always sent.
+    if (!sent) return go.back();
     if (fromList) {
-      sayNext(saved);
+      sayNext(saidOf(sent));
       return go.back();
     }
-    AccessibilityInfo.announceForAccessibility(saved);
+    AccessibilityInfo.announceForAccessibility(saidOf(sent));
     setDone(sent);
   }
   if (!done) return <MeasurementForm saved={null} kind={kind} onSaved={onSaved} />;
   return (
     // Another one than the form, so that it begins at the top. That it is saved is its title.
     <Screen key="done" head="own">
-      <Saved text={saved}>
+      <Saved text={saidOf(done)}>
         <Text emphasis="secondary">
           {inOneLine([valueInWords(done.reading), inWords(done.measuredOn)])}
         </Text>

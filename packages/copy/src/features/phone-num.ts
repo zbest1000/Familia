@@ -11,6 +11,10 @@ export const phoneNum = {
 
   // Measurements. The number stands large, and its unit beside it.
   "phone.num.none": "You haven't added a weight, blood pressure or resting heart rate yet.",
+  // Names the kind, because they may look at another one while it is still there.
+  "phone.num.saved.weight": "Your weight is saved.",
+  "phone.num.saved.blood_pressure": "Your blood pressure is saved.",
+  "phone.num.saved.heart_rate": "Your resting heart rate is saved.",
   "phone.num.pressure": "{systolic} over {diastolic}",
   "phone.num.unit.kg": "kg",
   "phone.num.unit.lb": "lb",

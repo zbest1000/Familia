@@ -91,7 +91,14 @@ function Table({ kind, entries, unit, height }: Shared & { height: TypedHeight |
     heart_rate: [t("en", "measurements.table.heart_rate")],
     // eslint-disable-next-line security/detect-object-injection -- one of three names
   }[kind];
-  if (withBmi) heads.push(t("en", "measurements.table.bmi"));
+  // Below each other, each number has room beside its name only without the unit, which is above.
+  const short =
+    kind === "blood_pressure"
+      ? [t("en", "measurements.legend.systolic"), t("en", "measurements.legend.diastolic")]
+      : [t("en", `measurements.kind.${kind}`)];
+  if (withBmi) {
+    for (const names of [heads, short]) names.push(t("en", "measurements.table.bmi"));
+  }
   return (
     <View>
       {isStacked ? null : (
@@ -124,8 +131,8 @@ function Table({ kind, entries, unit, height }: Shared & { height: TypedHeight |
             {isStacked ? (
               <>
                 <Text strong>{day}</Text>
-                {named.map((one) => (
-                  <Text key={one}>{one}</Text>
+                {cells.map((cell, i) => (
+                  <Text key={i}>{`${short.at(i)}:\u00a0${cell}`}</Text>
                 ))}
               </>
             ) : (
