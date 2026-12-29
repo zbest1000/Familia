@@ -10,10 +10,13 @@ export const FONTS = {
   semibold: "MonaSans-SemiBold",
 } as const;
 
-/** All digits are as wide as each other, so that numbers stand below each other. */
-const TABULAR: ["tabular-nums"] = ["tabular-nums"];
-
-/** Sizes and weights by what a text is for. The numbers are sp: they grow with the phone's setting. */
+/**
+ * Sizes and weights by what a text is for. The numbers are sp: they grow with the phone's setting.
+ *
+ * None has digits of equal width. Mona Sans draws those as in code, with a line through the zero
+ * and a foot below the 1. Only a table, where whole numbers are compared below each other, asks
+ * for them itself: `fontVariant: ["tabular-nums"]`.
+ */
 export const LETTERS = {
   /** The greeting on Home, and the title of signing in. */
   display: { fontFamily: FONTS.medium, fontSize: 30, lineHeight: 37 },
@@ -31,9 +34,9 @@ export const LETTERS = {
   /** Sources. */
   legal: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 19 },
   /** The newest value of something. */
-  number: { fontFamily: FONTS.medium, fontSize: 36, lineHeight: 42, fontVariant: TABULAR },
+  number: { fontFamily: FONTS.medium, fontSize: 36, lineHeight: 42 },
   /** A value in a column, or a time. */
-  value: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 24, fontVariant: TABULAR },
+  value: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 24 },
 } as const;
 
 export type Variant = keyof typeof LETTERS;

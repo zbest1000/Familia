@@ -202,6 +202,10 @@ describe("letters", () => {
     ]);
   });
 
+  it("draws digits alike in words, times and values: those of equal width look like code", () => {
+    for (const looks of Object.values(LETTERS)) expect(looks).not.toHaveProperty("fontVariant");
+  });
+
   it("no part of ui writes a weight, or a color that has no name", () => {
     const folder = new URL("../src/ui/", import.meta.url);
     const files = readdirSync(folder).filter((name) => /\.tsx?$/.test(name));

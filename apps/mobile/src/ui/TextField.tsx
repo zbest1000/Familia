@@ -118,5 +118,5 @@ export function TextField({
 const styles = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "center", gap: space.s3 },
   input: { flex: 1 },
-  big: { minHeight: 72, fontFamily: FONTS.medium, fontSize: 36, fontVariant: ["tabular-nums"] },
+  big: { minHeight: 72, fontFamily: FONTS.medium, fontSize: 36 },
 });
