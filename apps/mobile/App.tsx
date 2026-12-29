@@ -1,15 +1,20 @@
 import { NavigationContainer } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
+import { Appearance } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { RootNavigator } from "./src/navigation/RootNavigator";
+
+// The app has light colors only. Without this, an Android phone in dark mode would draw its own
+// parts, such as the text that is typed and the clock at the top, in white on white.
+Appearance.setColorScheme("light");
 
 export default function App() {
   return (
     <SafeAreaProvider>
       <NavigationContainer>
         <RootNavigator />
-        <StatusBar style="auto" />
+        <StatusBar style="dark" />
       </NavigationContainer>
     </SafeAreaProvider>
   );

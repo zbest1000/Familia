@@ -3,6 +3,7 @@
 
 const { APP_NAME, t } = require("@familia/copy");
 const { supportEmail } = require("@familia/domain");
+const { withAndroidManifest } = require("expo/config-plugins");
 
 /**
  * The addresses that people whose account can't be used are sent to. Only development has
@@ -17,7 +18,7 @@ function addresses(defaults) {
       "Refusing to build: EXPO_PUBLIC_ENV must say what this is for: development, preview or production",
     );
   }
-  if (!EXPO_PUBLIC_ENV || EXPO_PUBLIC_ENV === "development") {
+  if (isDevelopment()) {
     return {
       webBaseUrl: EXPO_PUBLIC_WEB_BASE_URL ?? defaults.webBaseUrl,
       supportEmail: supportEmail(EXPO_PUBLIC_SUPPORT_EMAIL ?? defaults.supportEmail),
@@ -31,6 +32,22 @@ function addresses(defaults) {
     supportEmail: supportEmail(EXPO_PUBLIC_SUPPORT_EMAIL),
   };
 }
+
+/**
+ * Lets a development build for Android reach the API and the website on the developer's own
+ * computer, which have no https. Android refuses that otherwise, and does so in every other
+ * build: there, what people send is always encrypted.
+ * @param {import("expo/config").ExpoConfig} config
+ */
+const withPlainHttp = (config) =>
+  withAndroidManifest(config, (context) => {
+    const [application] = context.modResults.manifest.application;
+    application.$["android:usesCleartextTraffic"] = "true";
+    return context;
+  });
+
+const isDevelopment = () =>
+  !process.env.EXPO_PUBLIC_ENV || process.env.EXPO_PUBLIC_ENV === "development";
 
 /** @param {{ config: import("expo/config").ExpoConfig }} context app.json */
 module.exports = ({ config }) => ({
@@ -56,5 +73,6 @@ module.exports = ({ config }) => ({
   plugins: [
     ...config.plugins,
     ["expo-local-authentication", { faceIDPermission: t("en", "permission.faceId") }],
+    ...(isDevelopment() ? [withPlainHttp] : []),
   ],
 });

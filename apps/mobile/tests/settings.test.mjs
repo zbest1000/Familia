@@ -1,8 +1,10 @@
-// The addresses that a build of the app gets.
+// The addresses that a build of the app gets, and what it may do on an Android phone.
 
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
 const configFor = require("../app.config.js");
@@ -42,4 +44,51 @@ it.each(["production", undefined])("NODE_ENV %s needs to know what it is for", (
   expect(settings).toThrow("EXPO_PUBLIC_ENV");
   vi.stubEnv("EXPO_PUBLIC_ENV", "development");
   expect(settings().webBaseUrl).toBe("http://localhost:3001");
+});
+
+describe("on Android", () => {
+  const { android } = expo;
+
+  it("asks for nothing that the app doesn't use, besides the health data to come", () => {
+    // Health Connect's are declared already. Unlocking adds its own (expo-local-authentication).
+    expect(android.permissions.filter((one) => !one.includes(".permission.health.READ_"))).toEqual(
+      [],
+    );
+    expect(android.permissions).toHaveLength(4);
+    expect(android.blockedPermissions).toEqual([
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+      "android.permission.SYSTEM_ALERT_WINDOW",
+    ]);
+  });
+
+  it("is not copied into the person's Google backup", () => {
+    expect(android.allowBackup).toBe(false);
+  });
+
+  it("has all its pictures", () => {
+    const { foregroundImage, monochromeImage } = android.adaptiveIcon;
+    const splash = expo.plugins.find(([name]) => name === "expo-splash-screen")[1].image;
+    for (const file of [expo.icon, foregroundImage, monochromeImage, splash]) {
+      expect(existsSync(fileURLToPath(new URL(`../${file}`, import.meta.url))), file).toBe(true);
+    }
+  });
+
+  it("sends things without https only in development", () => {
+    const plain = () =>
+      configFor({ config: expo }).plugins.filter((plugin) => typeof plugin === "function");
+    expect(plain()).toHaveLength(1);
+    vi.stubEnv("EXPO_PUBLIC_WEB_BASE_URL", "https://app.example.com");
+    vi.stubEnv("EXPO_PUBLIC_SUPPORT_EMAIL", "help@example.com");
+    for (const profile of ["preview", "production"]) {
+      vi.stubEnv("EXPO_PUBLIC_ENV", profile);
+      expect(plain()).toEqual([]);
+    }
+  });
+
+  it("has an app file for testers, and the kind that Google Play takes", () => {
+    const { build } = require("../eas.json");
+    expect(build.preview.android.buildType).toBe("apk");
+    expect(build.production.android.buildType).toBe("app-bundle");
+  });
 });
