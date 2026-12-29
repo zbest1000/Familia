@@ -6,6 +6,7 @@ import { useState } from "react";
 import { StyleSheet } from "react-native";
 
 import { api } from "../../lib/api";
+import { useDrafts } from "../../lib/drafts";
 import { whyFailed } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
 import {
@@ -21,11 +22,12 @@ import {
 } from "../../ui";
 import { AskFirst } from "../cycle/parts/AskFirst";
 import { Switch } from "../cycle/parts/Switch";
+import { useOnceSaved } from "../cycle/parts/use-once-saved";
 import { say, usePage } from "../cycle/parts/use-page";
 
 import { CheckIns } from "./CheckIns";
 import { DateForm } from "./DateForm";
-import { useForgetUnsaved } from "./drafts";
+import { checkInDraft, useForgetUnsaved } from "./drafts";
 import { Fold } from "./Fold";
 import { CommonlyOffered, IfSomethingWorriesYou, WarningSigns } from "./Information";
 import { progressInWords, useDateInWords } from "./words";
@@ -129,6 +131,7 @@ function Current({
         )}
         <Button label={t("en", "pregnancy.checkIn.open")} onPress={() => go.to("WeeksCheckIn")} />
       </Card>
+      <LeftCheckIn pregnancyId={id} />
       <IfSomethingWorriesYou />
       <WarningSigns />
       <CommonlyOffered progress={progress} />
@@ -154,6 +157,38 @@ function Current({
         <DeleteAll pregnancy={pregnancy} onChange={onChange} />
       </Card>
     </>
+  );
+}
+
+/** A check-in that they left before it was saved: that it isn't yet, and then how it ended. */
+function LeftCheckIn({ pregnancyId }: { pregnancyId: string }) {
+  const go = useGo();
+  const {
+    values,
+    tried,
+    problem,
+    busy = false,
+  } = useDrafts().all.get(checkInDraft(pregnancyId)) ?? {};
+  const [isSaved, setIsSaved] = useState(false);
+  useOnceSaved(busy, () => {
+    setIsSaved(!problem);
+    say(problem?.message ?? t("en", "checkin.saved"));
+  });
+
+  // Also one that they sent again as it was: nothing was typed then.
+  if (values === undefined && !tried) {
+    return isSaved ? <Text>{t("en", "checkin.saved")}</Text> : null;
+  }
+  return (
+    <Card style={styles.card}>
+      <Text style={styles.strong}>{t("en", "cycle.day.unsaved")}</Text>
+      <Problem text={problem?.message ?? null} />
+      <Button
+        look="second"
+        label={t("en", "left.checkIn.page")}
+        onPress={() => go.to("WeeksCheckIn")}
+      />
+    </Card>
   );
 }
 
@@ -209,8 +244,9 @@ function End({ pregnancy, onChange }: { pregnancy: Pregnancy; onChange: Change }
         await api.updatePregnancy(pregnancy.id, {
           end: { reason: reason === "none" ? null : reason },
         });
-        forgetUnsaved();
         await onChange(t("en", "pregnancy.end.done"));
+        // Only now: before that, one that is being saved would be called saved.
+        forgetUnsaved();
       }}
     >
       <Text>{t("en", "pregnancy.end.about")}</Text>
@@ -241,8 +277,9 @@ function DeleteAll({ pregnancy, onChange }: { pregnancy: Pregnancy; onChange: Ch
           // Gone already is what they asked for.
           if (!isNotFound(err)) throw err;
         }
-        forgetUnsaved();
         await onChange(t("en", "pregnancy.delete.done"));
+        // After it, as for an end.
+        forgetUnsaved();
       }}
     >
       <Text>{t("en", "pregnancy.delete.about")}</Text>

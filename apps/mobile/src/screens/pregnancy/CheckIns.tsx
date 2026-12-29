@@ -5,11 +5,14 @@ import { useState } from "react";
 import { StyleSheet } from "react-native";
 
 import { api } from "../../lib/api";
+import { useDrafts } from "../../lib/drafts";
 import { whyFailed } from "../../lib/why-failed";
 import { Button, Card, Heading, Problem, Text, useLoad, WhenLoaded } from "../../ui";
 import { AskFirst } from "../cycle/parts/AskFirst";
+import { useOnceSaved } from "../cycle/parts/use-once-saved";
 import { say } from "../cycle/parts/use-page";
 
+import { checkInDraft } from "./drafts";
 import { Toggle } from "./Toggle";
 import { useDateInWords } from "./words";
 
@@ -43,6 +46,9 @@ export function CheckIns({ pregnancyId }: { pregnancyId: string }) {
     t("en", "pregnancy.checkIns.loadFailed"),
   );
   const [said, setSaid] = useState<string | null>(null);
+  // They can leave the check-in before it is saved. Then it is not in the list yet.
+  const isSaving = useDrafts().all.get(checkInDraft(pregnancyId))?.busy === true;
+  useOnceSaved(isSaving, () => void checkIns.reload());
   return (
     <>
       {said ? <Text>{said}</Text> : null}

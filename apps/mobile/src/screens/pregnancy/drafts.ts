@@ -1,10 +1,15 @@
-import { useDrafts } from "../../lib/drafts";
+import { useDrafts, type Draft } from "../../lib/drafts";
 
 import type { Pregnancy } from "@familia/domain";
 
-export const checkInDraft = (pregnancyId: string): string => `weeks-check-in:${pregnancyId}`;
+const CHECK_IN = "weeks-check-in:";
+export const checkInDraft = (pregnancyId: string): string => `${CHECK_IN}${pregnancyId}`;
 /** `before`: the one whose date is changed, or null for a start. */
 export const dateDraft = (before: string | null): string => `weeks-date:${before ?? "new"}`;
+
+/** The name of the check-in that is being saved now, if there is one. */
+export const savingCheckIn = (all: ReadonlyMap<string, Draft>): string | undefined =>
+  [...all].find(([name, { busy }]) => name.startsWith(CHECK_IN) && busy === true)?.[0];
 
 /**
  * Forgets what was typed about a pregnancy and not saved. For when it is ended or deleted: the

@@ -375,6 +375,104 @@ describe("the check-in", () => {
     expect(isOn("How do you feel?: Good")).toBe(true);
   });
 
+  /** They save it. Nothing comes back until the test gives the answer. */
+  async function saveSlowly() {
+    let settle = { resolve: () => {}, reject: (_: unknown) => {} };
+    api.savePregnancyCheckIn.mockImplementationOnce(
+      () =>
+        new Promise((resolve, reject) => {
+          settle = { resolve: () => resolve({}), reject };
+        }),
+    );
+    await press("How do you feel?: Good");
+    await press("Save check-in");
+    return {
+      saved: () =>
+        act(async () => {
+          checkIns = [checkIn("2026-12-28", { feeling: "good" })];
+          settle.resolve();
+        }),
+      failed: (err: unknown) => act(async () => settle.reject(err)),
+    };
+  }
+
+  it("is in the list also if they left before it was saved", async () => {
+    await openCheckIn();
+    const { saved } = await saveSlowly();
+    await back();
+    expect(words()).toContain("Not saved yet\nGo to your check-in");
+    expect(words()).toContain("There are no check-ins yet.");
+    await saved();
+    await vi.waitFor(() => expect(words()).toContain("December 28, 2026\nFeeling: Good"));
+    expect(words()).toContain("Your check-in is saved.");
+    expect(said).toHaveBeenLastCalledWith("Your check-in is saved.");
+    expect(words()).not.toMatch(/Not saved yet|no check-ins yet/);
+  });
+
+  it("says that it is not saved also if they left before that", async () => {
+    await openCheckIn();
+    const { failed } = await saveSlowly();
+    await back();
+    await failed(new Error("offline"));
+    const why = "We don't know if your check-in was saved. You can save it again.";
+    expect(words()).toContain(`Not saved yet\n${why}\nGo to your check-in`);
+    expect(said).toHaveBeenLastCalledWith(why);
+    // Not what they answered: someone else may see the screen.
+    expect(words()).not.toContain("Good");
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    await press("Go to your check-in");
+    expect(isOn("How do you feel?: Good")).toBe(true);
+    await press("Save check-in");
+    expect(words()).toContain("Your check-in is saved.");
+    await press("Back to week by week");
+    expect(words()).not.toContain("Not saved yet");
+  });
+
+  it("says that it is saved if they opened it again while it saved", async () => {
+    await openCheckIn();
+    const { saved } = await saveSlowly();
+    await back();
+    await press("Go to your check-in");
+    expect(button("How do you feel?: Good").props.disabled).toBe(true);
+    await saved();
+    // No empty form: saving that one would be refused, because of their own check-in.
+    expect(words()).toContain("Your check-in is saved.");
+    expect(words()).not.toContain("How do you feel?");
+    await press("Back to week by week");
+    expect(words()).toContain("Feeling: Good");
+    await press("Check in for today");
+    await press("How do you feel?: Bad");
+    await press("Save check-in");
+    expect(api.savePregnancyCheckIn.mock.lastCall?.[1]).toMatchObject({
+      ...{ feeling: "bad", ifUpdatedAt: "v-2026-12-28" },
+    });
+  });
+
+  it("says why it is not saved if they opened it again while it saved", async () => {
+    await openCheckIn();
+    const { failed } = await saveSlowly();
+    await back();
+    await press("Check in for today");
+    await failed(await refusal(400));
+    const why = "We couldn't save it. Try again in a moment.";
+    expect(words()).toContain(why);
+    expect(said).toHaveBeenLastCalledWith(why);
+    expect(isOn("How do you feel?: Good")).toBe(true);
+    await press("Save check-in");
+    expect(words()).toContain("Your check-in is saved.");
+  });
+
+  it("is not called saved if they delete all of it meanwhile", async () => {
+    await openCheckIn();
+    await saveSlowly();
+    await back();
+    await press("Delete all of it");
+    await press("Delete all of it");
+    expect(words()).toContain("All of it is deleted.");
+    expect(words()).not.toContain("Not saved yet");
+    expect(said).not.toHaveBeenCalledWith("Your check-in is saved.");
+  });
+
   it("stays about the day it began, unless nothing is in it", async () => {
     await openCheckIn();
     await press("How do you feel?: Good");

@@ -10,7 +10,7 @@ import {
 } from "@familia/domain";
 import { changedSince, isConflict, isNotFound } from "@familia/sdk";
 import { space } from "@familia/tokens";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
@@ -32,8 +32,10 @@ import {
   useLoad,
   WhenLoaded,
 } from "../../ui";
+import { useOnceSaved } from "../cycle/parts/use-once-saved";
+import { say } from "../cycle/parts/use-page";
 
-import { checkInDraft } from "./drafts";
+import { checkInDraft, savingCheckIn } from "./drafts";
 import { AboutMovement, IfSomethingWorriesYou } from "./Information";
 import { Toggle } from "./Toggle";
 import { useDateInWords } from "./words";
@@ -81,6 +83,7 @@ export function PregnancyCheckInScreen() {
   const go = useGo();
   const loaded = useLoad(loadToday, t("en", "pregnancy.loadFailed"));
   const [done, setDone] = useState(false);
+  useEarlierSave(() => setDone(true));
   const back = <Button label={t("en", "pregnancy.checkIn.back")} onPress={go.back} />;
   if (done) {
     return (
@@ -108,6 +111,24 @@ export function PregnancyCheckInScreen() {
       </WhenLoaded>
     </Screen>
   );
+}
+
+/**
+ * They can leave while it saves, and come back before the answer. The form that sent it is gone
+ * then and says nothing, and this one began before the answer: it must not be filled in again.
+ */
+function useEarlierSave(onSaved: () => void) {
+  const { all } = useDrafts();
+  const saving = savingCheckIn(all);
+  const earlier = useRef(saving);
+  useOnceSaved(saving !== undefined, () => {
+    if (!earlier.current) return;
+    const draft = all.get(earlier.current);
+    // The next one is sent by this form.
+    earlier.current = undefined;
+    if (!draft) onSaved();
+    say(draft?.problem?.message ?? t("en", "checkin.saved"));
+  });
 }
 
 function CheckInForm({
