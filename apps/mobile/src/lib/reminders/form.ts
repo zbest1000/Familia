@@ -54,6 +54,9 @@ export function clockToType(locale: string, clock: string): string {
   return typedClock(words) === clock ? words : clock;
 }
 
+/** Of the evening, because it shows how this phone tells it from the morning: "8:30 PM" or "20:30". */
+export const timeToShow = (locale: string): string => clockToType(locale, "20:30");
+
 /** The form for a saved reminder, or null for a new one. */
 export function valuesOf(locale: string, saved: Reminder | null): ReminderValues {
   const clock = (time: string) => clockToType(locale, time);
@@ -80,6 +83,7 @@ export type Wrong = { field: keyof ReminderValues; message: string };
 
 /** What the API gets, or the first thing that is wrong. The switches are not part of the form. */
 export function readValues(
+  locale: string,
   values: ReminderValues,
 ): { wrong: Wrong } | { value: Omit<ReminderInput, "isOn" | "byEmail"> } {
   const { kind, weekdays } = values;
@@ -97,15 +101,18 @@ export function readValues(
       return wrong("text", t("en", "reminders.form.text.hidden"));
     }
   }
-  const schedule = readSchedule(values);
+  const schedule = readSchedule(locale, values);
   if ("wrong" in schedule) return schedule;
   if (weekdays.length === 0) return wrong("weekdays", t("en", "reminders.form.days.needed"));
   return { value: { kind, text: kind === "own" ? text : null, schedule: schedule.value } };
 }
 
-function readSchedule(values: ReminderValues): { wrong: Wrong } | { value: ReminderSchedule } {
+function readSchedule(
+  locale: string,
+  values: ReminderValues,
+): { wrong: Wrong } | { value: ReminderSchedule } {
   const wrong = (field: Wrong["field"], message: string) => ({ wrong: { field, message } });
-  const notTime = t("en", "reminders.phone.time.wrong");
+  const notTime = t("en", "phone.care.time.wrong", { time: timeToShow(locale) });
   const { when, weekdays } = values;
   if (when === "times") {
     const times = values.times.map(typedClock).filter((time) => time !== null);

@@ -51,7 +51,8 @@ export const reminders = {
   "reminders.delete": "Delete",
   "reminders.delete.label": "Delete: {name}",
   "reminders.delete.title": "Delete this reminder?",
-  "reminders.delete.about": "It can't be brought back. You can also turn it off and keep it.",
+  "reminders.delete.about":
+    "It's deleted for good. You can't undo this. You can also turn it off and keep it.",
   "reminders.delete.no": "Keep it",
   "reminders.deleted": "The reminder is deleted.",
   "reminders.saved": "The reminder is saved.",

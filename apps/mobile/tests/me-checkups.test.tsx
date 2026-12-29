@@ -304,8 +304,8 @@ describe("the checkups", () => {
   });
 
   it("have room for the largest text", async () => {
-    await setPhone({ width: 360, fontScale: 2 });
     await show(<CheckupsScreen />, DETAILS);
+    await setPhone({ width: 360, fontScale: 2 });
     await press(PRESSURE);
     await press("I had this done: Blood pressure check");
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
@@ -610,9 +610,9 @@ describe("the health questions", () => {
   });
 
   it("have room for the largest text", async () => {
-    await setPhone({ width: 360, fontScale: 2 });
     api.getHealthProfile.mockResolvedValue(profile({ familyHistory: [mother] }));
     await show(<HealthScreen />, DETAILS);
+    await setPhone({ width: 360, fontScale: 2 });
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
     await press("Answer: Height");
     expect(pressablesWithoutNameOrRoom()).toEqual([]);

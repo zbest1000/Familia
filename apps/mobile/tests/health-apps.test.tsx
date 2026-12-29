@@ -154,8 +154,8 @@ describe("the screen", () => {
   });
 
   it("has room for the largest text", async () => {
-    await setPhone({ width: 360, fontScale: 2 });
     await showScreen();
+    await setPhone({ width: 360, fontScale: 2 });
     await press("Steps");
     phone.allowed = [];
     await comeBack();

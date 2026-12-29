@@ -12,13 +12,33 @@ export const phoneCare = {
 
   // Reminders
   "phone.care.reminders.intro":
-    "This phone reminds you itself, also without a connection. A reminder can come a few minutes late, or not at all.",
+    "This phone reminds you itself. A reminder can come a few minutes late, or not at all.",
   "phone.care.dontRely": "Don't rely on it alone for an important medicine.",
   "phone.care.everyMinutes": "Every {minutes} minutes",
+  "phone.care.everyHour": "Every hour",
+  "phone.care.everyHours": "Every {hours} hours",
   "phone.care.between": "{from} to {to}, {days}",
   "phone.care.everyDay": "every day",
   "phone.care.everyDay.alone": "Every day",
+  "phone.care.weekdays": "Monday to Friday",
+  /** For a screen reader, after the name. */
+  "phone.care.schedule.every": "{days}, {every}, {from} to {to}",
   "phone.care.next": "Next: {day} at {time}",
+  "phone.care.notShown": "Won't show until you allow notifications.",
+  "phone.care.notShown.unknown": "We don't know if this phone shows it.",
+  "phone.care.notShown.maybe": "This phone may not have this one yet.",
+  "phone.care.notShown.sheet": "This phone doesn't show this reminder",
+  "phone.care.turnOff": "Turn it off",
+  "phone.care.automatic.dose": "At each dose time that you haven't marked yet.",
+  "phone.care.automatic.checkup": "At 9 in the morning when a checkup is due.",
+  "phone.care.automatic.visit": "At 9 in the morning of the day before a visit.",
+  "phone.care.keeps.offline": "It also works without a connection.",
+  "phone.care.keeps.checkups":
+    "A checkup is due from 60 days before its date, and you are reminded of it once. If it is due already, the reminder comes on the next morning after you turn this on.",
+  "phone.care.when.every": "Every so often, between two times",
+  "phone.care.time": "Time",
+  "phone.care.time.hint": "Such as {time}",
+  "phone.care.time.wrong": "Write a time, such as {time}.",
 
   // Health apps: the phone said no before
   "phone.care.allowAgain": "Allow again",

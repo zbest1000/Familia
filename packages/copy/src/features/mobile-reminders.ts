@@ -42,7 +42,5 @@ export const mobileReminders = {
 
   "reminders.phone.text.hint":
     "The notification doesn't show this text, because others may see your phone. You read it in the app.",
-  "reminders.phone.time.hint": "Such as 8:30 AM or 20:30",
-  "reminders.phone.time.wrong": "Write a time, such as 8:30 AM or 20:30.",
   "reminders.phone.time.said": "This says {time}.",
 } as const;

@@ -12,10 +12,17 @@ import { useMemo } from "react";
 import { View } from "react-native";
 
 import { api } from "../../lib/api";
-import { readValues, typedClock, valuesOf, type ReminderValues } from "../../lib/reminders/form";
+import {
+  readValues,
+  timeToShow,
+  typedClock,
+  valuesOf,
+  type ReminderValues,
+} from "../../lib/reminders/form";
 import { turnedOn } from "../../lib/reminders/keep";
 import { zoneHere } from "../../lib/reminders/phone";
 import { clockInWords, weekdayInWords } from "../../lib/reminders/words";
+import { sayNext } from "../../lib/say-next";
 import { useLocale } from "../../lib/signed-in";
 import { whyNotSurelySaved } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
@@ -70,11 +77,11 @@ function Form({ saved }: { saved: Reminder | null }) {
     name: `reminder:${saved?.id ?? "new"}`,
     start,
     check: (values) => {
-      const read = readValues(values);
+      const read = readValues(locale, values);
       return "wrong" in read ? read.wrong : null;
     },
     save: async (values, { draftId }) => {
-      const read = readValues(values);
+      const read = readValues(locale, values);
       if ("wrong" in read) return;
       // The email is switched on the website, and stays as it is.
       const { isOn = true, byEmail = false } = saved ?? {};
@@ -84,7 +91,10 @@ function Form({ saved }: { saved: Reminder | null }) {
       if (isOn) void turnedOn();
     },
     explain,
-    onSaved: go.back,
+    onSaved: () => {
+      sayNext(t("en", "reminders.saved"));
+      go.back();
+    },
   });
   const { values, set, busy, problemOf } = form;
   const { kind, text, when, times, minutes, from, to, weekdays } = values;
@@ -123,7 +133,7 @@ function Form({ saved }: { saved: Reminder | null }) {
         label={t("en", "reminders.form.when")}
         choices={[
           { value: "times" as const, label: t("en", "reminders.form.when.times") },
-          { value: "every" as const, label: t("en", "reminders.form.when.every") },
+          { value: "every" as const, label: t("en", "phone.care.when.every") },
         ]}
         value={when}
         onChange={(value) => set({ when: value ?? when })}
@@ -135,7 +145,11 @@ function Form({ saved }: { saved: Reminder | null }) {
             <View key={at} style={{ gap: space.s1 }}>
               <TimeField
                 {...(at === Math.max(wrongAt, 0) && { name: "times" })}
-                label={t("en", "reminders.form.time", { number: at + 1 })}
+                label={
+                  times.length > 1
+                    ? t("en", "reminders.form.time", { number: at + 1 })
+                    : t("en", "phone.care.time")
+                }
                 value={time}
                 onChange={(value) =>
                   set({ times: times.map((one, i) => (i === at ? value : one)) })
@@ -174,6 +188,7 @@ function Form({ saved }: { saved: Reminder | null }) {
             onChange={(value) => set({ minutes: value })}
             problem={problemOf("minutes")}
             inputMode="numeric"
+            keyboardType="number-pad"
             maxLength={4}
             disabled={busy}
           />
@@ -210,6 +225,7 @@ function Form({ saved }: { saved: Reminder | null }) {
           disabled={busy}
           onDeleted={() => {
             form.discard();
+            sayNext(t("en", "reminders.deleted"));
             go.back();
           }}
         />
@@ -280,7 +296,7 @@ function TimeField({
     <TextField
       {...field}
       value={value}
-      hint={said ?? t("en", "reminders.phone.time.hint")}
+      hint={said ?? t("en", "phone.care.time.hint", { time: timeToShow(locale) })}
       problem={problem}
       autoCapitalize="characters"
       autoComplete="off"
