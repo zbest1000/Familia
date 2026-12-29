@@ -1,7 +1,7 @@
 // How a month and a week look. What the days mean, and which looks they have, the screens say.
 
 import { space } from "@familia/tokens";
-import { FONTS, Text } from "@familia/ui-mobile";
+import { FONTS, LETTERS, Text } from "@familia/ui-mobile";
 import { Children, type ReactNode } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
@@ -46,15 +46,25 @@ const AROUND = 18;
 
 /** What of a day is seen at each side of its sun, so that both can be told. */
 const BESIDE_SUN = 4;
+/** The ring of a sun. */
+const RING = 2;
+/** How wide the widest day is, such as 29, as a part of the size of its letters. A little is left over. */
+const TWO_DIGITS = 1.2;
 
-/** How high each day is and how large its sun, which both grow with the text of the phone. */
-function useDaySize(): { high: number; sun: number } {
+/**
+ * How high each day is and how large its sun, which both grow with the text of the phone. `letters`:
+ * the size of the number in the sun, in sp.
+ */
+function useDaySize(): { high: number; sun: number; letters: number } {
   const { width, fontScale } = useWindowDimensions();
   const wide = (Math.min(width, MOST_WIDE) - 2 * space.s2) / 7;
   const grown = useGrown();
   // With large text it is as wide as the day allows, but never up to the edge of a period.
   const sun = Math.min(30 * Math.max(1, fontScale), wide - 2 * BESIDE_SUN);
-  return { sun, high: Math.max(HIGH + BETWEEN, grown(24) + AROUND, sun + AROUND) };
+  // Where all letters grow evenly, a large number is wider than its sun. It would break in two.
+  let letters: number = LETTERS.value.fontSize;
+  while (letters > 8 && TWO_DIGITS * grown(letters) > sun - 2 * RING) letters -= 0.5;
+  return { sun, letters, high: Math.max(HIGH + BETWEEN, grown(24) + AROUND, sun + AROUND) };
 }
 
 /** Whether seven days fit beside each other, each wide enough to press and for its number. */
@@ -118,7 +128,7 @@ export function DayCell({
 
 function Day({ day, look }: { day: number; look: DayLook }) {
   const { period, isToday = false, isToCome = false, estimated, fertile } = look;
-  const { sun } = useDaySize();
+  const { sun, letters } = useDaySize();
   const number = (
     <Text
       variant="value"
@@ -126,7 +136,7 @@ function Day({ day, look }: { day: number; look: DayLook }) {
         styles.number,
         isToCome && !estimated && !fertile && styles.toCome,
         period && !isToday && styles.onPeriod,
-        isToday && styles.today,
+        isToday && { ...styles.today, fontSize: letters },
       ])}
     >
       {day}
@@ -313,7 +323,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.sun,
-    borderWidth: 2,
+    borderWidth: RING,
     borderColor: colors.sunRing,
   },
   sunOnDark: { borderColor: colors.page },

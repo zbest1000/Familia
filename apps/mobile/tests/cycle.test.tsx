@@ -3,7 +3,7 @@
 
 import { CountryCode } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
-import { AccessibilityInfo, BackHandler, StyleSheet } from "react-native";
+import { AccessibilityInfo, BackHandler, Platform, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,6 +13,7 @@ import { EstimateLead, useRange } from "../src/screens/cycle/Estimates";
 import { hasNote, looksOf, marksOf, placeOf, weekStartIn } from "../src/screens/cycle/month-looks";
 import { fitsWeek, Meaning, MonthHead, Text, Week, Weeks } from "../src/ui";
 import { colors } from "../src/ui/looks";
+import { grownBy } from "../src/ui/phone";
 
 import {
   button,
@@ -525,7 +526,21 @@ describe("the month", () => {
   describe("when it opens, and when they come back from a day", () => {
     /** Draws it on a phone that shows so much of it, and says how far it moved by itself. */
     async function place(
-      { week, legend, head = 100 }: { week: number; legend: number; head?: number },
+      {
+        week,
+        legend,
+        head = 100,
+        ...tops
+      }: {
+        week: number;
+        legend: number;
+        head?: number;
+        /** Where these begin, if they are there. */
+        said?: number;
+        notSaved?: number;
+        lead?: number;
+        month?: number;
+      },
       seen: number,
     ) {
       const inFront = (type: string) =>
@@ -534,8 +549,16 @@ describe("the month", () => {
           .filter(({ props }) => props.onLayout);
       const nameOf = ({ children }: Record<string, unknown>) =>
         (children as { type?: { name?: string } } | undefined)?.type?.name;
-      moved.placeOf = (props) =>
-        nameOf(props) === "Legend" ? [legend - 60, 60] : nameOf(props) ? [week - 52, 52] : [16, 34];
+      const { said: saidTop = 120, notSaved = 120, lead = 120, month = 280 } = tops;
+      const places = new Map<string | undefined, [number, number]>([
+        ["Legend", [legend - 60, 60]],
+        ["Days", [week - 52, 52]],
+        ["Said", [saidTop, 48]],
+        ["Rows", [notSaved, 64]],
+        ["EstimateLead", [lead, 140]],
+        ["MonthHead", [month, 90]],
+      ]);
+      moved.placeOf = (props) => places.get(nameOf(props)) ?? [16, 34];
       moved.scrolledTo = [];
       await act(async () => {
         const page = root().findByType(MonthHead);
@@ -561,8 +584,35 @@ describe("the month", () => {
       expect(await place({ week: 570, legend: 640 }, 600)).toBe(100);
       // What the signs mean would take too much. The week is in sight already.
       expect(await place({ week: 570, legend: 800 }, 600)).toBe(0);
-      // The title isn't enough: no further than to the end of the week.
-      expect(await place({ week: 900, legend: 1000 }, 600)).toBe(900 + 8 - 600);
+      // The title isn't enough: from the beginning of the estimate, with what it is about.
+      expect(await place({ week: 720, legend: 800, lead: 160 }, 600)).toBe(160 - 12);
+      // Nor is that: from the name of the month, and never from the middle of the estimate.
+      expect(await place({ week: 850, legend: 1000 }, 600)).toBe(280 - 12);
+      // On a very low screen not even that. The week itself is what they come for.
+      expect(await place({ week: 900, legend: 1000 }, 600)).toBe(900 - 52);
+    });
+
+    it("never moves past what was just saved, also if the week of today has no room then", async () => {
+      await open();
+      await press("Saturday, December 19, 2026");
+      await press("Light");
+      await press("Save this day");
+      expect(words()).toContain("December 19 is saved.");
+      // The head is enough, and what was saved is below it.
+      expect(await place({ week: 690, legend: 900 }, 600)).toBe(100);
+      // At 200 %, with today in the fifth week.
+      expect(await place({ week: 850, legend: 1000, lead: 230, month: 400 }, 600)).toBe(0);
+      // A month of six weeks, on a small phone.
+      expect(await place({ week: 719, legend: 800, lead: 190, month: 330 }, 600)).toBe(0);
+    });
+
+    it("never moves past a day that is not saved", async () => {
+      await open();
+      await press("Saturday, December 19, 2026");
+      await press("Light");
+      await back();
+      expect(words()).toContain("December 19 isn't saved yet");
+      expect(await place({ week: 850, legend: 1000, lead: 230, month: 400 }, 600)).toBe(0);
     });
 
     it("stays where they moved it", async () => {
@@ -622,6 +672,41 @@ describe("the month", () => {
       expect(Number(width)).toBeLessThanOrEqual((360 - 16) / 7 - 1 - 2 * 3);
       expect(Number(width)).toBeGreaterThanOrEqual(30);
       await close();
+    }
+  });
+
+  it.each([
+    ["ios", 26],
+    ["android", 33],
+    ["android", 36],
+  ])("the number of today fits in its disc on %s %s", async (os, version) => {
+    const before = { ...Platform };
+    Object.assign(Platform, { OS: os, Version: version });
+    try {
+      for (const width of [324, 360, 375, 390]) {
+        for (const fontScale of [1, 1.3, 2, 2.14]) {
+          Object.assign(window, { width, fontScale });
+          if (!fitsWeek(width, fontScale)) continue;
+          await open();
+          const label = "Sunday, December 20, 2026, today";
+          const { width: disc, borderWidth } = sunIn(label) ?? {};
+          const [cell] = root().findAll(
+            (node) => typeof node.type === "string" && node.props.accessibilityLabel === label,
+          );
+          const letters = Number(
+            flat(cell?.findAllByType("Text" as never)[0]?.props.style).fontSize,
+          );
+          // "29" in Mona Sans SemiBold is 1.189 times as wide as its letters are high.
+          expect(1.19 * grownBy(fontScale, letters)).toBeLessThanOrEqual(
+            Number(disc) - 2 * Number(borderWidth),
+          );
+          // Still nearly as large as the others.
+          expect(letters).toBeGreaterThanOrEqual(13);
+          await close();
+        }
+      }
+    } finally {
+      Object.assign(Platform, before);
     }
   });
 

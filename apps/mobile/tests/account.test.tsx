@@ -2,16 +2,20 @@
 // code on a pretend phone and API.
 
 import { t } from "@familia/copy";
+import { NavigationContainer } from "@react-navigation/native";
 import { AccessibilityInfo, AppState, BackHandler, Linking } from "react-native";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { signOut } from "../src/lib/api";
+import { setSession, signOut } from "../src/lib/api";
 import { draftsInMemory, forgetInMemory, keepPage, pageInMemory } from "../src/lib/in-memory";
 import { notice } from "../src/lib/notice";
 import { RootNavigator } from "../src/navigation/RootNavigator";
 
+import { strict } from "./navigation";
 import { phone } from "./notifications";
+
+import type { NavigationState } from "@react-navigation/native";
 
 const { kept } = vi.hoisted(() => ({ kept: new Map<string, string>() }));
 vi.mock("expo-secure-store", () => ({
@@ -152,33 +156,33 @@ const NOT_READY: [State, string, string][] = [
 describe("what is in memory for when the phone draws the app anew", () => {
   const typed = () => draftsInMemory("ada").all.size;
   beforeEach(() => {
-    keepPage({ routes: [{ name: "Records", key: "r" }] } as never);
+    keepPage("ada", { routes: [{ name: "Records", key: "r" }] } as never);
     draftsInMemory("ada").all = new Map([["note", { values: "Secretitis" }]]);
   });
   afterEach(forgetInMemory);
 
   it("stays while their account loads and is ready", async () => {
     await start();
-    expect(pageInMemory()?.routes[0]?.name).toBe("Records");
+    expect(pageInMemory("ada")?.routes[0]?.name).toBe("Records");
     expect(typed()).toBe(1);
   });
 
   it("goes away when they sign out, or when nobody is signed in", async () => {
     await start();
     await act(async () => void (await signOut()));
-    expect(pageInMemory()).toBeUndefined();
+    expect(pageInMemory("ada")).toBeUndefined();
     expect(typed()).toBe(0);
     await act(async () => shown.unmount());
-    keepPage({ routes: [] } as never);
+    keepPage("ada", { routes: [] } as never);
     kept.clear();
     await start();
-    expect(pageInMemory()).toBeUndefined();
+    expect(pageInMemory("ada")).toBeUndefined();
   });
 
   it("goes away when the account can't be used any more", async () => {
     state = "restricted";
     await start();
-    expect(pageInMemory()).toBeUndefined();
+    expect(pageInMemory("ada")).toBeUndefined();
     expect(typed()).toBe(0);
   });
 });
@@ -257,6 +261,58 @@ it("says that someone who withdrew can agree again on the website", async () => 
   await start();
   expect(words()).toContain("You can agree again on our website");
   expect(words()).toContain("help@example.com");
+});
+
+it("needs no navigator while nobody knows whether the account can be used, or while it can't", async () => {
+  strict.is = true;
+  try {
+    nextMe = () => json(500, {});
+    await start();
+    expect(shown.root.findAllByType(NavigationContainer)).toHaveLength(0);
+    state = "restricted";
+    await act(async () => shown.unmount());
+    await start();
+    expect(words()).toContain("You can't use this account right now");
+    expect(shown.root.findAllByType(NavigationContainer)).toHaveLength(0);
+  } finally {
+    strict.is = false;
+  }
+});
+
+describe("the page that was open before the phone drew the app anew", () => {
+  const page = { index: 0, routes: [{ key: "a", name: "CycleDay" }] } as unknown as NavigationState;
+  const opensWith = () =>
+    (shown.root.findByType(NavigationContainer).props as { initialState?: object }).initialState;
+  beforeEach(() => keepPage("ada", page));
+  afterEach(forgetInMemory);
+
+  it("is open again for the same person", async () => {
+    await start();
+    expect(opensWith()).toBe(page);
+  });
+
+  it("is not there for another one, after the session was refused before any page was drawn", async () => {
+    nextMe = () => json(401, {});
+    const signedIn = globalThis.fetch;
+    vi.stubGlobal("fetch", async (request: Request) =>
+      new URL(request.url).pathname === "/auth/refresh" ? json(401, {}) : signedIn(request),
+    );
+    await start();
+    expect(words()).toContain("AuthStack");
+    expect(opensWith()).toBeUndefined();
+    nextMe = () =>
+      json(200, { id: "ben", email: "b@example.com", firstName: "Ben", accountState: "ready" });
+    await act(async () => setSession({ userId: "ben", accessToken: "b", refreshToken: "b" }));
+    await settle();
+    expect(words()).toContain("tablist");
+    expect(opensWith()).toBeUndefined();
+  });
+
+  it("is not there for another one, after an account that can't be used", async () => {
+    state = "restricted";
+    await start();
+    expect(pageInMemory("ada")).toBeUndefined();
+  });
 });
 
 it("a restricted account gets the support address, and nothing to do on the website", async () => {

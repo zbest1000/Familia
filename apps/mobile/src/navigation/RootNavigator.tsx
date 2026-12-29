@@ -18,6 +18,7 @@ import { Loading, Notices } from "../ui";
 
 import { AuthStack } from "./AuthStack";
 import { MainNavigator } from "./MainNavigator";
+import { Pages } from "./Pages";
 
 /**
  * The five places, for an account that is ready. Anything else takes their place, so that nothing
@@ -46,12 +47,14 @@ function ForAccount({ view, check }: ReturnType<typeof useAccount>) {
     return <AccountNotReadyScreen state={me.accountState} check={check} />;
   }
   return (
-    <SignedInAs me={me} drafts={draftsInMemory(me.id)}>
-      <KeepsCardCopy />
-      <MainNavigator />
-      {/* After the screens, so that a notification can open one of them. */}
-      <KeepReminders />
-    </SignedInAs>
+    <Pages whose={me.id}>
+      <SignedInAs me={me} drafts={draftsInMemory(me.id)}>
+        <KeepsCardCopy />
+        <MainNavigator />
+        {/* After the screens, so that a notification can open one of them. */}
+        <KeepReminders />
+      </SignedInAs>
+    </Pages>
   );
 }
 
@@ -81,5 +84,15 @@ export function RootNavigator() {
   }, []);
 
   if (!hydrated) return <Loading />;
-  return <Notices>{signedIn ? <SignedIn /> : <AuthStack />}</Notices>;
+  return (
+    <Notices>
+      {signedIn ? (
+        <SignedIn />
+      ) : (
+        <Pages whose={null}>
+          <AuthStack />
+        </Pages>
+      )}
+    </Notices>
+  );
 }

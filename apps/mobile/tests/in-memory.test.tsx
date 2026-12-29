@@ -6,19 +6,17 @@ import { pathToFileURL } from "node:url";
 
 import { NavigationContainer } from "@react-navigation/native";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import App from "../App";
 import { draftsInMemory, forgetInMemory, pageInMemory } from "../src/lib/in-memory";
 import { SignedInAs } from "../src/lib/signed-in";
+import { Pages } from "../src/navigation/Pages";
 import { Button, Text, TextField, useForm } from "../src/ui";
 
 import { ADA } from "./helpers";
 
 import type * as ReactNavigation from "@react-navigation/native";
 import type { ComponentType, ReactElement, ReactNode } from "react";
-
-vi.mock("../src/navigation/RootNavigator", () => ({ RootNavigator: () => null }));
 
 let shown: ReactTestRenderer | undefined;
 const mount = (what: ReactElement) => act(async () => void (shown = create(what)));
@@ -52,7 +50,7 @@ async function realPages() {
   const One = ({ route }: { route: { params: { id: string } } }) => (
     <Text>{`One: ${route.params.id}`}</Text>
   );
-  /** With what `App` gives to its own. `isReady`: the account has loaded. */
+  /** With what `Pages` gives to its own. `isReady`: the account has loaded. */
   const pages = (isReady: boolean, props: object) => (
     <BaseNavigationContainer ref={ref} {...props}>
       {isReady ? (
@@ -66,9 +64,9 @@ async function realPages() {
   return { pages, push: () => ref.dispatch(real.StackActions.push("One", { id: "r" })) };
 }
 
-/** What `App` gives to the container of all pages. */
-async function given(): Promise<object> {
-  await mount(<App />);
+/** What the container of all pages is given for this person. */
+async function given(whose = "ada"): Promise<object> {
+  await mount(<Pages whose={whose}>{null}</Pages>);
   const { children: _, ...props } = shown?.root.findByType(NavigationContainer).props as {
     children: unknown;
   };
@@ -97,8 +95,18 @@ describe("the page that was open", () => {
     await act(async () => push());
     await unmount();
     forgetInMemory();
-    expect(pageInMemory()).toBeUndefined();
+    expect(pageInMemory("ada")).toBeUndefined();
     await mount(pages(true, await given()));
+    expect(said()).toContain("Home");
+  });
+
+  it("is Home for another person, also if nothing said that the first one is gone", async () => {
+    const { pages, push } = await realPages();
+    await mount(pages(true, await given()));
+    await act(async () => push());
+    expect(said()).toContain("One: r");
+    await unmount();
+    await mount(pages(true, await given("ben")));
     expect(said()).toContain("Home");
   });
 });

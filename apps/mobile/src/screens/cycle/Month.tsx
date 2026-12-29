@@ -1,7 +1,7 @@
 import { t, type CopyKey } from "@familia/copy";
 import { shiftMonth, weeksOfMonth, type CycleDay, type CycleEstimate } from "@familia/domain";
 import { space } from "@familia/tokens";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { useLocale, useMe } from "../../lib/signed-in";
@@ -36,6 +36,9 @@ type Props = {
   /** The dates with something that is not saved. */
   unsaved: readonly string[];
   onOpen: (day: string) => void;
+  /** What stands above it: the estimate, and which days are not saved. */
+  lead: RefObject<View | null>;
+  notSaved: RefObject<View | null>;
 };
 
 /** One day, as it is drawn and as it is said. */
@@ -52,7 +55,17 @@ type Shown = {
  * A month in weeks. If the text of the phone is so large that seven days don't fit beside each
  * other, it is a list. Days to come can't be opened: nobody knows yet how they will be.
  */
-export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }: Props) {
+export function Month({
+  month,
+  onMonth,
+  today,
+  days,
+  estimate,
+  unsaved,
+  onOpen,
+  lead,
+  notSaved,
+}: Props) {
   const locale = useLocale();
   const { country } = useMe();
   const { width, fontScale } = useWindowDimensions();
@@ -94,7 +107,11 @@ export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }
   const weekOfToday = useRef<View>(null);
   const legend = useRef<View>(null);
   const { opensWith } = useParts();
-  useEffect(() => opensWith(weekOfToday, legend), [opensWith]);
+  const name = useRef<View>(null);
+  useEffect(
+    () => opensWith({ first: weekOfToday, last: legend, starts: [lead, name], notPast: notSaved }),
+    [opensWith, lead, notSaved],
+  );
 
   const thisMonth = today.slice(0, 7);
   const isHere = month === thisMonth;
@@ -106,16 +123,18 @@ export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }
     : { label: t("en", "phone.body.goToday"), onPress: () => goTo(thisMonth) };
   return (
     <View>
-      <MonthHead
-        title={titleOf(month)}
-        before={{
-          label: t("en", "cycle.month.before"),
-          onPress: () => goTo(shiftMonth(month, -1)),
-        }}
-        after={{ label: t("en", "cycle.month.after"), onPress: () => goTo(shiftMonth(month, 1)) }}
-        today={back}
-        note={t("en", "phone.body.tapDay")}
-      />
+      <View ref={name} collapsable={false}>
+        <MonthHead
+          title={titleOf(month)}
+          before={{
+            label: t("en", "cycle.month.before"),
+            onPress: () => goTo(shiftMonth(month, -1)),
+          }}
+          after={{ label: t("en", "cycle.month.after"), onPress: () => goTo(shiftMonth(month, 1)) }}
+          today={back}
+          note={t("en", "phone.body.tapDay")}
+        />
+      </View>
       {fitsWeek(width, fontScale) ? (
         <View style={styles.month}>
           <View style={styles.grid}>

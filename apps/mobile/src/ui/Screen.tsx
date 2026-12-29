@@ -28,7 +28,16 @@ import { Fade } from "./Fade";
 import { Heading } from "./Heading";
 import { KindIcon, type Kind } from "./Icon";
 import { colors, MOST_WIDE } from "./looks";
-import { Around, PageContext, readFrom, usePage, type Findable, type PageParts } from "./page";
+import {
+  Around,
+  PageContext,
+  readFrom,
+  usePage,
+  type Findable,
+  type OpensWith,
+  type PageParts,
+  type Part,
+} from "./page";
 import { useClockFade, useKeyboard, useMove, useReduceMotion, useScreenReader } from "./phone";
 import { BehindClock, type ClockGround } from "./Sky";
 import { Said } from "./states";
@@ -135,6 +144,7 @@ export function Screen({
   const frame = useRef<View>(null);
   const scroll = useRef<ScrollView>(null);
   const all = useRef<View>(null);
+  const saidAt = useRef<View>(null);
   const [above, setAbove] = useState(0);
   const [hasFoot, setFoot] = useState(false);
   const [offers, setOffers] = useState(false);
@@ -144,7 +154,7 @@ export function Screen({
   // What goes up to the top edge moves behind the clock. An opened page is below its header.
   const clock = top && is !== "opened" ? insets.top : 0;
   const kindInHead = head === "page" ? (kind ?? around.kind) : undefined;
-  const page = usePageParts(scroll, all, { setFoot, setOffers }, kindInHead, {
+  const page = usePageParts(scroll, all, saidAt, { setFoot, setOffers }, kindInHead, {
     clock,
     // Clear of what fades out below the clock. Below a header nothing does.
     above: is === "opened" ? ABOVE_FIELD : Math.max(ABOVE_FIELD, fades),
@@ -226,7 +236,11 @@ export function Screen({
                     parts && styles.parts,
                   ]}
                 >
-                  {said ? <Said text={said} /> : null}
+                  {said ? (
+                    <View ref={saidAt} collapsable={false}>
+                      <Said text={said} />
+                    </View>
+                  ) : null}
                   {children}
                 </View>
               </View>
@@ -380,9 +394,6 @@ type Place = { top: number; bottom: number };
 /** What has to be known of the field where they type. */
 type TypedIn = Pick<Findable, "box" | "whole" | "isLong" | "isTyped">;
 
-/** Something on the page, once it is drawn. */
-type Part = RefObject<HostInstance | null>;
-
 /** Tells `then` where something is, or null if it is nowhere. */
 function placeOf(
   what: RefObject<HostInstance | null> | null | undefined,
@@ -397,10 +408,23 @@ function placeOf(
   );
 }
 
+/** The same for each of them, in their order. */
+function placesOf(
+  parts: readonly (Part | null | undefined)[],
+  all: RefObject<View | null>,
+  then: (places: (Place | null)[]) => void,
+): void {
+  const [part, ...rest] = parts;
+  if (parts.length === 0) return then([]);
+  placeOf(part, all, (place) => placesOf(rest, all, (places) => then([place, ...places])));
+}
+
 /** Lets the fields, the folds, the title and the foot of a page find each other. */
 function usePageParts(
   scroll: RefObject<ScrollView | null>,
   all: RefObject<View | null>,
+  /** What was just done, while the page says it. */
+  saidAt: Part,
   { setFoot, setOffers }: Pick<PageParts, "setFoot" | "setOffers">,
   kind: Kind | undefined,
   /** What is behind the clock, and how far below that a field stands that the page goes to. */
@@ -422,7 +446,7 @@ function usePageParts(
   /** The field that they type in. Null once they move the page themselves. */
   const typed = useRef<TypedIn>(null);
   /** What should be in sight when the page opens, and until when it is brought there. */
-  const opens = useRef<{ parts: readonly Part[]; until: number }>({ parts: [], until: 0 });
+  const opens = useRef<{ what: OpensWith | null; until: number }>({ what: null, until: 0 });
   /** Where the page moves by itself, until it is there or they move it. */
   const moves = useRef<{ to: number; ends: ReturnType<typeof setTimeout> }>(null);
   /** Who wants to know whether a field is in sight. */
@@ -505,27 +529,35 @@ function usePageParts(
     [above, clock, isStill, moveTo],
   );
   /**
-   * Opens the page with something in sight that is far down, such as the week of today. The page stays
-   * at its top if that has room, and else it moves no further than it has to: just past the whole
-   * head, so that there is never half of a title.
+   * Opens the page with something in sight that is far down, such as the week of today. It stays at its
+   * top if that has room, and else begins at the first whole part from which it has: below the head,
+   * or at one of `starts`, so that nothing is cut. It never moves past what was just done, or past
+   * what they must not miss.
    */
   const open = useCallback(() => {
-    const [first, last] = opens.current.parts;
+    const { what, until } = opens.current;
     // Someone who listens begins at the title.
-    if (Date.now() > opens.current.until || seen.current === 0 || isHeard) return;
-    placeOf(first, all, (at) =>
-      placeOf(last, all, (end) => {
-        if (!at) return;
-        const { headEnds } = places.current;
-        const needs = (to: Place) => to.bottom + BELOW_FIELD - seen.current;
-        const fits = (to: Place) => needs(to) <= headEnds && headEnds + clock <= at.top;
-        const part = end && fits(end) ? end : at;
-        const y = needs(part) <= 0 ? 0 : fits(part) ? headEnds : needs(part);
-        // At once: they have not begun to read.
-        if (Math.abs(y - (moves.current?.to ?? scrolled.current)) > 1) moveTo(y, false);
-      }),
-    );
-  }, [all, clock, isHeard, moveTo]);
+    if (!what || Date.now() > until || seen.current === 0 || isHeard) return;
+    const { first, last, starts, notPast } = what;
+    placesOf([first, last, saidAt, notPast, ...starts], all, ([at, end, ...others]) => {
+      if (!at) return;
+      const [said, unmissed, ...begins] = others;
+      const { headEnds } = places.current;
+      const needs = (to: Place) => to.bottom + BELOW_FIELD - seen.current;
+      const mostTo = Math.min(at.top, said?.top ?? at.top, unmissed?.top ?? at.top) - clock;
+      const near = [0, headEnds].filter((to) => to === 0 || to <= mostTo);
+      const far = begins
+        .map((place) => (place ? place.top - above - clock : 0))
+        // With very little room, at that part itself.
+        .concat(at.top - clock)
+        .filter((to) => to > 0 && to <= mostTo);
+      const from = (part: Place | null | undefined, ways: number[]) =>
+        part ? ways.find((to) => needs(part) <= to) : undefined;
+      const y = from(end, near) ?? from(at, [...near, ...far]) ?? 0;
+      // At once: they have not begun to read.
+      if (Math.abs(y - (moves.current?.to ?? scrolled.current)) > 1) moveTo(y, false);
+    });
+  }, [above, all, clock, isHeard, moveTo, saidAt]);
 
   const follow = useCallback(() => {
     const isOnItsWay = goal.current !== null && Date.now() <= goal.current.until;
@@ -617,11 +649,11 @@ function usePageParts(
         look();
         return () => void watching.current.delete(look);
       },
-      opensWith: (...parts: Part[]) => {
-        opens.current = { parts, until: Date.now() + FOLLOWS };
+      opensWith: (what: OpensWith) => {
+        opens.current = { what, until: Date.now() + FOLLOWS };
         open();
         return () => {
-          opens.current = { parts: [], until: 0 };
+          opens.current = { what: null, until: 0 };
         };
       },
       setTitle: (heading: RefObject<HostInstance | null>) => {

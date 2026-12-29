@@ -83,9 +83,24 @@ const IsFocused = createContext(true);
 /** `{ screen: "Records" }` for the tabs, as the stack was asked for them. */
 const InnerScreen = createContext<{ screen?: string } | undefined>(undefined);
 
-export const useNavigation = () => useContext(Here);
-export const useIsFocused = () => useContext(IsFocused);
-export const NavigationContainer = ({ children }: { children: ReactNode }) => children;
+const InContainer = createContext(false);
+/** A test can turn it on: then a screen that needs a container and has none fails, as on a phone. */
+export const strict = { is: false };
+function useContainer(): void {
+  if (!useContext(InContainer) && strict.is) throw new Error("There is no NavigationContainer");
+}
+
+export const useNavigation = () => {
+  useContainer();
+  return useContext(Here);
+};
+export const useIsFocused = () => {
+  useContainer();
+  return useContext(IsFocused);
+};
+export const NavigationContainer = ({ children }: { children: ReactNode }) => (
+  <InContainer value={true}>{children}</InContainer>
+);
 export const DefaultTheme = { dark: false, colors: {}, fonts: {} };
 
 function screensIn(children: ReactNode): ScreenElement[] {

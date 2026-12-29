@@ -12,13 +12,17 @@ export type DraftBox = { all: ReadonlyMap<string, Draft>; heard: Set<() => void>
 
 export const newDraftBox = (): DraftBox => ({ all: new Map(), heard: new Set() });
 
-/** Where they are in the app. */
-let page: NavigationState | undefined;
+/** Where this person is in the app. Its names and IDs say something of them, so it is only theirs. */
+let page: { userId: string; state: NavigationState } | undefined;
 /** What this person typed. */
 let typed: { userId: string; box: DraftBox } | undefined;
 
-export const pageInMemory = (): NavigationState | undefined => page;
-export const keepPage = (now: NavigationState | undefined): void => void (page = now);
+/** Undefined for anybody else than the one who was there. */
+export const pageInMemory = (userId: string): NavigationState | undefined =>
+  page && page.userId === userId ? page.state : undefined;
+export function keepPage(userId: string, now: NavigationState | undefined): void {
+  page = now && { userId, state: now };
+}
 
 /** The same one again for the same person, and a new one for anybody else. */
 export function draftsInMemory(userId: string): DraftBox {

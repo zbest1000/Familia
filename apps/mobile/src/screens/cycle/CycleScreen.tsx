@@ -1,7 +1,7 @@
 import { t } from "@familia/copy";
 import { summarizeCycles, todayHere, type CycleCalendar } from "@familia/domain";
 import { space } from "@familia/tokens";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { useDrafts } from "../../lib/drafts";
@@ -91,6 +91,8 @@ function Calendar({
 }) {
   const go = useGo();
   const near = useNearDay();
+  const lead = useRef<View>(null);
+  const notSaved = useRef<View>(null);
   const today = todayHere();
   const [month, setMonth] = useState(today.slice(0, 7));
   const { testersOnly } = useMe();
@@ -102,20 +104,24 @@ function Calendar({
     <>
       {/* First of all, or they would believe that it is saved. */}
       {unsaved.length > 0 ? (
-        <Rows>
-          {unsaved.map((date) => (
-            <Row
-              key={date}
-              title={t("en", "phone.body.unsaved", { date: near(date) })}
-              note={t("en", "phone.body.unsaved.open")}
-              onPress={() => open(date)}
-            />
-          ))}
-        </Rows>
+        <View ref={notSaved} collapsable={false}>
+          <Rows>
+            {unsaved.map((date) => (
+              <Row
+                key={date}
+                title={t("en", "phone.body.unsaved", { date: near(date) })}
+                note={t("en", "phone.body.unsaved.open")}
+                onPress={() => open(date)}
+              />
+            ))}
+          </Rows>
+        </View>
       ) : null}
       {/* One part: on a small phone too, the week of today stands above the button. */}
       <View style={styles.main}>
-        <EstimateLead estimate={estimate} />
+        <View ref={lead} collapsable={false}>
+          <EstimateLead estimate={estimate} />
+        </View>
         <View style={styles.month}>
           <Month
             month={month}
@@ -126,6 +132,7 @@ function Calendar({
             estimate={estimate && { ...estimate, fertile: testersOnly ? estimate.fertile : null }}
             unsaved={unsaved}
             onOpen={open}
+            {...{ lead, notSaved }}
           />
           {estimate ? null : (
             <Text variant="bodySmall" emphasis="secondary">

@@ -39,6 +39,20 @@ export type Findable = {
   focus: () => void;
 };
 
+/** Something on the page, once it is drawn. */
+export type Part = RefObject<HostInstance | null>;
+
+/** What a page has in sight when it opens. */
+export type OpensWith = {
+  first: Part;
+  /** All down to this one, if there is room. */
+  last: Part;
+  /** Where the page may begin instead of at its top, in their order: each with all of its words. */
+  starts: readonly Part[];
+  /** What they must not miss. The page never moves past it, also if `first` is not in sight then. */
+  notPast: Part;
+};
+
 export type PageParts = {
   addField: (name: string, field: Findable) => () => void;
   /** `open` opens it if the field with this name is in it, and says whether it is. */
@@ -59,10 +73,10 @@ export type PageParts = {
    */
   watchField: (name: string, heard: (isSeen: boolean | null) => void) => () => void;
   /**
-   * While the page opens, and when it says what was just done: the first of these comes in sight,
-   * and all down to the last one if there is room. Not once they have moved the page.
+   * While the page opens, and when it says what was just done: brings a part in sight that is far
+   * down. Not once they have moved the page.
    */
-  opensWith: (...parts: RefObject<HostInstance | null>[]) => () => void;
+  opensWith: (what: OpensWith) => () => void;
   setTitle: (title: RefObject<HostInstance | null>) => () => void;
   /** The title has its place, or another one. */
   onTitle: () => void;
