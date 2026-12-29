@@ -12,7 +12,8 @@ The phone app: React Native through Expo (SDK 57), TypeScript and React Navigati
 - An access token that is too old is renewed by `src/lib/api.ts`, which then sends the request again. A screen never has to.
 - Never show what a sensitive record says (`isSensitive` in `@familia/domain`): someone else may see the screen.
 - Reminders are shown by the phone itself (`expo-notifications`, local ones only). The API says which come next (`getReminderPlan`), and `src/lib/reminders/keep.ts` plans them: when the app opens, after each request that saved something, and never more than 64, which is what an iPhone keeps. A notification never says what a reminder is about. `withoutPush` in `app.config.js` takes out what the package needs for messages from the servers of Google and Apple. All of them go when the person signs out.
-- An iPhone moves the reminders to another time zone by itself. On Android the app has to be opened there once.
+- An iPhone moves the reminders to another time zone by itself. On Android `native/ZoneChangedReceiver.kt` does so while the app is closed, and `followZone` when it is opened, also without a connection. The receiver uses classes of `expo-notifications` that are not documented, so build the app and look at it again when that package changes.
+- Checkups and visits are planned up to a year ahead, and the others 14 days. The last notification asks to open the app. If nothing comes again and again, one is added for that where the plan ends.
 - Tokens for signing in are kept with `expo-secure-store`. If some of them can't be removed after signing out, the next start does not use them, and removes them before it shows anything. Colors and spacing come from `@familia/tokens`.
 
 ## Local

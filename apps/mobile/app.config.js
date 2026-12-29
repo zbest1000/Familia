@@ -1,9 +1,16 @@
 // Adds everything that shows the app's name to app.json, from @familia/copy, so
 // that the name has one source. Build that package first: `pnpm build`.
 
+const { copyFileSync, mkdirSync } = require("node:fs");
+const { join } = require("node:path");
+
 const { APP_NAME, t } = require("@familia/copy");
 const { supportEmail } = require("@familia/domain");
-const { withAndroidManifest, withEntitlementsPlist } = require("expo/config-plugins");
+const {
+  withAndroidManifest,
+  withDangerousMod,
+  withEntitlementsPlist,
+} = require("expo/config-plugins");
 
 /** The names in eas.json until someone writes the real ones there. Nothing is behind them. */
 const PLACEHOLDERS = ["example.com", "example.org", "example.net"];
@@ -123,6 +130,41 @@ const withoutPush = (config) =>
     },
   );
 
+const RECEIVER = "ZoneChangedReceiver";
+
+/**
+ * Lets the reminders on an Android phone move to another time zone while the app is closed: adds
+ * native/ZoneChangedReceiver.kt, which Android tells of it.
+ * @param {import("expo/config").ExpoConfig} config
+ */
+const withZoneChanges = (config) =>
+  withDangerousMod(
+    withAndroidManifest(config, (context) => {
+      const [application] = context.modResults.manifest.application;
+      application.receiver = [
+        ...(application.receiver ?? []),
+        {
+          // Only Android itself can tell it.
+          $: { "android:name": `com.familia.reminders.${RECEIVER}`, "android:exported": "false" },
+          "intent-filter": [
+            { action: [{ $: { "android:name": "android.intent.action.TIMEZONE_CHANGED" } }] },
+          ],
+        },
+      ];
+      return context;
+    }),
+    [
+      "android",
+      (context) => {
+        const { platformProjectRoot } = context.modRequest;
+        const folder = join(platformProjectRoot, "app/src/main/java/com/familia/reminders");
+        mkdirSync(folder, { recursive: true });
+        copyFileSync(join(__dirname, `native/${RECEIVER}.kt`), join(folder, `${RECEIVER}.kt`));
+        return context;
+      },
+    ],
+  );
+
 const isDevelopment = () =>
   !process.env.EXPO_PUBLIC_ENV || process.env.EXPO_PUBLIC_ENV === "development";
 
@@ -149,6 +191,7 @@ module.exports = ({ config }) => ({
   plugins: [
     // Before expo-notifications: what comes first here has the last word.
     withoutPush,
+    withZoneChanges,
     ...config.plugins,
     ["expo-local-authentication", { faceIDPermission: t("en", "permission.faceId") }],
     ...(isDevelopment() ? [withPlainHttp] : []),

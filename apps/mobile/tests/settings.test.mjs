@@ -1,7 +1,9 @@
 // The addresses that a build of the app gets, and what it may do on an Android phone.
 
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -80,16 +82,48 @@ describe("on Android", () => {
       "android.permission.RECEIVE_BOOT_COMPLETED",
     ]);
     expect(android.permissions).toHaveLength(6);
-    // The others come with expo-notifications: for messages from Google's servers, and for a
-    // number on the icon of the app, which it doesn't show.
-    const [files, moreFiles, window, ...others] = android.blockedPermissions;
-    expect([files, moreFiles, window]).toEqual([
+    expect(android.blockedPermissions).toEqual([
       "android.permission.READ_EXTERNAL_STORAGE",
       "android.permission.WRITE_EXTERNAL_STORAGE",
       "android.permission.SYSTEM_ALERT_WINDOW",
+      // These come with expo-notifications: for messages from Google's servers, and for a number
+      // on the icon of the app, which it doesn't show. That is ShortcutBadger 1.1.22.
+      "com.google.android.c2dm.permission.RECEIVE",
+      "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE",
+      "com.android.launcher.permission.READ_SETTINGS",
+      "com.android.launcher.permission.WRITE_SETTINGS",
+      "com.android.launcher.permission.INSTALL_SHORTCUT",
+      "com.android.launcher.permission.UNINSTALL_SHORTCUT",
+      "com.sec.android.provider.badge.permission.READ",
+      "com.sec.android.provider.badge.permission.WRITE",
+      "com.htc.launcher.permission.READ_SETTINGS",
+      "com.htc.launcher.permission.UPDATE_SHORTCUT",
+      "com.sonyericsson.home.permission.BROADCAST_BADGE",
+      "com.sonymobile.home.permission.PROVIDER_INSERT_BADGE",
+      "com.anddoes.launcher.permission.UPDATE_COUNT",
+      "com.majeur.launcher.permission.UPDATE_BADGE",
+      "com.huawei.android.launcher.permission.CHANGE_BADGE",
+      "com.huawei.android.launcher.permission.READ_SETTINGS",
+      "com.huawei.android.launcher.permission.WRITE_SETTINGS",
+      "android.permission.READ_APP_BADGE",
+      "com.oppo.launcher.permission.READ_SETTINGS",
+      "com.oppo.launcher.permission.WRITE_SETTINGS",
+      "me.everything.badger.permission.BADGE_COUNT_READ",
+      "me.everything.badger.permission.BADGE_COUNT_WRITE",
     ]);
-    expect(others).toContain("com.google.android.c2dm.permission.RECEIVE");
-    expect(others.filter((one) => android.permissions.includes(one))).toEqual([]);
+  });
+
+  it("has an answer to each permission that expo-notifications wants", () => {
+    const root = dirname(require.resolve("expo-notifications/package.json"));
+    const read = (file) => readFileSync(join(root, "android", file), "utf8");
+    const wanted = [
+      ...read("src/main/AndroidManifest.xml").matchAll(/uses-permission android:name="([^"]+)"/g),
+    ];
+    expect(wanted).not.toEqual([]);
+    const known = [...android.permissions, ...android.blockedPermissions];
+    expect(wanted.map(([, name]) => name).filter((name) => !known.includes(name))).toEqual([]);
+    // Another version can want more. Then look at its manifest, and at the list above.
+    expect(read("build.gradle")).toContain("me.leolin:ShortcutBadger:1.1.22@aar");
   });
 
   it("is not copied into the person's Google backup", () => {
@@ -156,4 +190,37 @@ it("no build can get notifications from the servers of Google or Apple", async (
     "FirebaseInitProvider",
     "FirebaseInstanceIdReceiver",
   ]);
+});
+
+it("the reminders on Android move to another time zone while the app is closed", async () => {
+  const { compileModsAsync } = require("expo/config-plugins");
+  const withZoneChanges = configFor({ config: expo }).plugins.find(
+    ({ name }) => name === "withZoneChanges",
+  );
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const bare = () => ({ name: "a", slug: "a", android: { package: "a.b" } });
+  // Before the next step, which adds more to it.
+  const config = withZoneChanges(bare());
+  const copy = config.mods.android.dangerous;
+  const options = { projectRoot: root, introspect: true, platforms: ["android"] };
+  const { _internal } = await compileModsAsync(config, options);
+  const [{ receiver: receivers }] = _internal.modResults.android.manifest.manifest.application;
+  expect(receivers).toEqual([
+    {
+      $: {
+        "android:name": "com.familia.reminders.ZoneChangedReceiver",
+        "android:exported": "false",
+      },
+      "intent-filter": [
+        { action: [{ $: { "android:name": "android.intent.action.TIMEZONE_CHANGED" } }] },
+      ],
+    },
+  ]);
+
+  // And its code is where Android's build finds it.
+  const made = mkdtempSync(join(tmpdir(), "familia-"));
+  await copy({ ...bare(), modRequest: { platformProjectRoot: made } });
+  const file = join(made, "app/src/main/java/com/familia/reminders/ZoneChangedReceiver.kt");
+  expect(readFileSync(file, "utf8")).toContain("package com.familia.reminders\n");
+  rmSync(made, { recursive: true });
 });
