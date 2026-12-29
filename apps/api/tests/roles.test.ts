@@ -60,6 +60,8 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   Profile: { app: "SIUD", system: "SIU", worker: "" },
   ProfileCoManager: { app: "SIUD", system: "", worker: "" },
   RecoveryCode: { app: "", system: "SIUD", worker: "" },
+  Reminder: { app: "SIUD", system: "", worker: "" },
+  ReminderSettings: { app: "SIUD", system: "", worker: "" },
   Session: { app: "", system: "SIU", worker: "" },
   StagedExtraction: { app: "SIUD", system: "", worker: "SIU" },
   TotpCredential: { app: "", system: "SIUD", worker: "" },

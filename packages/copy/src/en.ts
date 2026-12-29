@@ -16,6 +16,7 @@ import { measurements } from "./features/measurements.js";
 import { medicationDay } from "./features/medication-day.js";
 import { mobileShell } from "./features/mobile-shell.js";
 import { pregnancy } from "./features/pregnancy.js";
+import { reminders } from "./features/reminders.js";
 import { timeline } from "./features/timeline.js";
 
 export const en = {
@@ -2046,4 +2047,5 @@ export const en = {
   ...timeline,
   ...connect,
   ...mobileShell,
+  ...reminders,
 } as const;

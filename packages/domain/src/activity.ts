@@ -159,6 +159,10 @@ const BY_KIND = {
   "emergency.profile_updated link_on": "emergencyLinkOn",
   "emergency.profile_updated link_off": "emergencyLinkOff",
   "emergency.profile_updated device": "emergencyOnDevice",
+  "record.read reminders": "remindersViewed",
+  "record.created reminder": "reminderAdded",
+  "record.updated reminder": "reminderChanged",
+  "record.deleted reminder": "reminderDeleted",
 } as const;
 
 export type Activity =

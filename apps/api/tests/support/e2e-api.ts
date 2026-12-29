@@ -51,6 +51,7 @@ async function main(): Promise<void> {
       OTP_SECRET: randomBytes(32).toString("hex"),
       LOCAL_STORAGE_ROOT: uploads,
       OCR_QUEUE_NAME: queueName,
+      REMINDER_QUEUE_NAME: queueName.replace("ocr", "reminders"),
     },
     stdio: "inherit",
   });

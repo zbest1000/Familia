@@ -61,10 +61,10 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
     ],
   },
   health_data: {
-    version: "2026-12-28",
+    version: "2026-12-29",
     draft: true,
-    // People can do more with their check-ins than before, and we do nothing new with them.
-    asksAgain: false,
+    // Doses, checkups and visits can now decide when we send an email: a new use of them.
+    asksAgain: true,
     title: "Keeping your health data",
     body: [
       "We keep what you enter and upload: conditions, medications, allergies, vaccines, visits, check-ins and documents. We also keep the text that we read from your documents, and what you tell us in the health questions.",
@@ -80,6 +80,9 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "We also keep your name, email address, birth date, country, units and time zone, and your sex at birth and gender if you give them. We keep which texts you agreed to, and when.",
       "For signing in, we keep the devices you use, their internet addresses, and your second step if you turn it on. We keep a log of what was done with your data.",
       "We use this, your email address and your time zone to sign you in, to email you about your account and your families, such as when a new device signs in, and to show you what happened. Your name is printed on the summary for your doctor, and so is your birth date.",
+      "You can set reminders. We keep each one with its times and what you wrote for it, until you delete it in the app. We also keep your time zone for them, which checkups we remind you of, and on which day.",
+      "We email you a reminder only if you turned on email for it. If you do so for doses, checkups or visits, your dose times and the doses you marked, and the dates of your checkups and visits, decide when we send one.",
+      "That email says only what it is time for, such as a dose, a checkup or a visit tomorrow. It never names the medication, the checkup or the visit, and it doesn't show what you wrote. But the company that sends our emails, and anyone who can read your email, can tell that you have one.",
       "When someone asks us to email a code, we keep the email address and their internet address for about a day, even if they don't get an account. This lets us count wrong codes.",
       "Your birth date and country tell us whether you can use the app, and your country which units are usual there.",
       "We use your sex at birth only to suggest which organs to tick in the health questions, and in the summary for your doctor if you leave it in. We don't use your gender for anything yet. We only keep it and show it to you.",
@@ -133,6 +136,7 @@ const EARLIER: Record<ConsentKind, Version[]> = {
     { version: "2026-12-27-2", asksAgain: true },
     { version: "2026-12-27-3", asksAgain: true },
     { version: "2026-12-27-4", asksAgain: true },
+    { version: "2026-12-28", asksAgain: false },
   ],
   family_name_age: [
     { version: "2026-12-26", asksAgain: true },

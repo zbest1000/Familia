@@ -11,5 +11,6 @@ import { CheckupsService } from "./checkups.service";
   imports: [AuthModule, AuditModule],
   controllers: [CheckupsController],
   providers: [CheckupsService],
+  exports: [CheckupsService],
 })
 export class CheckupsModule {}
