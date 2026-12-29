@@ -2,7 +2,8 @@
 
 import { partsOfDate, todayHere, type Measurement } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
-import { Linking } from "react-native";
+import * as native from "react-native";
+import { Alert, Linking, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -32,6 +33,8 @@ import {
   words,
 } from "./helpers";
 import { alone } from "./navigation";
+
+import type { ReactTestInstance } from "react-test-renderer";
 
 const { api } = vi.hoisted(() => ({
   api: {
@@ -161,6 +164,44 @@ describe("the measurements", () => {
   });
 });
 
+describe("the numbers beside the chart", () => {
+  const styleOf = (node: ReactTestInstance | undefined) =>
+    StyleSheet.flatten(node?.props.style) as { height: number; lineHeight: number };
+
+  it.each([0.85, 1, 2, 3.1])("stand beside their lines with text of size %s", async (fontScale) => {
+    const size = { width: 390, height: 844, scale: 3, fontScale };
+    vi.spyOn(native, "useWindowDimensions").mockReturnValue(size);
+    // From 60 to 80 in steps of 5: five numbers.
+    api.listMeasurements.mockResolvedValue([
+      measured({ reading: kg(80) }),
+      measured({ id: "two", reading: kg(60), measuredOn: "2026-05-01" }),
+    ]);
+    await show(<MeasurementsScreen />);
+    const drawing = root()
+      .findAll(({ props }) => typeof props.onLayout === "function")
+      .at(-1);
+    await act(async () => drawing?.props.onLayout({ nativeEvent: { layout: { width: 300 } } }));
+    const lines = (
+      drawing?.findAll(({ type, props }) => String(type) === "Path" && !props.fill) ?? []
+    ).map(({ props }) => Number(/^M0 ([\d.]+)H/.exec(String(props.d))?.[1]));
+    const column = drawing?.parent?.children[0] as ReactTestInstance;
+    const boxes = column.findAll(
+      ({ type, props }) => String(type) === "View" && props.style !== column.props.style,
+    );
+    expect(boxes).toHaveLength(5);
+    expect(lines).toHaveLength(5);
+    const { height } = styleOf(column);
+    expect(height).toBe(styleOf(drawing).height);
+    const box = styleOf(boxes[0]).height;
+    // The phone makes the text this high.
+    const { lineHeight } = styleOf(boxes[0]?.find(({ type }) => String(type) === "Text"));
+    expect(box).toBeGreaterThanOrEqual(lineHeight * fontScale);
+    expect(5 * box).toBeLessThanOrEqual(height);
+    // They are spread evenly from the top to the bottom.
+    lines.forEach((line, i) => expect(line).toBeCloseTo(box / 2 + (i * (height - box)) / 4, 0));
+  });
+});
+
 describe("adding one", () => {
   const Add = ({ fromList }: { fromList?: boolean }) => (
     <AddMeasurementScreen route={{ params: fromList ? { fromList } : {} }} />
@@ -262,6 +303,29 @@ describe("changing one", () => {
     await press("Remove it for good");
     expect(api.deleteMeasurement).toHaveBeenCalledExactlyOnceWith("one");
     expect(goBack).toHaveBeenCalledOnce();
+  });
+
+  it("says so if it could not be removed and they left the screen meanwhile", async () => {
+    const said = vi.spyOn(Alert, "alert");
+    async function leaveAndFail(err: unknown) {
+      let fail = (_: unknown) => {};
+      api.deleteMeasurement.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+      await show(<ChangeMeasurementScreen {...one} />);
+      await press("Remove");
+      await press("Remove it for good");
+      await close();
+      await act(async () => {
+        fail(err);
+        await new Promise<void>((resolve) => setTimeout(resolve, 5));
+      });
+    }
+    await leaveAndFail(await refusal(403, { error: "forbidden" }));
+    expect(said).toHaveBeenLastCalledWith("We couldn't remove the record. It's still there.");
+    await leaveAndFail(new Error("offline"));
+    expect(said).toHaveBeenLastCalledWith(
+      "We don't know if the record was removed. Look at it again to be sure.",
+    );
+    expect(said).toHaveBeenCalledTimes(2);
   });
 
   it("says so when it isn't there, or can't be loaded", async () => {

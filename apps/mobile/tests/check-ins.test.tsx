@@ -2,7 +2,7 @@
 
 import { daysBefore, todayHere } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
-import { AccessibilityInfo, BackHandler } from "react-native";
+import { AccessibilityInfo, Alert, BackHandler } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -208,22 +208,100 @@ describe("the check-in", () => {
     });
   });
 
-  it("can change the saved one if that was corrected on the website", async () => {
-    const refused = new FamiliaClient({
-      baseUrl: "http://api.example.com",
-      retry: 0,
-      fetch: async () => Response.json({ error: "already_saved", id: "one" }, { status: 409 }),
+  describe("that was saved before and corrected after that", () => {
+    const later = "2026-05-15T12:00:00.000Z";
+    const latest = "2026-05-16T12:00:00.000Z";
+    const there = (some: Partial<SavedCheckIn> = {}) =>
+      saved({ pain: 9, freeText: "From the website", updatedAt: later, ...some });
+    const already = (current: SavedCheckIn) =>
+      refusal(409, { error: "already_saved", id: "one", current });
+    async function saveAgain(current = there()) {
+      await show(<CheckIn />);
+      await press("Pain: 3");
+      api.submitCheckIn.mockRejectedValueOnce(await already(current));
+      await press("Save check-in");
+    }
+    const mine = { physical: null, mental: null, energy: null, pain: 3, symptoms: [] };
+
+    it("shows the saved one, and replaces only that version", async () => {
+      await saveAgain();
+      expect(words()).toContain(
+        "This check-in was already saved, and you corrected it after that.",
+      );
+      expect(words()).toContain("Pain 9 of 10\nWith a note\nFrom the website");
+      expect(words()).not.toContain("Save check-in");
+      expect(api.updateCheckIn).not.toHaveBeenCalled();
+      await press("Save what I entered");
+      expect(api.updateCheckIn.mock.calls).toEqual([
+        ["one", { ...mine, freeText: null, ifUpdatedAt: later }],
+      ]);
+      expect(words()).toContain("Your check-in is saved.");
+      // The next one is a new one again.
+      await press("New check-in");
+      expect(words()).toContain("Save check-in");
     });
-    api.submitCheckIn.mockImplementationOnce(() => refused.submitCheckIn({}));
-    await show(<CheckIn />);
-    await press("Pain: 3");
-    await press("Save check-in");
-    expect(words()).toContain("The first one is saved already");
-    api.updateCheckIn.mockResolvedValue({});
-    await press("Change that one");
-    const nothing = { physical: null, mental: null, energy: null, freeText: null };
-    expect(api.updateCheckIn.mock.calls).toEqual([["one", { ...nothing, pain: 3, symptoms: [] }]]);
-    expect(words()).toContain("Your check-in is saved.");
+
+    it("asks again if it was corrected once more", async () => {
+      await saveAgain();
+      const current = there({ pain: 5, updatedAt: latest });
+      api.updateCheckIn.mockRejectedValueOnce(
+        await refusal(409, { error: "changed_since", current }),
+      );
+      await press("Save what I entered");
+      expect(words()).toContain("Pain 5 of 10");
+      await press("Save what I entered");
+      expect(api.updateCheckIn.mock.lastCall?.[1].ifUpdatedAt).toBe(latest);
+      expect(words()).toContain("Your check-in is saved.");
+    });
+
+    it("can stay as it was saved", async () => {
+      await saveAgain();
+      await press("Use what was saved");
+      expect(api.updateCheckIn).not.toHaveBeenCalled();
+      expect(words()).toContain("Your check-in is saved.");
+      await press("New check-in");
+      expect(words()).not.toContain("3 of 10");
+      expect(words()).toContain("Save check-in");
+    });
+
+    it("is saved if it says the same", async () => {
+      await saveAgain(there({ pain: 3, freeText: null }));
+      expect(words()).toContain("Your check-in is saved.");
+      expect(api.updateCheckIn).not.toHaveBeenCalled();
+    });
+
+    it("can be saved as a new one if it was deleted meanwhile", async () => {
+      await saveAgain();
+      api.updateCheckIn.mockRejectedValueOnce(await refusal(404, { error: "not_found" }));
+      await press("Save what I entered");
+      expect(words()).toContain("The saved check-in was deleted somewhere else.");
+      expect(words()).toContain("3 of 10");
+      await press("Save check-in");
+      const [first, second] = api.submitCheckIn.mock.calls.map(([sent]) => sent.draftId);
+      expect(second).not.toBe(first);
+      expect(words()).toContain("Your check-in is saved.");
+    });
+
+    it("keeps the question if the answer to their choice is lost", async () => {
+      await saveAgain();
+      api.updateCheckIn.mockRejectedValueOnce(new Error("offline"));
+      await press("Save what I entered");
+      expect(words()).toContain("We don't know if your check-in was saved.");
+      expect(words()).toContain("Pain 9 of 10");
+      const current = there({ pain: 3, freeText: null, updatedAt: latest });
+      api.updateCheckIn.mockRejectedValueOnce(
+        await refusal(409, { error: "changed_since", current }),
+      );
+      await press("Save what I entered");
+      expect(words()).toContain("Your check-in is saved.");
+    });
+
+    it("is no longer asked about once they take back every answer", async () => {
+      await saveAgain();
+      await press("Pain: 3");
+      expect(words()).not.toContain("Which one do you want to keep?");
+      expect(words()).toContain("Save check-in");
+    });
   });
 
   it("saves the ones that they gave, and an answer can be taken back", async () => {
@@ -391,6 +469,44 @@ describe("one check-in", () => {
     api.getCheckIn.mockRejectedValue(await refusal(404, { error: "not_found" }));
     await press("Look again");
     expect(goBack).toHaveBeenCalledOnce();
+  });
+});
+
+describe("deleting one, when they left the screen meanwhile", () => {
+  async function leaveAndFail(err: unknown) {
+    const said = vi.spyOn(Alert, "alert").mockClear();
+    let fail = (_: unknown) => {};
+    api.deleteCheckIn.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+    await show(<OneCheckInScreen {...one} />);
+    await press("Delete");
+    await press("Delete it for good");
+    await close();
+    await act(async () => {
+      fail(err);
+      await new Promise<void>((resolve) => setTimeout(resolve, 5));
+    });
+    return said.mock.calls;
+  }
+
+  it("says that it is still there if it was refused", async () => {
+    expect(await leaveAndFail(await refusal(403, { error: "forbidden" }))).toEqual([
+      ["We couldn't delete the check-in. It's still there."],
+    ]);
+  });
+
+  it("says that nobody knows if the answer was lost, unless it is gone", async () => {
+    const unsure = "We don't know if the check-in was deleted. Look at it again to be sure.";
+    expect(await leaveAndFail(new Error("offline"))).toEqual([[unsure]]);
+    api.getCheckIn.mockRejectedValue(new Error("offline"));
+    api.getCheckIn.mockResolvedValueOnce(saved());
+    expect(await leaveAndFail(new Error("offline"))).toEqual([[unsure]]);
+    api.getCheckIn.mockRejectedValue(await refusal(404, { error: "not_found" }));
+    api.getCheckIn.mockResolvedValueOnce(saved());
+    expect(await leaveAndFail(new Error("offline"))).toEqual([]);
+  });
+
+  it("says nothing once they are signed out", async () => {
+    expect(await leaveAndFail(await refusal(401, {}))).toEqual([]);
   });
 });
 
