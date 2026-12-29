@@ -6,9 +6,12 @@ import Constants from "expo-constants";
 import { randomUUID } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 
-const baseUrl =
+import { reachable } from "./address";
+
+const baseUrl = reachable(
   (Constants.expoConfig?.extra as { apiBaseUrl?: string } | undefined)?.apiBaseUrl ??
-  "http://localhost:3000";
+    "http://localhost:3000",
+);
 
 const ACCESS_KEY = "familia.accessToken";
 const REFRESH_KEY = "familia.refreshToken";

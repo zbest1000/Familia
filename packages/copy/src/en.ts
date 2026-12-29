@@ -14,6 +14,7 @@ import { journal } from "./features/journal.js";
 import { labResults } from "./features/lab-results.js";
 import { measurements } from "./features/measurements.js";
 import { medicationDay } from "./features/medication-day.js";
+import { mobileShell } from "./features/mobile-shell.js";
 import { pregnancy } from "./features/pregnancy.js";
 import { timeline } from "./features/timeline.js";
 
@@ -2044,4 +2045,5 @@ export const en = {
   ...familyTreeTexts,
   ...timeline,
   ...connect,
+  ...mobileShell,
 } as const;

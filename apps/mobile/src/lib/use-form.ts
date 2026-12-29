@@ -1,0 +1,215 @@
+import { t } from "@familia/copy";
+import { checkupProblem, isNotFound, savedAlready } from "@familia/sdk";
+import { randomUUID } from "expo-crypto";
+import { useEffect, useRef } from "react";
+import { AccessibilityInfo } from "react-native";
+
+import { useDrafts, type Draft, type FormProblem } from "./drafts";
+import { whyNotSurelySaved } from "./why-failed";
+
+type Options<V extends object> = {
+  /** Its own name, such as "measurement:new" or `measurement:${id}`. It stays in memory. */
+  name: string;
+  /** The form before they type: empty, or what is saved already. */
+  start: V;
+  /** The first thing that can't be saved like this, or null. */
+  check?: (values: V) => { field: (keyof V & string) | null; message: string } | null;
+  /**
+   * Sends it. Give `draftId` to the API if the request takes one: it is the same each time
+   * until the form is saved, so that a repeat after a lost answer is not saved twice.
+   * `draftTry` counts the tries from 1.
+   */
+  save: (values: V, tried: { draftId: string; draftTry: number }) => Promise<unknown>;
+  /**
+   * Changes the record that this form was saved as before, to what it says now. For a new record
+   * whose request takes a `draftId`: see `savedAlready` below. If a change needs the `updatedAt`
+   * of the saved one, load that first.
+   */
+  update?: (id: string, values: V) => Promise<unknown>;
+  /**
+   * For how many milliseconds, on the same day, other answers are a correction of what was tried,
+   * and get the same `draftId`. Always, unless the API puts them in place of the saved ones, as
+   * for a check-in.
+   */
+  correctsFor?: number;
+  /** Whether nothing of theirs is in it. What they write next is then something else. */
+  isEmpty?: (values: V) => boolean;
+  /** Only if the screen is still there. */
+  onSaved?: () => void;
+  /** What to say if it can't be saved, for an error that has its own sentence. Null for others. */
+  explain?: (err: unknown) => string | null | Promise<string | null>;
+};
+
+export type Form<V extends object> = {
+  values: V;
+  set: (some: Partial<V>) => void;
+  busy: boolean;
+  /** Whether there is something that is not saved. */
+  isChanged: boolean;
+  /** What is wrong, for `Problem` near the button. Null if a field already says it. */
+  problem: string | null;
+  /** What is wrong with one field, for its `problem`. */
+  problemOf: (field: keyof V & string) => string | null;
+  /**
+   * Not null if this form was saved before, although no answer came, and says something else now.
+   * Only the person knows if that is a change of the saved one or another one, and saving again
+   * can't work until they say so. `SaveButton` asks them.
+   */
+  savedAlready: {
+    id: string;
+    /** Puts what is typed in place of what is saved. Null without `update`. */
+    change: (() => Promise<boolean>) | null;
+    /** Saves what is typed as one more. */
+    another: () => Promise<boolean>;
+  } | null;
+  /** True once it is saved. */
+  submit: () => Promise<boolean>;
+  /** Back to `start`. */
+  discard: () => void;
+};
+
+/**
+ * Whether these answers belong to what was tried before. The very same ones always do: they may
+ * be saved already. As `isSameDraft` on the website.
+ */
+function isSameDraft(before: NonNullable<Draft["tried"]>, next: string, correctsFor?: number) {
+  if (correctsFor === undefined || before.answers.includes(next)) return true;
+  const age = Date.now() - before.since;
+  const isToday = new Date(before.since).toDateString() === new Date().toDateString();
+  // Less than nothing if the clock was set back. Then nobody knows how long it was.
+  return isToday && age >= 0 && age <= correctsFor;
+}
+
+/** Under which ID to send these answers, with all that were sent under it. */
+function tryAgain(
+  before: Draft["tried"],
+  values: object,
+  correctsFor?: number,
+): NonNullable<Draft["tried"]> {
+  const next = JSON.stringify(values);
+  return before && isSameDraft(before, next, correctsFor)
+    ? { ...before, answers: [...before.answers, next] }
+    : { id: randomUUID(), since: Date.now(), answers: [next] };
+}
+
+/**
+ * A form that keeps what was typed while the person looks at other screens, in memory only. It
+ * is forgotten once it is saved, or when they sign out. While it is saved it can't be sent
+ * again, also if they leave and come back meanwhile.
+ */
+export function useForm<V extends object>(options: Options<V>): Form<V> {
+  const { name, start } = options;
+  const { all, latest, change, forget } = useDrafts();
+  const { values: typed, busy = false, problem = null, savedAs = null } = all.get(name) ?? {};
+
+  // The newest ones, for what goes on after an `await`.
+  const now = useRef(options);
+  now.current = options;
+  const isHere = useRef(false);
+  useEffect(() => {
+    isHere.current = true;
+    return () => {
+      isHere.current = false;
+    };
+  }, []);
+
+  const valuesNow = () => (latest(name).values as V | undefined) ?? now.current.start;
+
+  function tell(next: FormProblem) {
+    change(name, { problem: next, busy: false });
+    // A screen reader doesn't notice it by itself, nor the same one again.
+    if (isHere.current) AccessibilityInfo.announceForAccessibility(next.message);
+  }
+
+  async function tellWhy(err: unknown): Promise<false> {
+    const says = { failed: t("en", "form.failed"), unsure: t("en", "form.unsure") };
+    const why = (await now.current.explain?.(err)) ?? whyNotSurelySaved(err, says);
+    tell({ field: null, message: why });
+    return false;
+  }
+
+  function finish(): true {
+    forget(name);
+    if (isHere.current) now.current.onSaved?.();
+    return true;
+  }
+
+  async function submit(): Promise<boolean> {
+    if (latest(name).busy) return false;
+    const values = valuesNow();
+    const wrong = now.current.check?.(values);
+    if (wrong) {
+      tell(wrong);
+      return false;
+    }
+    const tried = tryAgain(latest(name).tried, values, now.current.correctsFor);
+    change(name, { tried, busy: true, problem: null, savedAs: null });
+    try {
+      await now.current.save(values, { draftId: tried.id, draftTry: tried.answers.length });
+    } catch (err) {
+      const id = await savedAlready(err);
+      if (id) {
+        change(name, { savedAs: id });
+        tell({ field: null, message: t("en", "form.savedAlready") });
+        return false;
+      }
+      // For a checkup it doesn't say which one. The same ID would be refused each time.
+      if ((await checkupProblem(err)) === "already_saved") change(name, { tried: undefined });
+      return tellWhy(err);
+    }
+    return finish();
+  }
+
+  async function changeSaved(id: string): Promise<boolean> {
+    if (latest(name).busy) return false;
+    change(name, { busy: true, problem: null });
+    try {
+      await now.current.update?.(id, valuesNow());
+    } catch (err) {
+      if (!isNotFound(err)) return tellWhy(err);
+      change(name, { savedAs: null, tried: undefined });
+      tell({ field: null, message: t("en", "form.savedAlready.gone") });
+      return false;
+    }
+    return finish();
+  }
+
+  async function addAnother(): Promise<boolean> {
+    if (latest(name).busy) return false;
+    change(name, { savedAs: null, tried: undefined });
+    return submit();
+  }
+
+  return {
+    values: (typed as V | undefined) ?? start,
+    set: (some) => {
+      // The answer to what is being sent would forget it.
+      if (latest(name).busy) return;
+      const values = { ...valuesNow(), ...some };
+      const isEmpty =
+        now.current.isEmpty?.(values) ??
+        JSON.stringify(values) === JSON.stringify(now.current.start);
+      change(name, {
+        values,
+        problem: null,
+        savedAs: null,
+        ...(isEmpty && { tried: undefined }),
+      });
+    },
+    busy,
+    isChanged: typed !== undefined && JSON.stringify(typed) !== JSON.stringify(start),
+    problem: problem && problem.field === null ? problem.message : null,
+    problemOf: (field) => (problem?.field === field ? problem.message : null),
+    savedAlready: savedAs
+      ? {
+          id: savedAs,
+          change: options.update ? () => changeSaved(savedAs) : null,
+          another: addAnother,
+        }
+      : null,
+    submit,
+    discard: () => {
+      if (!latest(name).busy) forget(name);
+    },
+  };
+}

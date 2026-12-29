@@ -1,10 +1,6 @@
-import { hasHiddenCharacters, withoutHiddenCharacters } from "@familia/domain";
+import { cleanText, hasHiddenCharacters, shownName } from "@familia/domain";
 
-/** For a browser from before 2023, which doesn't know the rule in @familia/domain. */
-const TURNING = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
-/** Letters that are written from right to left. */
-const RIGHT_TO_LEFT =
-  /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFE\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+export { shownName };
 
 /** Whether the API would refuse this name. If this browser can't tell, the API still does. */
 export function isHiddenIn(name: string): boolean {
@@ -13,24 +9,6 @@ export function isHiddenIn(name: string): boolean {
   } catch {
     return false;
   }
-}
-
-function clean(text: string): string {
-  try {
-    return withoutHiddenCharacters(text);
-  } catch {
-    return text.replace(TURNING, "");
-  }
-}
-
-/**
- * A name as it can stand inside a sentence: without the marks that a name from before could
- * have, and kept apart if it is written from the right, as <bdi> does. These are characters
- * and not an element, because names are also in labels, in lists to choose from and in texts.
- */
-export function shownName(name: string): string {
-  const text = clean(name);
-  return RIGHT_TO_LEFT.test(text) ? `\u2068${text}\u2069` : text;
 }
 
 export const fullName = (person: { firstName: string | null; lastName: string | null }) =>
@@ -62,7 +40,7 @@ function withShownNames(json: string): string {
       if (typeof value !== "string") return value;
       if (NAMES.has(key)) return shownName(value);
       // Our sentence about an alert, with the sender's name in it.
-      return key === "renderedMessage" ? clean(value) : value;
+      return key === "renderedMessage" ? cleanText(value) : value;
     });
     return JSON.stringify(shown);
   } catch {

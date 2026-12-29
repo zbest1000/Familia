@@ -265,3 +265,41 @@ jobs:
           MIGRATION_DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
           REDIS_URL: redis://localhost:6379
         run: pnpm --filter @familia/web exec playwright test --trace off --shard=${{ matrix.part }}/5
+
+  android-app:
+    name: Android app
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      EXPO_PUBLIC_ENV: development
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Use Node ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the packages that the app uses
+        run: pnpm --filter "@familia/mobile^..." build
+
+      - name: Bundle the app for Android
+        # Fails if anything that the app imports does not exist for Android. Started without pnpm,
+        # as a real build does: pnpm would also find packages that package.json does not name.
+        working-directory: apps/mobile
+        run: node ../../tools/no-reports.mjs node node_modules/expo/bin/cli export --platform android --output-dir "$RUNNER_TEMP/android-bundle"
+
+      - name: Make the Android project
+        # Fails if app.json, app.config.js, a plugin or a picture is wrong.
+        run: pnpm --filter @familia/mobile expo prebuild --platform android --no-install

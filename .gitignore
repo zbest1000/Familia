@@ -59,6 +59,9 @@ desktop.ini
 *[sS][eE][rR][vV][iI][cC][eE]*[aA][cC][cC][oO][uU][nN][tT]*.[jJ][sS][oO][nN]
 
 # Mobile
+# Made by "expo prebuild" from app.json
+apps/mobile/android/
+apps/mobile/ios/
 ios/Pods/
 ios/build/
 android/.gradle/

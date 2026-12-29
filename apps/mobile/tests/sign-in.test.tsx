@@ -3,13 +3,16 @@
 import { TEXT_LIMITS } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
 import { color } from "@familia/tokens";
-import { Alert, Linking } from "react-native";
+import { Alert, BackHandler, Linking } from "react-native";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { SignedInAs } from "../src/lib/signed-in";
 import { CheckInScreen } from "../src/screens/CheckInScreen";
 import { HomeScreen } from "../src/screens/HomeScreen";
 import { SignInScreen } from "../src/screens/SignInScreen";
+
+import { ADA } from "./helpers";
 
 import type { ReactElement } from "react";
 
@@ -61,7 +64,7 @@ afterEach(async () => {
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
 async function show(screen: ReactElement): Promise<void> {
   await act(async () => {
-    shown = create(screen);
+    shown = create(<SignedInAs me={ADA}>{screen}</SignedInAs>);
   });
   await settle();
 }
@@ -84,6 +87,11 @@ async function press(label: string): Promise<void> {
   await act(async () => button(label).props.onPress());
   await settle();
 }
+const words = () =>
+  shown.root
+    .findAll((node) => String(node.type) === "Text")
+    .map((node) => String(node.props.children))
+    .join("\n");
 const lastSaid = () => String(said.mock.lastCall?.[1]);
 const paths = () => sent.map(({ path }) => path);
 
@@ -119,6 +127,20 @@ it("signing in can send a new code", async () => {
   expect(paths().filter((path) => path.endsWith("/start"))).toHaveLength(2);
   expect(field("Code sent to ada@example.com").props.value).toBe("");
   expect(lastSaid()).toBe("We sent a new code to ada@example.com.");
+});
+
+it("the Back button of Android leads from the code to the email, and then out of the app", async () => {
+  await askForCode();
+  const back = async () => {
+    let handled = false;
+    await act(async () => {
+      handled = (BackHandler as unknown as { press: () => boolean }).press();
+    });
+    return handled;
+  };
+  expect(await back()).toBe(true);
+  expect(field("Email").props.value).toBe("ada@example.com");
+  expect(await back()).toBe(false);
 });
 
 it("signing in blames the email only when it is the email", async () => {
@@ -158,12 +180,12 @@ it("a check-in says when its note is too long, or when to try again", async () =
   const note = "Anything else (optional)";
   await type(note, "x".repeat(TEXT_LIMITS.checkInNote + 1));
   await press("Save check-in");
-  expect(lastSaid()).toContain('"Anything else" is too long.');
+  expect(words()).toContain('"Anything else" is too long.');
   expect(sent).toEqual([]);
   await type(note, "Slept well");
   reply = () => json(429, {}, { "Retry-After": "42" });
   await press("Save check-in");
-  expect(lastSaid()).toContain("Try again in 42 seconds.");
+  expect(words()).toContain("Try again in 42 seconds.");
   expect(field(note).props.value).toBe("Slept well");
 });
 
@@ -180,7 +202,7 @@ it("every field has a name, and nothing is in the lightest grey", async () => {
   checkAll();
   await show(<CheckInScreen />);
   checkAll();
-  reply = (path) => (path === "/users/me" ? json(200, { firstName: "Ada" }) : json(200, []));
+  reply = (path) => json(200, path === "/health-profile" ? { answers: {} } : []);
   await show(<HomeScreen />);
   expect(button("Sign out")).toBeTruthy();
   checkAll();

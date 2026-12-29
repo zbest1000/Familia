@@ -35,9 +35,6 @@ vi.mock("expo-constants", () => ({
   default: { expoConfig: { extra: { apiBaseUrl: "http://api.example.com" } } },
 }));
 vi.mock("expo-crypto", () => ({ randomUUID: () => "11111111-1111-4111-8111-111111111111" }));
-vi.mock("@react-navigation/bottom-tabs", () => ({
-  createBottomTabNavigator: () => ({ Navigator: "Tabs", Screen: "Tab" }),
-}));
 vi.mock("../src/navigation/AuthStack", () => ({ AuthStack: "AuthStack" }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -169,7 +166,8 @@ function rotatingApi() {
     // "old" belongs to a session too, but its time is over.
     const [found] = [...live].filter(([, access]) => access === token);
     if (!found) return json(401);
-    if (path !== "/auth/signout") return json(200, { accountState: "ready", path });
+    if (path !== "/auth/signout")
+      return json(200, { accountState: "ready", firstName: "Ada", path });
     live.delete(found[0]);
     return new Response(null, { status: 204 });
   });
@@ -337,9 +335,14 @@ describe("starting", () => {
     return JSON.stringify(shown?.toJSON());
   };
 
-  it("shows the tabs to someone who is signed in", async () => {
-    answer(() => json(200, { accountState: "ready" }));
-    expect(await start()).toContain('"Tabs"');
+  it("shows the five places to someone who is signed in", async () => {
+    const answers: Record<string, object> = {
+      "/users/me": { accountState: "ready", firstName: "Ada" },
+      "/health-profile": { answers: {} },
+    };
+    // eslint-disable-next-line security/detect-object-injection -- a path of our own API
+    answer((path) => json(200, answers[path] ?? []));
+    expect(await start()).toContain('"TabBar"');
   });
 
   const TOKENS = ["familia.accessToken", "familia.refreshToken", "familia.userId"];
@@ -365,7 +368,7 @@ describe("starting", () => {
       expect(TOKENS.filter((name) => store.kept.has(name))).toEqual(store.stuck);
 
       // Still not possible: nobody is signed in, all the same.
-      answer(() => json(200, { accountState: "ready" }));
+      answer(() => json(200, { accountState: "ready", firstName: "Ada" }));
       await reopen();
       expect(await start()).toContain('"AuthStack"');
       await act(async () => shown?.unmount());

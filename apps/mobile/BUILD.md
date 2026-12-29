@@ -23,7 +23,10 @@ late: EAS reads `app.config.js` before it. It works in a clean copy, but
 - Note your **Apple Team ID** (visible on the Membership page) and the
   **App Store Connect App ID** (the numeric `ascAppId` from the app's URL).
 
-### 2. Google Play account (deferred — iOS first)
+### 2. Google Play account
+
+Only for Google Play. Testers can install the app without it: see
+[Android](#android).
 
 - Enroll in the **Play Console** ($25 one-time).
 - Create a service account in Google Cloud → grant it the "Release manager"
@@ -62,8 +65,8 @@ Three profiles, each pinned to a different update channel:
 | Profile       | Distribution                       | Use for                                     | Channel       |
 | ------------- | ---------------------------------- | ------------------------------------------- | ------------- |
 | `development` | internal (TestFlight not required) | dev clients on simulator + your test device | `development` |
-| `preview`     | internal (TestFlight)              | beta testers, QA, stakeholder reviews       | `preview`     |
-| `production`  | App Store / Play Store             | public release                              | `production`  |
+| `preview`     | internal (TestFlight)              | beta testers, QA. On Android an APK         | `preview`     |
+| `production`  | App Store / Play Store             | public release. On Android an AAB           | `production`  |
 
 ```bash
 # Development build (simulator)
@@ -113,19 +116,118 @@ environment also has a variable with one of these names, that one wins.
 **Not tested yet.** `expo-updates` is not installed, so no build can receive an
 update until it is.
 
+## Android
+
+There are two kinds of file. An **APK** is an app that a tester opens on their
+phone to install it. An **AAB** is what Google Play takes: Google makes the app
+for each phone from it, and nobody can install it directly.
+
+### What the owner needs
+
+| For                      | Needed                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------- |
+| Testers, with an APK     | A free Expo account, and the API and the website at an https address                                    |
+| Google Play, with an AAB | The same, and a **Google Play developer account** ($25, once), in the name of whoever publishes the app |
+
+Before the app can be public on Google Play, Google also asks for a privacy
+policy at a web address, answers about data safety, and a declaration for health
+apps. For Health Connect it asks for a reason for each kind of data. Google may
+ask a new personal account to test the app with a group of people first. The
+Play Console says what applies.
+
+### An app for testers, made by Expo (the easy way)
+
+1. Do step 3 (EAS / Expo) and step 4 (placeholders) above, once.
+2. In `eas.json`, under `preview`, write the real addresses of the API and the
+   website, and a real support address. The build stops if one is missing or still an
+   example, such as an address that ends in `example.com`.
+3. In `apps/mobile`:
+
+   ```bash
+   EXPO_PUBLIC_ENV=development eas build --profile preview --platform android
+   ```
+
+   The first time it asks to make a signing key. Say yes: Expo keeps it. Every
+   later version must be signed with the same key.
+
+4. It ends with a link and a QR code. A tester opens it on their phone, downloads
+   the file and allows their browser to install it.
+
+### The app for Google Play
+
+```bash
+EXPO_PUBLIC_ENV=development eas build --profile production --platform android
+EXPO_PUBLIC_ENV=development eas submit --profile production --platform android
+```
+
+The second command needs `pc-api-key.json` from step 2. Google takes the first
+version only through the Play Console: download the `.aab` file from the link of
+the first command, and upload it there to "Internal testing".
+
+`EXPO_PUBLIC_ENV=development` in front is only for reading `app.config.js` on your
+computer. The build itself takes its values from the profile in `eas.json`.
+
+### An app made on your own computer
+
+Needs Java 17 and the Android SDK, which comes with Android Studio. `ANDROID_HOME`
+must say where the SDK is. If only a newer Java is there, Gradle downloads version
+17 for itself. The first build also downloads the Android NDK, and all of it takes
+about 6 GB. Then, from the top folder:
+
+```bash
+pnpm install
+pnpm --filter "@familia/mobile^..." build
+cd apps/mobile
+
+export EXPO_PUBLIC_ENV=development EXPO_NO_TELEMETRY=1
+# An emulator reaches this computer by itself. For a real phone, give the address of
+# this computer in your network, for example:
+# export EXPO_PUBLIC_API_BASE_URL=http://192.168.1.5:3000
+# export EXPO_PUBLIC_WEB_BASE_URL=http://192.168.1.5:3001
+
+pnpm expo prebuild --platform android --clean
+cd android
+./gradlew assembleRelease
+```
+
+The app is `apps/mobile/android/app/build/outputs/apk/release/app-release.apk`.
+Install it with `adb install -r <file>`, or drop it on the emulator.
+
+- The folder `android` is made from `app.json` and `app.config.js` each time. Don't
+  change it by hand, and don't commit it.
+- For one kind of phone only, which is much faster, add
+  `-PreactNativeArchitectures=arm64-v8a` (real phones) or `x86_64` (most emulators).
+- This app is signed with a key that everybody has, so it is only for trying
+  things out. For testers and for Google Play use Expo's build, or sign it with
+  your own key.
+- Only a development build can use an address without https.
+- While you work on the code, `pnpm start` and then `a` is faster.
+
+### What the app does on Android
+
+- It draws up to the edges of the screen, below the clock and the buttons of the
+  phone. `Screen` (`src/ui`) keeps the content clear of them, and of the keyboard.
+- The Back button goes back a screen, then to Home, and then out of the app.
+- It is not part of the person's Google backup, because it is about their health.
+- Permissions: only the ones that something uses, and those for reading from Health
+  Connect, which are declared for later. Nothing asks for them yet. Take them out
+  of `app.json` if a version goes to Google Play before that is built, because
+  Google refuses health permissions that an app doesn't use.
+
 ## API base URL per environment
 
 The build profile's `EXPO_PUBLIC_API_BASE_URL` env variable wins over the
 default in `app.json:extra.apiBaseUrl`. So:
 
-- `development` → `http://localhost:3000` (your laptop)
+- `development` → `http://localhost:3000` (your laptop). In an Android emulator the
+  app uses `http://10.0.2.2:3000` for it.
 - `preview` → `https://api-staging.familia.example.com`
 - `production` → `https://api.familia.example.com`
 
 `EXPO_PUBLIC_WEB_BASE_URL` is the address of the website in the same way.
-`app-staging.familia.example.com` is only an example. `EXPO_PUBLIC_SUPPORT_EMAIL` is
-where people write for help. Preview and production builds fail until `eas.json` has
-a real address there, or if the website's address is not https.
+`EXPO_PUBLIC_SUPPORT_EMAIL` is where people write for help. What `eas.json` has for
+preview and production are only examples. Those builds fail until it has a real
+support address and the real addresses of the API and the website, both https.
 
 Every other `expo` or `eas` command also needs `EXPO_PUBLIC_ENV`, such as
 `EXPO_PUBLIC_ENV=development eas init`.
@@ -135,9 +237,12 @@ Replace `api-staging` / `api` hostnames with whatever the K8s Ingress
 
 ## What's deferred
 
-- **App icons + splash**: `app.json` references `./src/assets/icon.png`
-  and friends, which don't exist yet. EAS Build will fail until you add
-  them. Required: 1024×1024 icon (no transparency), 1242×2436 splash.
+- **App icons + splash**: the pictures in `src/assets` are placeholders (the hills
+  and the sun of Home). For real ones, keep the names: `icon.png` 1024×1024
+  without transparency; `adaptive-icon.png` and `monochrome-icon.png` for Android,
+  1024×1024 with what matters in the middle two thirds; `splash.png`, square.
+- **Development client**: the `development` profile needs the package
+  `expo-dev-client`, which is not installed. Use `pnpm start` or a local build.
 - **HealthKit entitlements**: the `NSHealthShareUsageDescription` strings
   are present, but the actual HealthKit entitlement requires adding
   `react-native-health` (or similar) and configuring the iOS entitlement
@@ -147,6 +252,9 @@ Replace `api-staging` / `api` hostnames with whatever the K8s Ingress
   before first submission. Lift the data categories from `docs/08_TRUST_AND_SAFETY.md`.
 
 ## CI integration
+
+On every change, CI bundles the app for Android (`expo export --platform android`)
+and makes its Android project (`expo prebuild`). It makes no file to install.
 
 The recommended pattern: trigger preview builds on every PR to main,
 production builds on tagged releases. This sketch has not been run.

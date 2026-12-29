@@ -1,10 +1,11 @@
 import { t } from "@familia/copy";
-import { color, radius, space } from "@familia/tokens";
 import { Text } from "@familia/ui-mobile";
 import { useEffect, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, View } from "react-native";
 
 import { openWebsite, SUPPORT_EMAIL, writeToSupport } from "../lib/website";
+import { Button } from "../ui/Button";
+import { Screen } from "../ui/Screen";
 
 import { SignOutButton } from "./SignOutButton";
 
@@ -24,19 +25,19 @@ export function AccountNotReadyScreen({
 }) {
   if (state === "restricted") {
     return (
-      <Screen
+      <Instead
         title={t("en", "closed.restricted.title")}
         texts={[t("en", "closed.restricted"), t("en", "closed.restricted.kept")]}
         checkLabel={t("en", "phone.checkAgain")}
         check={check}
       >
         <Support />
-      </Screen>
+      </Instead>
     );
   }
   if (state === "consent_withdrawn") {
     return (
-      <Screen
+      <Instead
         title={t("en", "closed.withdrawn.title")}
         texts={[t("en", "closed.withdrawn"), t("en", "phone.agreeAgain")]}
         checkLabel={t("en", "phone.checkAgain")}
@@ -44,25 +45,25 @@ export function AccountNotReadyScreen({
       >
         <OpenWebsite page="/home" />
         <Support />
-      </Screen>
+      </Instead>
     );
   }
   return (
-    <Screen
+    <Instead
       title={t("en", "phone.finish.title")}
       texts={[t("en", "phone.finish")]}
       checkLabel={t("en", "phone.checkAgain")}
       check={check}
     >
       <OpenWebsite page="/setup/account" />
-    </Screen>
+    </Instead>
   );
 }
 
 /** When we couldn't ask whether the account can be used. */
 export function AccountUnknownScreen({ why, check }: { why: string; check: Check }) {
   return (
-    <Screen
+    <Instead
       title={t("en", "nav.home")}
       texts={[why]}
       checkLabel={t("en", "page.tryAgain")}
@@ -72,7 +73,7 @@ export function AccountUnknownScreen({ why, check }: { why: string; check: Check
   );
 }
 
-function Screen({
+function Instead({
   title,
   texts,
   checkLabel,
@@ -102,72 +103,48 @@ function Screen({
   }
 
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.container}>
+    <Screen is="alone">
       <View accessible accessibilityRole="header">
         <Text variant="h1">{title}</Text>
       </View>
       {texts.map((text) => (
-        <Text key={text} style={{ marginTop: space.s3 }}>
-          {text}
-        </Text>
+        <Text key={text}>{text}</Text>
       ))}
       {children}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ busy, disabled: busy }}
-        disabled={busy}
+      <Button
+        look="second"
+        busy={busy}
+        busyLabel={t("en", "action.checking")}
+        label={checkLabel}
         onPress={() => void onCheck()}
-        style={[styles.link, { marginTop: space.s4 }, busy && styles.busy]}
-      >
-        <Text style={styles.linkText}>{busy ? t("en", "action.checking") : checkLabel}</Text>
-      </Pressable>
+      />
       {answer ? <Text emphasis="secondary">{answer}</Text> : null}
       <SignOutButton />
-    </ScrollView>
+    </Screen>
   );
 }
 
 function OpenWebsite({ page }: { page: "/setup/account" | "/home" }) {
   return (
-    <Pressable
-      accessibilityRole="link"
+    <Button
+      role="link"
+      label={t("en", "phone.openWebsite")}
       onPress={() => void openWebsite(page)}
-      style={styles.primary}
-    >
-      <Text style={styles.primaryText}>{t("en", "phone.openWebsite")}</Text>
-    </Pressable>
+    />
   );
 }
 
 function Support() {
   return (
-    <View style={{ marginTop: space.s5 }}>
+    <View>
       <Text variant="h3">{t("en", "support.title")}</Text>
-      <Text style={{ marginTop: space.s1 }}>{t("en", "support.write")}</Text>
-      <Pressable accessibilityRole="link" onPress={() => void writeToSupport()} style={styles.link}>
-        <Text style={styles.linkText}>{SUPPORT_EMAIL}</Text>
-      </Pressable>
+      <Text>{t("en", "support.write")}</Text>
+      <Button
+        look="quiet"
+        role="link"
+        label={SUPPORT_EMAIL}
+        onPress={() => void writeToSupport()}
+      />
     </View>
   );
 }
-
-/** The least size that is easy to press. */
-const MIN_TARGET = 44;
-
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: color.light.surface0 },
-  busy: { opacity: 0.5 },
-  container: { padding: space.s4, paddingTop: space.s9 },
-  primary: {
-    marginTop: space.s5,
-    minHeight: MIN_TARGET,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingVertical: space.s3,
-    borderRadius: radius.md,
-    backgroundColor: color.light.textPrimary,
-  },
-  primaryText: { color: "white" },
-  link: { minHeight: MIN_TARGET, justifyContent: "center", alignSelf: "flex-start" },
-  linkText: { textDecorationLine: "underline" },
-});

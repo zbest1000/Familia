@@ -1,75 +1,131 @@
-import { Alert, AppState, Linking } from "react-native";
-import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { FamiliaClient } from "@familia/sdk";
+import { Alert, BackHandler, Linking } from "react-native";
+import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useFamilyEnabled } from "../src/lib/family-enabled";
+import { MainNavigator } from "../src/navigation/MainNavigator";
 import { CheckInScreen } from "../src/screens/CheckInScreen";
 import { FamilyScreen } from "../src/screens/FamilyScreen";
 import { HomeScreen } from "../src/screens/HomeScreen";
 
-import type { ReactElement, ReactNode } from "react";
+import {
+  button,
+  close,
+  comeBack,
+  press,
+  pressablesWithoutNameOrRoom,
+  root,
+  show,
+  words,
+} from "./helpers";
 
 const { api, signOut } = vi.hoisted(() => ({
-  api: { me: vi.fn(), listMedications: vi.fn(), submitCheckIn: vi.fn() },
+  api: {
+    listConditions: vi.fn(),
+    listMedications: vi.fn(),
+    listAllergies: vi.fn(),
+    listImmunizations: vi.fn(),
+    listVisits: vi.fn(),
+    listLabResults: vi.fn(),
+    getHealthProfile: vi.fn(),
+    submitCheckIn: vi.fn(),
+    updateCheckIn: vi.fn(),
+  },
   signOut: vi.fn(),
 }));
-vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
+vi.mock("expo-constants", () => ({
+  default: { expoConfig: { extra: { supportEmail: "help@example.com" } } },
+}));
 vi.mock("../src/lib/api", () => ({ api, setSession: vi.fn(), signOut }));
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-let shown: ReactTestRenderer;
-
-async function show(screen: ReactElement): Promise<void> {
-  await act(async () => {
-    shown = create(screen);
-  });
-}
-
-function textOf(node: ReactNode | ReturnType<ReactTestRenderer["toJSON"]>): string {
-  if (Array.isArray(node)) return node.map(textOf).join("");
-  if (node && typeof node === "object" && "children" in node) {
-    return `${textOf(node.children as ReactNode)}\n`;
-  }
-  return typeof node === "string" ? node : "";
-}
-const words = () => textOf(shown.toJSON());
-
-async function press(label: string): Promise<void> {
-  const [button] = shown.root.findAll(
-    (node) =>
-      String(node.type) === "Pressable" &&
-      node.findAll((inner) => inner.props.children === label).length > 0,
-  );
-  if (!button) throw new Error(`no button "${label}" in:\n${words()}`);
-  await act(async () => button.props.onPress());
-}
-
-const me = { firstName: "Ada", familyEnabled: false };
-const medication = {
-  id: "1",
-  name: "Levothyroxine",
-  status: "active",
+const LISTS = [
+  api.listConditions,
+  api.listMedications,
+  api.listAllergies,
+  api.listImmunizations,
+  api.listVisits,
+  api.listLabResults,
+];
+const record = (status: string, name = "Secretol") => ({
+  id: name,
+  name,
+  status,
   source: "manual",
-  sensitivity: "standard",
-  doseText: null,
-  doseValue: null,
-  doseUnit: null,
-  route: null,
-};
-/** Everything a person could take for "I have none of these". */
-const EMPTY = /none yet|\bno \w+|\(0\)/i;
+  sensitivity: "highly_sensitive",
+});
+const opened = vi.spyOn(Linking, "openURL");
 
 beforeEach(() => {
-  api.me.mockResolvedValue(me);
-  api.listMedications.mockResolvedValue([medication]);
+  for (const list of LISTS) list.mockResolvedValue([]);
+  api.getHealthProfile.mockResolvedValue({ answers: {} });
+  api.submitCheckIn.mockResolvedValue({});
 });
 afterEach(async () => {
-  await act(async () => shown.unmount());
+  await close();
   vi.clearAllMocks();
 });
 
 describe("the home screen", () => {
+  it("greets them, and offers the check-in", async () => {
+    await show(<HomeScreen />);
+    expect(words()).toContain("Hello, Ada");
+    expect(words()).toContain("How are you today?");
+    expect(button("Start a check-in")).toBeTruthy();
+  });
+
+  it("only counts the records, because others can see it", async () => {
+    api.listConditions.mockResolvedValue([record("active"), record("resolved")]);
+    api.listMedications.mockResolvedValue([record("unknown"), record("paused")]);
+    api.listImmunizations.mockResolvedValue([record("completed"), record("not_done")]);
+    api.listVisits.mockResolvedValue([{ ...record("planned"), startTime: "2999-01-01T09:00Z" }]);
+    api.listLabResults.mockResolvedValue([record("final")]);
+    await show(<HomeScreen />);
+    expect(words()).toMatch(
+      /Conditions\n1 now\nOn the website\nMedications\n2 now\n.*\nAllergies\nNothing yet\n.*\nVaccines\n1 on your list\n.*\nVisits\n1 coming up\n.*\nLab results\n1 on your list/,
+    );
+    expect(words()).not.toMatch(/Secretol|sensitive/i);
+  });
+
+  it("keeps a name that is written from the right apart, without hidden marks", async () => {
+    await show(<HomeScreen />, { firstName: "\u202Eעדה" });
+    expect(words()).toContain("Hello, \u2068עדה\u2069");
+    expect(words()).not.toContain("\u202E");
+  });
+
+  it("says that they have none only if they told us so", async () => {
+    api.getHealthProfile.mockResolvedValue({
+      answers: { noAllergies: { state: "answered", value: true, at: "2026-01-01" } },
+    });
+    await show(<HomeScreen />);
+    expect(words()).toContain("Allergies\nNone that you know of");
+    expect(words()).toContain("Medications\nNothing yet");
+  });
+
+  it("doesn't look empty when something can't be loaded, and can try again", async () => {
+    api.listAllergies.mockRejectedValue(new Error("offline"));
+    await show(<HomeScreen />);
+    expect(words()).toContain("We couldn't load your data.");
+    expect(words()).not.toMatch(/Nothing yet|None/);
+    // Still offline.
+    await press("Try again");
+    expect(words()).toContain("We couldn't load your data.");
+    api.listAllergies.mockResolvedValue([record("active")]);
+    await press("Try again");
+    expect(words()).not.toContain("We couldn't load your data.");
+    expect(words()).toContain("Allergies\n1 now");
+  });
+
+  it("asks again when they come back, and keeps what it has if that fails", async () => {
+    await show(<HomeScreen />);
+    api.listMedications.mockResolvedValue([record("active")]);
+    await comeBack();
+    expect(words()).toContain("Medications\n1 now");
+    api.listMedications.mockRejectedValue(new Error("offline"));
+    await comeBack();
+    expect(words()).toContain("Medications\n1 now");
+    expect(words()).not.toContain("We couldn't load your data.");
+  });
+
   it("says so if the server doesn't know of the sign-out, and nothing if it does", async () => {
     const said = vi.spyOn(Alert, "alert");
     await show(<HomeScreen />);
@@ -77,183 +133,81 @@ describe("the home screen", () => {
     signOut.mockReturnValue(new Promise<boolean>((resolve) => (done = resolve)));
     await press("Sign out");
     // It takes a moment, and can't be tapped twice.
-    const busy = shown.root.find(
-      (node) => String(node.type) === "Pressable" && node.props.accessibilityState?.busy === true,
-    );
-    expect(busy.props.disabled).toBe(true);
-    expect(words()).toContain("Signing out…");
+    expect(button("Signing out…").props.disabled).toBe(true);
     await act(async () => done(true));
     expect(said).not.toHaveBeenCalled();
     signOut.mockResolvedValue(false);
     await press("Sign out");
     expect(said).toHaveBeenCalledWith("Sign out", expect.stringMatching(/"Signed-in devices"/));
   });
-
-  it("lists the medications", async () => {
-    await show(<HomeScreen />);
-    expect(words()).toContain("Hello, Ada");
-    expect(words()).toContain("Current medications (1)");
-    expect(words()).toContain("Levothyroxine");
-  });
-
-  it("shows a dose that is only a number, a unit and a route", async () => {
-    const coded = { ...medication, doseValue: 10, doseUnit: "mg", route: "oral" };
-    api.listMedications.mockResolvedValue([coded]);
-    await show(<HomeScreen />);
-    expect(words()).toContain("Levothyroxine  ·  10 mg · oral");
-  });
-
-  it("only counts sensitive ones, and says nothing else of them", async () => {
-    const hidden = (id: string, name: string, sensitivity: string) => ({
-      ...medication,
-      ...{ id, name, sensitivity, source: "fhir_import", status: "unknown", doseText: "3 drops" },
-    });
-    const sensitive = [
-      hidden("2", "Secretol", "sensitive"),
-      hidden("3", "Hiddenine", "highly_sensitive"),
-    ];
-    api.listMedications.mockResolvedValue([...sensitive, medication]);
-    await show(<HomeScreen />);
-    expect(words()).toContain("Current medications (3)");
-    expect(words()).toContain("Levothyroxine");
-    expect(words()).toContain("And 2 more on the website.");
-    expect(words()).not.toMatch(/Secretol|Hiddenine|3 drops|status/i);
-    // Nor that they are sensitive.
-    expect(words()).not.toMatch(/sensitive/i);
-    await act(async () => shown.unmount());
-
-    api.listMedications.mockResolvedValue(sensitive);
-    await show(<HomeScreen />);
-    expect(words()).toContain("Current medications (2)");
-    expect(words()).toContain("Your medications are on the website.");
-    expect(words()).not.toMatch(/Secretol|Hiddenine|3 drops|None yet/);
-  });
-
-  it("counts a paused one as current and says so, but not of a sensitive one", async () => {
-    api.listMedications.mockResolvedValue([
-      { ...medication, status: "paused" },
-      { ...medication, id: "2", name: "Secretol", sensitivity: "sensitive", status: "paused" },
-      { ...medication, id: "3", name: "Overol", status: "completed" },
-    ]);
-    await show(<HomeScreen />);
-    expect(words()).toContain("Current medications (2)");
-    expect(words()).toContain("Levothyroxine  ·  paused");
-    expect(words().match(/paused/g)).toHaveLength(1);
-    expect(words()).toContain("And 1 more on the website.");
-    expect(words()).not.toMatch(/Secretol|Overol/);
-  });
-
-  it("names five, and says how many more there are", async () => {
-    const some = (count: number) =>
-      Array.from({ length: count }, (_, n) => ({ ...medication, id: `${n}`, name: `Med ${n}.` }));
-    api.listMedications.mockResolvedValue(some(7));
-    await show(<HomeScreen />);
-    expect(words().match(/Med \d\./g)).toHaveLength(5);
-    expect(words()).toContain("And 2 more on the website.");
-    await act(async () => shown.unmount());
-    api.listMedications.mockResolvedValue(some(5));
-    await show(<HomeScreen />);
-    expect(words().match(/Med \d\./g)).toHaveLength(5);
-    expect(words()).not.toMatch(/more on the website/);
-  });
-
-  it("asks again when the app comes back to the front, and keeps what it has if that fails", async () => {
-    let hear = (_: string) => {};
-    const stop = vi.fn();
-    vi.spyOn(AppState, "addEventListener").mockImplementation(((_: string, fn: typeof hear) => {
-      hear = fn;
-      return { remove: stop };
-    }) as never);
-    const comeBack = () =>
-      act(async () => {
-        hear("background");
-        hear("active");
-      });
-    await show(<HomeScreen />);
-    // Changed on the website meanwhile.
-    api.listMedications.mockResolvedValue([{ ...medication, name: "Metformin" }]);
-    await comeBack();
-    expect(words()).toContain("Metformin");
-    expect(words()).not.toContain("Levothyroxine");
-    api.listMedications.mockRejectedValue(new Error("offline"));
-    await comeBack();
-    expect(words()).toContain("Metformin");
-    expect(words()).not.toContain("We couldn't load your data.");
-    // An old answer that is late replaces nothing.
-    let late = (_: unknown[]) => {};
-    api.listMedications.mockReturnValueOnce(new Promise((resolve) => (late = resolve)));
-    await comeBack();
-    api.listMedications.mockResolvedValue([]);
-    await comeBack();
-    await act(async () => late([medication]));
-    expect(words()).toContain("Current medications (0)");
-    await act(async () => shown.unmount());
-    expect(stop).toHaveBeenCalledOnce();
-  });
-
-  it("says that there are none only when that is so", async () => {
-    api.listMedications.mockResolvedValue([]);
-    await show(<HomeScreen />);
-    expect(words()).toContain("Current medications (0)");
-    expect(words()).toContain("None yet.");
-  });
-
-  it.each(["me", "listMedications"] as const)(
-    "doesn't look empty when %s fails, and can try again",
-    async (call) => {
-      // eslint-disable-next-line security/detect-object-injection -- a fixed set of names
-      api[call].mockRejectedValue(new Error("offline"));
-      await show(<HomeScreen />);
-      expect(words()).toContain("We couldn't load your data.");
-      expect(words()).not.toMatch(EMPTY);
-
-      // Still offline.
-      await press("Try again");
-      expect(words()).toContain("We couldn't load your data.");
-      expect(words()).not.toMatch(EMPTY);
-
-      api.me.mockResolvedValue(me);
-      api.listMedications.mockResolvedValue([medication]);
-      await press("Try again");
-      expect(words()).not.toContain("We couldn't load your data.");
-      expect(words()).toContain("Levothyroxine");
-    },
-  );
-
-  it("doesn't say that there are no alerts, which it doesn't know", async () => {
-    api.me.mockResolvedValue({ ...me, familyEnabled: true });
-    await show(<HomeScreen />);
-    expect(words()).toContain("You can see your alerts on the website.");
-    expect(words()).not.toMatch(EMPTY);
-  });
 });
 
-describe("the Family tab", () => {
-  let family: ReturnType<typeof useFamilyEnabled>;
-  function Tabs() {
-    family = useFamilyEnabled();
-    return null;
-  }
-  const ask = () => act(async () => family.ask());
+describe("the places at the bottom", () => {
+  const tabs = () =>
+    root()
+      .findAll((node) => node.props.accessibilityRole === "tab" && String(node.type) !== "Tab")
+      .map((node) => String(node.props.children));
+  const back = async () => {
+    let handled = false;
+    await act(async () => {
+      handled = (BackHandler as unknown as { press: () => boolean }).press();
+    });
+    return handled;
+  };
 
-  it("is there unless the server says that it has no family features", async () => {
-    await show(<Tabs />);
-    expect(family.shown).toBe(false); // not known yet
-    api.me.mockRejectedValueOnce(new Error("offline"));
-    await ask();
-    expect(family.shown).toBe(true);
-    // Asked again at the next tab, until there is an answer.
-    await ask();
-    expect(family.shown).toBe(false);
-    await ask();
-    expect(api.me).toHaveBeenCalledTimes(2);
+  it("are the five of the website, and Family only if the server has it", async () => {
+    await show(<MainNavigator />);
+    expect(new Set(tabs())).toEqual(new Set(["Home", "Records", "Add", "Me"]));
+    expect(words()).not.toMatch(/family/i);
+    for (const tab of ["Records", "Add", "Me"]) {
+      await press(tab);
+      expect(words()).not.toMatch(/family/i);
+    }
+    await show(<MainNavigator />, { familyEnabled: true });
+    expect(new Set(tabs())).toEqual(new Set(["Home", "Records", "Add", "Family", "Me"]));
+    await press("Open Family, Connect with relatives, and send each other family alerts.");
+    expect(words()).toContain("You can see your family on the website.");
   });
 
-  it("is there when it has them", async () => {
-    api.me.mockResolvedValue({ ...me, familyEnabled: true });
-    await show(<Tabs />);
-    await ask();
-    expect(family.shown).toBe(true);
+  it("list every area, and open the website for one that is not on the phone", async () => {
+    await show(<MainNavigator />);
+    await press("Records");
+    expect(words()).toContain("What you've written down and uploaded.");
+    await press("Medications, What you take now, and what you took before, On the website");
+    expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/records/medications");
+    await press("Me");
+    expect(words()).toContain("Activity log");
+    expect(words()).toContain("help@example.com");
+    expect(button("Sign out")).toBeTruthy();
+  });
+
+  it("the Back button of Android leaves a screen, then goes Home, then out of the app", async () => {
+    await show(<MainNavigator />);
+    await press("Add");
+    await press("Check-in, How you feel today");
+    expect(words()).toContain("Leave out what you don't want to answer.");
+    expect(opened).not.toHaveBeenCalled();
+    expect(await back()).toBe(true);
+    expect(words()).toContain("What do you want to add?");
+    expect(await back()).toBe(true);
+    expect(words()).toContain("Hello, Ada");
+    expect(await back()).toBe(false);
+  });
+
+  it("Home counts again after something was added on another screen", async () => {
+    await show(<MainNavigator />);
+    await press("Start a check-in");
+    api.listAllergies.mockResolvedValue([record("active")]);
+    await comeBack();
+    await back();
+    await act(async () => {});
+    expect(words()).toContain("Allergies\n1 now");
+  });
+
+  it("everything to press has a name, a role and enough room", async () => {
+    await show(<MainNavigator />, { familyEnabled: true });
+    for (const place of ["Records", "Add", "Family", "Me"]) await press(place);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
 });
 
@@ -262,17 +216,16 @@ it("the family screen doesn't say that there are no relatives, which it doesn't 
   expect(words().trim()).toBe("Family\nYou can see your family on the website.\nOpen the website");
   // Nor does it ask for anything about them.
   for (const call of Object.values(api)) expect(call).not.toHaveBeenCalled();
-});
-
-it("the family screen opens the page on the website, with nothing about the person", async () => {
-  const opened = vi.spyOn(Linking, "openURL");
-  await show(<FamilyScreen />);
   await press("Open the website");
   expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/family");
 });
 
 describe("the check-in", () => {
-  const answers = () => api.submitCheckIn.mock.calls[0]?.[0];
+  /** Without what tells the API that a repeat is one. */
+  const answers = () => {
+    const { draftId: _id, draftTry: _try, ...said } = api.submitCheckIn.mock.calls[0]?.[0] ?? {};
+    return said;
+  };
 
   it("saves no answer that the person did not give", async () => {
     await show(<CheckInScreen />);
@@ -282,19 +235,21 @@ describe("the check-in", () => {
     expect(api.submitCheckIn).not.toHaveBeenCalled();
     expect(words()).toContain("Answer at least one question, or write a note.");
     await act(async () =>
-      shown.root.findByType("TextInput" as never).props.onChangeText("Slept well"),
+      root()
+        .findByType("TextInput" as never)
+        .props.onChangeText("Slept well"),
     );
     expect(words()).not.toContain("Answer at least one question");
     await press("Save check-in");
     expect(answers()).toEqual({ symptoms: [], freeText: "Slept well" });
     // And the next one starts without them.
     await press("New check-in");
-    expect(shown.root.findByType("TextInput" as never).props.value).toBe("");
+    expect(root().findByType("TextInput" as never).props.value).toBe("");
   });
 
   it("has a pain scale from 0 to 10, where 0 is an answer", async () => {
     await show(<CheckInScreen />);
-    const labels = shown.root
+    const labels = root()
       .findAll((node) => String(node.type) === "Pressable")
       .map((node) => node.props.accessibilityLabel as string | undefined);
     expect(labels.filter((label) => label?.startsWith("Pain: "))).toEqual([
@@ -305,7 +260,7 @@ describe("the check-in", () => {
     expect(labels.filter((label) => label?.startsWith("Energy: "))).toHaveLength(10);
     // Both ends are explained before anything is chosen.
     expect(words()).toContain("0 means no pain. 10 means the worst pain imaginable.");
-    const zero = () => shown.root.findByProps({ accessibilityLabel: "Pain: 0 – No pain" });
+    const zero = () => root().findByProps({ accessibilityLabel: "Pain: 0 – No pain" });
     expect(zero().props.accessibilityState.selected).toBe(false);
     await act(async () => zero().props.onPress());
     expect(zero().props.accessibilityState.selected).toBe(true);
@@ -316,7 +271,7 @@ describe("the check-in", () => {
 
   it("lets an answer go under its question when the text is large", async () => {
     await show(<CheckInScreen />);
-    const rows = shown.root.findAll(
+    const rows = root().findAll(
       (node) =>
         String(node.type) === "View" &&
         (node.props.style as { justifyContent?: string })?.justifyContent === "space-between",
@@ -327,7 +282,7 @@ describe("the check-in", () => {
 
   it("has answers that are easy to press, and says which one is chosen", async () => {
     await show(<CheckInScreen />);
-    const button = (label: string) => shown.root.findByProps({ accessibilityLabel: label });
+    const button = (label: string) => root().findByProps({ accessibilityLabel: label });
     const selected = (label: string) => button(label).props.accessibilityState.selected;
     const heightOf = (style: { height?: number; minHeight?: number }[]) =>
       Math.max(...style.map((s) => s.height ?? s.minHeight ?? 0));
@@ -339,16 +294,100 @@ describe("the check-in", () => {
       false,
     ]);
     expect(heightOf(button("Pain: 3 of 10").props.style)).toBeGreaterThanOrEqual(44);
-    expect(heightOf(button("headache").props.style)).toBeGreaterThanOrEqual(44);
-    await act(async () => button("headache").props.onPress());
-    expect(selected("headache")).toBe(true);
-    expect(selected("nausea")).toBe(false);
+    expect(heightOf(button("Headache").props.style)).toBeGreaterThanOrEqual(44);
+    await act(async () => button("Headache").props.onPress());
+    expect(selected("Headache")).toBe(true);
+    expect(selected("Nausea")).toBe(false);
+  });
+
+  it("keeps the answers if it can't be saved, and sends them under the same ID again", async () => {
+    await show(<CheckInScreen />);
+    await act(async () =>
+      root().findByProps({ accessibilityLabel: "Pain: 3 of 10" }).props.onPress(),
+    );
+    api.submitCheckIn.mockRejectedValueOnce(new Error("offline"));
+    await press("Save check-in");
+    expect(words()).toContain("We don't know if your check-in was saved. You can save it again.");
+    expect(words()).toContain("3/10");
+    await press("Save check-in");
+    expect(words()).toContain("Your check-in is saved.");
+    const [first, second] = api.submitCheckIn.mock.calls.map(([sent]) => sent);
+    expect(second).toEqual({ ...first, draftTry: 2 });
+  });
+
+  describe("whose answer was lost", () => {
+    const at = (day: number, hour: number, minute: number) =>
+      vi.setSystemTime(new Date(2026, 11, day, hour, minute));
+    beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }));
+    afterEach(() => vi.useRealTimers());
+    const sentIds = () => api.submitCheckIn.mock.calls.map(([sent]) => sent.draftId);
+    async function loseFirst() {
+      at(28, 23, 50);
+      await show(<CheckInScreen />);
+      await press("Pain: 3 of 10");
+      api.submitCheckIn.mockRejectedValueOnce(new Error("offline"));
+      await press("Save check-in");
+    }
+
+    it("is corrected by other answers a few minutes later", async () => {
+      await loseFirst();
+      at(28, 23, 55);
+      await press("Pain: 4 of 10");
+      await press("Save check-in");
+      expect(new Set(sentIds()).size).toBe(1);
+    });
+
+    it("stays as it is when they answer again after midnight", async () => {
+      await loseFirst();
+      at(29, 0, 20);
+      await press("Pain: 4 of 10");
+      await press("Save check-in");
+      expect(new Set(sentIds()).size).toBe(2);
+      expect(api.submitCheckIn.mock.lastCall?.[0].draftTry).toBe(1);
+    });
+
+    it("is the same one after midnight with the same answers, in whatever order", async () => {
+      await loseFirst();
+      at(29, 0, 20);
+      await press("Energy: 5 of 10");
+      await press("Pain: 3 of 10");
+      await press("Pain: 3 of 10");
+      await press("Energy: 5 of 10");
+      await press("Save check-in");
+      expect(new Set(sentIds()).size).toBe(1);
+    });
+
+    it("is over once they take back every answer", async () => {
+      await loseFirst();
+      await press("Pain: 3 of 10");
+      await press("Pain: 4 of 10");
+      await press("Save check-in");
+      expect(new Set(sentIds()).size).toBe(2);
+    });
+  });
+
+  it("can change the saved one if that was corrected on the website", async () => {
+    const refused = new FamiliaClient({
+      baseUrl: "http://api.example.com",
+      retry: 0,
+      fetch: async () => Response.json({ error: "already_saved", id: "one" }, { status: 409 }),
+    });
+    api.submitCheckIn.mockImplementationOnce(() => refused.submitCheckIn({}));
+    await show(<CheckInScreen />);
+    await press("Pain: 3 of 10");
+    await press("Save check-in");
+    expect(words()).toContain("The first one is saved already");
+    api.updateCheckIn.mockResolvedValue({});
+    await press("Change that one");
+    const nothing = { physical: null, mental: null, energy: null, freeText: null };
+    expect(api.updateCheckIn.mock.calls).toEqual([["one", { ...nothing, pain: 3, symptoms: [] }]]);
+    expect(words()).toContain("Your check-in is saved.");
   });
 
   it("saves the ones that they gave, and an answer can be taken back", async () => {
     await show(<CheckInScreen />);
     const choose = async (label: string) =>
-      act(async () => shown.root.findByProps({ accessibilityLabel: label }).props.onPress());
+      act(async () => root().findByProps({ accessibilityLabel: label }).props.onPress());
     await choose("Pain: 3 of 10");
     await choose("Energy: 8 of 10");
     await choose("Energy: 8 of 10");

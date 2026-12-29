@@ -1,169 +1,106 @@
-import { doseOf, t } from "@familia/copy";
-import { isCurrent, isSensitive, recordMarks } from "@familia/domain";
-import { color, space } from "@familia/tokens";
-import { Card, Text } from "@familia/ui-mobile";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { t } from "@familia/copy";
+import { RECORD_KINDS, shownName } from "@familia/domain";
+import { useIsFocused } from "@react-navigation/native";
+import { StatusBar } from "expo-status-bar";
 
+import { entriesOf, entryAt, features } from "../features";
+import { EntryRows } from "../features/EntryRows";
 import { api } from "../lib/api";
-import { whyFailed } from "../lib/why-failed";
+import { countInWords, loadLists } from "../lib/my-health";
+import { useMe } from "../lib/signed-in";
+import { useGo } from "../navigation/go";
+import {
+  Button,
+  Heading,
+  isDarkSky,
+  LoadFailed,
+  Rows,
+  Row,
+  Screen,
+  Sky,
+  Text,
+  timeAt,
+  useLoad,
+} from "../ui";
+import { looks } from "../ui/looks";
 
 import { SignOutButton } from "./SignOutButton";
 
-import type { Medication } from "@familia/domain";
+/** What each kind of record is, on Home and in Records. Only how many: others can see it. */
+const KINDS = RECORD_KINDS.map((kind) => ({ kind, entry: entryAt("records", kind) }));
 
-/** How many are named here. The website has them all. */
-const MOST_NAMED = 5;
+/** What features show on Home besides. */
+const CARDS = features.flatMap(({ key, HomeCard }) => (HomeCard ? [{ key, HomeCard }] : []));
 
 export function HomeScreen() {
-  const [me, setMe] = useState<Awaited<ReturnType<typeof api.me>> | null>(null);
-  const [meds, setMeds] = useState<Medication[] | null>(null);
-  /** What to say if they could not be loaded. */
-  const [failed, setFailed] = useState<string | null>(null);
+  const me = useMe();
+  const go = useGo();
+  const isHere = useIsFocused();
+  const lists = useLoad(loadLists, t("en", "home.loadFailed"));
+  // Me always has the questions, so if this can't be loaded, nothing is said.
+  const profile = useLoad(() => api.getHealthProfile());
 
-  // The questions, by number. Answers can overtake each other, and only the last one counts.
-  const asked = useRef(0);
-  /** `quietly`: what is shown stays if there is no answer. */
-  const load = useCallback(async (quietly = false) => {
-    const mine = ++asked.current;
-    if (!quietly) setFailed(null);
-    try {
-      const [u, m] = await Promise.all([api.me(), api.listMedications()]);
-      if (mine !== asked.current) return;
-      setMe(u);
-      setMeds(m);
-      setFailed(null);
-    } catch (err) {
-      if (mine === asked.current && !quietly) {
-        setFailed(whyFailed(err, t("en", "home.loadFailed")));
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-    // They change their medicines on the website, and come back here.
-    const front = AppState.addEventListener("change", (state) => {
-      if (state === "active") void load(true);
-    });
-    return () => {
-      front.remove();
-      asked.current++;
-    };
-  }, [load]);
-
-  if (!meds && !failed) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          justifyContent: "center",
-          alignItems: "center",
-          backgroundColor: color.light.surface0,
-        }}
-      >
-        <ActivityIndicator accessibilityLabel={t("en", "state.loading")} />
-      </View>
-    );
-  }
-
-  // Null if they couldn't be loaded, which must not look like an empty list.
-  const activeMeds = meds?.filter(isCurrent);
-  // Someone may see the screen, so sensitive ones are only counted, like those without room.
-  const named = activeMeds?.filter((m) => !isSensitive(m)).slice(0, MOST_NAMED) ?? [];
-  const unnamed = (activeMeds?.length ?? 0) - named.length;
-
+  const time = timeAt(new Date().getHours());
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.light.surface0 }}
-      contentContainerStyle={styles.container}
+    <Screen
+      is="tab"
+      top={
+        <Sky time={time}>
+          <Heading level={1} style={looks.light}>
+            {t("en", "home.hello", { name: shownName(me.firstName) })}
+          </Heading>
+          <Text style={looks.light}>{t("en", "home.checkIn")}</Text>
+          <Text style={looks.light}>{t("en", "home.checkInIntro")}</Text>
+          <Button
+            look="light"
+            label={t("en", "home.startCheckIn")}
+            onPress={() => go.open(entryAt("add", "checkIns"))}
+          />
+        </Sky>
+      }
     >
-      <View
-        style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}
-      >
-        <Text variant="h1">
-          {me ? t("en", "home.hello", { name: me.firstName }) : t("en", "nav.home")}
-        </Text>
-        <SignOutButton />
-      </View>
-      <Text emphasis="secondary" style={{ marginTop: space.s2 }}>
-        {t("en", "home.intro")}
-      </Text>
+      {isHere ? <StatusBar style={isDarkSky(time) ? "light" : "dark"} /> : null}
 
-      {failed ? (
-        <Card style={{ marginTop: space.s5 }}>
-          <Text emphasis="secondary">{failed}</Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void load()}
-            style={{ marginTop: space.s3 }}
-          >
-            <Text style={{ textDecorationLine: "underline" }}>{t("en", "page.tryAgain")}</Text>
-          </Pressable>
-        </Card>
+      {CARDS.map(({ key, HomeCard }) => (
+        <HomeCard key={key} />
+      ))}
+      {entriesOf("home").map((entries) => (
+        <EntryRows key={entries[0]?.key} entries={entries} />
+      ))}
+
+      <Heading>{t("en", "home.myHealth")}</Heading>
+      <Text emphasis="secondary">{t("en", "home.intro")}</Text>
+      {lists.failed ? (
+        <LoadFailed message={lists.failed} onRetry={() => void lists.reload()} />
+      ) : null}
+      <EntryRows
+        entries={KINDS.map(({ entry }) => entry)}
+        noteOf={({ key }) => {
+          if (lists.failed) return undefined;
+          const kind = RECORD_KINDS.find((one) => one === key);
+          return lists.data && kind
+            ? // eslint-disable-next-line security/detect-object-injection -- one of six names
+              countInWords(kind, lists.data[kind], profile.data)
+            : t("en", "state.loading");
+        }}
+      />
+
+      <EntryRows entries={[entryAt("me", "emergency")]} />
+
+      {me.familyEnabled ? (
+        <>
+          <Heading>{t("en", "nav.family")}</Heading>
+          <Rows>
+            <Row
+              title={t("en", "home.openFamily")}
+              note={t("en", "home.family")}
+              onPress={() => go.to("Family")}
+            />
+          </Rows>
+        </>
       ) : null}
 
-      <View style={{ height: space.s5 }} />
-
-      <Card style={{ marginBottom: space.s3 }}>
-        <Text variant="h3">{t("en", "home.checkIn")}</Text>
-        <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-          {t("en", "home.checkInOnPhone")}
-        </Text>
-      </Card>
-
-      {activeMeds ? (
-        <Card style={{ marginBottom: space.s3 }}>
-          <Text variant="h3">{t("en", "home.medications", { count: activeMeds.length })}</Text>
-          {activeMeds.length === 0 ? (
-            <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-              {t("en", "home.noMedicationsOnPhone")}
-            </Text>
-          ) : (
-            <View style={{ marginTop: space.s2 }}>
-              {named.map((m) => (
-                <Text key={m.id} variant="bodySmall" style={{ marginTop: space.s1 }}>
-                  • {m.name}
-                  {doseOf(m) ? `  ·  ${doseOf(m)}` : ""}
-                  {marksOf(m)}
-                </Text>
-              ))}
-              {unnamed > 0 ? (
-                <Text variant="bodySmall" emphasis="secondary" style={{ marginTop: space.s1 }}>
-                  {named.length > 0
-                    ? t("en", "home.moreMedicationsOnPhone", { count: unnamed })
-                    : t("en", "home.medicationsOnPhone")}
-                </Text>
-              ) : null}
-            </View>
-          )}
-        </Card>
-      ) : null}
-
-      {me?.familyEnabled ? (
-        <Card style={{ marginBottom: space.s3 }}>
-          <Text variant="h3">{t("en", "home.alerts")}</Text>
-          <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-            {t("en", "home.alertsOnPhone")}
-          </Text>
-        </Card>
-      ) : null}
-    </ScrollView>
+      <SignOutButton />
+    </Screen>
   );
 }
-
-/** What to know about a medicine before relying on it, as on the web. */
-function marksOf(medication: Medication): string {
-  const marks = recordMarks(medication).map((mark) =>
-    mark === "reportedByPatient" ? "reportedByYou" : mark,
-  );
-  return [...(medication.status === "paused" ? ["status.paused" as const] : []), ...marks]
-    .map((mark) => `  ·  ${t("en", `record.${mark}`)}`)
-    .join("");
-}
-
-const styles = StyleSheet.create({
-  container: {
-    padding: space.s4,
-  },
-});

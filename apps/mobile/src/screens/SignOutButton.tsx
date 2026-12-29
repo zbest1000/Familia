@@ -1,9 +1,9 @@
 import { t } from "@familia/copy";
-import { Text } from "@familia/ui-mobile";
 import { useState } from "react";
-import { Alert, Pressable, StyleSheet } from "react-native";
+import { Alert } from "react-native";
 
 import { signOut } from "../lib/api";
+import { Button } from "../ui/Button";
 
 /** It can take a few seconds, until the API knows. */
 export function SignOutButton() {
@@ -18,22 +18,12 @@ export function SignOutButton() {
   }
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ busy, disabled: busy }}
-      disabled={busy}
+    <Button
+      look="quiet"
+      busy={busy}
+      busyLabel={t("en", "phone.signingOut")}
+      label={t("en", "action.signOut")}
       onPress={() => void onPress()}
-      style={styles.button}
-    >
-      <Text emphasis="secondary" style={styles.words}>
-        {t("en", busy ? "phone.signingOut" : "action.signOut")}
-      </Text>
-    </Pressable>
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  // The least size that is easy to press.
-  button: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
-  words: { textDecorationLine: "underline" },
-});

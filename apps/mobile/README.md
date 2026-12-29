@@ -2,12 +2,13 @@
 
 The phone app: React Native through Expo (SDK 57), TypeScript and React Navigation. It has no analytics or crash reporting package.
 
-- Works: signing in, with the second step for people who turned it on on the website, and the home screen, which names up to five current medications, only counts the sensitive ones and the rest, and asks again when the app comes back to the front. Not built: health records, check-ins (the screen exists, but nothing opens it), insights, settings (so also turning the second step on or off), documents, Apple Health and Health Connect.
-- Accounts are made and finished on the website. "New here? Create an account" opens its sign-up in the browser. Someone whose account is not ready, or not any more, gets a screen that says what to do in place of the tabs (`src/lib/account.ts`). The app asks for the state of the account when it starts, when it comes back to the front, and when the API answers `account_not_ready`.
-- The Family tab shows only if the API says `familyEnabled` (`GET /users/me`).
+- Runs on Android and on iPhone from this one code base.
+- Works: signing in, with the second step for people who turned it on on the website; the five places of the website (Home, Records, Add, Family, Me); and a check-in. Home only counts records, so it names nothing. Records, Add and Me list every area that the website has. An area without a screen on the phone opens its page on the website, and its row says so. Not built: the other areas, turning the second step on or off, Apple Health and Health Connect.
+- Accounts are made and finished on the website. "New here? Create an account" opens its sign-up in the browser. Someone whose account is not ready, or not any more, gets a screen that says what to do in place of the five places (`src/lib/account.ts`). The app asks for the state of the account when it starts, when it comes back to the front, and when the API answers `account_not_ready`.
+- Family shows only if the API says `familyEnabled` (`GET /users/me`).
 - The app's name and the texts of the permission questions come from `@familia/copy`, through `app.config.js`. Everything else is in `app.json`. Build the packages before you run any `expo` or `eas` command.
-- The API's address is `EXPO_PUBLIC_API_BASE_URL`, or else `extra.apiBaseUrl` in `app.json`. That is `http://localhost:3000`, which only the iOS simulator can reach. An Android emulator needs `http://10.0.2.2:3000`, and a real phone the address of your computer in the same network.
-- The website's address is `EXPO_PUBLIC_WEB_BASE_URL`, and the one for help is `EXPO_PUBLIC_SUPPORT_EMAIL`. In development they default to `extra` in `app.json`. For anything else both must be set, and the website's must be https. `EXPO_PUBLIC_ENV` says which it is: `development`, `preview` or `production`. Only `pnpm start` works without it.
+- The API's address is `EXPO_PUBLIC_API_BASE_URL`, or else `extra.apiBaseUrl` in `app.json`. That is `http://localhost:3000`, which the iOS simulator can reach. In an Android emulator the app uses `10.0.2.2` in place of `localhost`, by itself (`src/lib/address.ts`). A real phone needs the address of your computer in the same network.
+- The website's address is `EXPO_PUBLIC_WEB_BASE_URL`, and the one for help is `EXPO_PUBLIC_SUPPORT_EMAIL`. In development they default to `extra` in `app.json`. For anything else all three must be set to real ones, and the API's and the website's must be https: the examples in `eas.json` are refused. `EXPO_PUBLIC_ENV` says which it is: `development`, `preview` or `production`. Only `pnpm start` works without it.
 - An access token that is too old is renewed by `src/lib/api.ts`, which then sends the request again. A screen never has to.
 - Never show what a sensitive record says (`isSensitive` in `@familia/domain`): someone else may see the screen.
 - Tokens for signing in are kept with `expo-secure-store`. If some of them can't be removed after signing out, the next start does not use them, and removes them before it shows anything. Colors and spacing come from `@familia/tokens`.
@@ -19,3 +20,76 @@ pnpm --filter "@familia/mobile^..." build
 pnpm start
 # Then press i (iOS sim) or a (Android emulator)
 ```
+
+To make an app that can be installed, see [BUILD.md](BUILD.md).
+
+## Add a feature
+
+One file and one line. The navigator, the lists and their tests read the rest from there.
+
+1. Write its screens in `src/screens/<feature>/`, from the parts below.
+2. Describe it in `src/features/<feature>.ts`:
+
+   ```ts
+   import { MeasurementsScreen } from "../screens/measurements/MeasurementsScreen";
+   import { MeasurementForm } from "../screens/measurements/MeasurementForm";
+
+   import type { Feature } from "./types";
+
+   export const measurements: Feature = {
+     key: "measurements", // of src/features/areas.ts: takes the place of the row to the website
+     place: "records", // "home", "records", "add" or "me", or a list of them
+     title: "measurements.title", // a key of @familia/copy, on the row and above the screen
+     about: "measurements.about", // below the name on the row (optional for a key of areas.ts)
+     route: "Measurements", // for go.to, and the only one in the app
+     screen: MeasurementsScreen,
+     more: [
+       {
+         route: "MeasurementForm",
+         title: "measurements.edit",
+         screen: MeasurementForm,
+       },
+     ],
+   };
+
+   export const addMeasurement: Feature = {
+     key: "measurements",
+     place: "add",
+     title: "measurements.add.short",
+     route: "AddMeasurement",
+     screen: MeasurementForm,
+   };
+   ```
+
+3. Add one line at the end of `src/features/all.ts`:
+
+   ```ts
+   export { addMeasurement, measurements } from "./measurements";
+   ```
+
+- `params` opens the screen with something, so that one component can serve several features: `params: { kind: "allergies" }`. Give each of them a `route` of its own, also with the same `screen`. The title above the screen and the `params` then belong to the feature that was opened, also after `go.to("Allergies")`. A test fails if two screens have the same route.
+- `HomeCard` is a component for Home. It shows nothing (`null`) while it loads, if that failed, or if there is nothing to say, and names nothing that is sensitive.
+- A key that is not in `areas.ts` gets a new row at the end, with the icon of `kind` if there is one.
+- A screen reads what it was opened with from `route.params`: `function One({ route }: ScreenProps<{ id: string }>)`. `ScreenProps` is a type from `src/features/types.ts`. Don't import `src/features` itself into a screen: it imports the screens.
+- Another screen: `const go = useGo()` from `src/navigation/go.ts`, then `go.to("MeasurementForm", { id })`, `go.back()` or `go.to("Records")`, which closes the screens that are over the five places.
+
+## The parts of a screen
+
+All from `src/ui`:
+
+| Part                                       | What it does                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Screen`                                   | The frame: scrolls, and keeps clear of the bars of the phone and of the keyboard. `intro` is the first text. The title is above it already.                                                                                                                                                                                                                                         |
+| `useLoad(load, otherwise?)`                | `{ data, failed, reload }`. Loads again when the person comes back to the screen or to the app. Without a connection the old `data` stays. If the API refuses, such as after someone stopped sharing or a record was deleted, `data` is null again. `otherwise` says what could not be loaded.                                                                                      |
+| `WhenLoaded of={…}`                        | The spinner, what went wrong with "Try again", or `children(data)`. There are also `Loading`, `LoadFailed` and `Empty` (when there is nothing, and we know that).                                                                                                                                                                                                                   |
+| `useForm({ name, start, check, save, … })` | `{ values, set, busy, isChanged, problem, problemOf, savedAlready, submit, discard }`. Keeps what was typed while the person looks at other screens, in memory only, until it is saved or they sign out. `save(values, { draftId, draftTry })` sends it. For a new record also give `update(id, values)`, which changes the one that was saved before although its answer was lost. |
+| `SaveButton form={form} label="…"`         | The end of a form with its problem. If the form was saved before and says something else now, it asks whether to change that one or to add another. Without it, show `form.savedAlready` yourself, or the person can't get on.                                                                                                                                                      |
+| `TextField`, `OneChoice`, `ManyChoices`    | Fields with a label, a hint and their `problem`. Nothing is chosen for the person, and one answer can be taken back unless it is `needed`.                                                                                                                                                                                                                                          |
+| `DateField`                                | A typed date (`DateParts` of `@familia/domain`), of which only a part may be known. Check it with `whyWrongDate(value, { needsDay })`. Send `toPartialDate(value)` or `wholeDay(value)`.                                                                                                                                                                                            |
+| `Button`                                   | `look`: `main`, `second`, `light` (on a dark ground) or `quiet` (a link). `busy` stops a second press.                                                                                                                                                                                                                                                                              |
+| `Row` in `Rows`, `Card`, `Heading`, `Text` | A row can be pressed all over. `KindIcon` is the icon of a kind of record.                                                                                                                                                                                                                                                                                                          |
+| `useBack(() => boolean)`                   | The Back button of Android, for steps inside one screen. Whole screens need nothing.                                                                                                                                                                                                                                                                                                |
+
+`useMe()` and `useLocale()` are in `src/lib/signed-in.tsx`, and `whyFailed(err, otherwise)` is in `src/lib/why-failed.ts`.
+
+A test shows a screen with `show(<MyScreen … />)` of `tests/helpers.tsx`, and then uses `press`, `type`, `field`, `button`, `words` and `comeBack`. React Navigation has a stand-in that really goes from screen to screen (`tests/navigation.tsx`), so don't mock it. Mock `../src/lib/api` and `expo-constants`, as `tests/screens.test.tsx` does.
