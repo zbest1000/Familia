@@ -78,7 +78,8 @@ export function shownIn(
 ): { name: string; about: string | null; label: string } {
   if (isSensitive(medication)) {
     const name = t("en", "medications.sensitive");
-    const date = dayOfMomentInWords(locale, medication.createdAt);
+    // The year never stands alone in the next line.
+    const date = dayOfMomentInWords(locale, medication.createdAt).replace(/ (?=\d{4}$)/, "\u00a0");
     const about = t("en", "doses.addedOn", { date });
     return { name, about, label: `${name}, ${about}` };
   }

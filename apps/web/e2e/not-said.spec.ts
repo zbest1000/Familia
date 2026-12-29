@@ -84,7 +84,7 @@ test("a check-in with only some answers", async ({ page }) => {
   await page.goto("/checkin");
   for (const name of ["Pain", "Mood", "Energy"] as const) await isNotAnswered(page, name);
   // It is asked no more. One that has an answer to it still shows it: see journal.spec.ts.
-  await expect(question(page, "Physical")).toHaveCount(0);
+  await expect(question(page, "Body")).toHaveCount(0);
   // With no answer at all there is nothing to save.
   await page.getByRole("button", { name: "Save check-in" }).click();
   const ask = page.getByText("Answer at least one question, or write a note.");

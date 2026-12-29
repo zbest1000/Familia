@@ -18,6 +18,16 @@ export const phoneDay = {
   "phone.day.checkInDays": "Days with a check-in",
   "phone.day.ofDays": "of {period}",
   "phone.day.onDays": "{days} of {period}",
-  "phone.day.highest": "Highest {highest} of 10",
   "phone.day.between": "{lowest} to {highest} of 10",
+  "phone.day.dateNeeded": "Fill in the date.",
+
+  // One of many rows. How far it goes, "of 10", is on the page of the check-in.
+  "phone.day.short": "{question} {value}",
+  // The question. Its answer is called "Body", as the others are called "Pain" or "Mood".
+  "phone.day.askBody": "How your body feels",
+
+  // Each stands above "Try again", so it doesn't say that too. As on Home.
+  "phone.day.pastDosesFailed": "We couldn't load your past doses.",
+  "phone.day.checkInsFailed": "We couldn't load your past check-ins.",
+  "phone.day.checkInFailed": "We couldn't load this check-in.",
 } as const;

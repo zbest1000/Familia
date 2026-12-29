@@ -22,7 +22,7 @@ import {
 } from "../../ui";
 import { timeInWords } from "../daily/words";
 
-import { inShort } from "./answers";
+import { inRow, inSpeech } from "./answers";
 import { dayOf, loadNewest } from "./load";
 import { Summary } from "./Summary";
 
@@ -34,7 +34,7 @@ const PART = 50;
 export function PastCheckInsScreen() {
   const go = useGo();
   const count = useRef(PART);
-  const list = useLoad(() => loadNewest(count.current), t("en", "journal.loadFailed"));
+  const list = useLoad(() => loadNewest(count.current), t("en", "phone.day.checkInsFailed"));
   const [busy, setBusy] = useState(false);
   const onNew = () => go.to("CheckIn", { fromList: true });
 
@@ -102,17 +102,21 @@ function Months({ checkIns }: { checkIns: CheckIn[] }) {
     <View key={month} style={styles.month}>
       <Heading level={3}>{knownInWords(locale, month)}</Heading>
       <Rows>
-        {some.map((one) => (
-          <Row
-            key={one.id}
-            title={t("en", "date.at", {
-              date: inWords(new Date(one.scoredAt)),
-              time: timeInWords(locale, one.scoredAt),
-            })}
-            note={inShort(one).split("\n")}
-            onPress={() => go.to("OneCheckIn", { id: one.id })}
-          />
-        ))}
+        {some.map((one) => {
+          const title = t("en", "date.at", {
+            date: inWords(new Date(one.scoredAt)),
+            time: timeInWords(locale, one.scoredAt),
+          });
+          return (
+            <Row
+              key={one.id}
+              title={title}
+              note={inRow(one)}
+              accessibilityLabel={`${title}, ${inSpeech(one)}`}
+              onPress={() => go.to("OneCheckIn", { id: one.id })}
+            />
+          );
+        })}
       </Rows>
     </View>
   ));

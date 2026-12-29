@@ -48,13 +48,19 @@ const DELETE = {
 export function OneCheckInScreen({ route }: ScreenProps<{ id: string }>) {
   const { id } = route.params;
   const go = useGo();
+  const inWords = useDayInWords();
   const { all, forget } = useDrafts();
-  const one = useSaved(() => api.getCheckIn(id), t("en", "journal.one.loadFailed"));
+  const one = useSaved(() => api.getCheckIn(id), t("en", "phone.day.checkInFailed"));
   // Not while a correction of it is on its way.
   const { busy = false } = all.get(draftOf(id)) ?? {};
   return (
     // Its own title is the day, once that is known.
-    <Screen head={one.data && one.data !== "gone" ? "own" : "page"} parts>
+    <Screen
+      {...(one.data && one.data !== "gone"
+        ? { head: "own", title: inWords(new Date(one.data.scoredAt)) }
+        : { head: "page" })}
+      parts
+    >
       <WhenLoaded of={one}>
         {(saved) =>
           saved === "gone" ? (

@@ -1,5 +1,5 @@
 import { t } from "@familia/copy";
-import { isUnauthorized } from "@familia/sdk";
+import { isUnauthorized, mayHaveWorked } from "@familia/sdk";
 import { randomUUID } from "expo-crypto";
 import { useRef, useState } from "react";
 import { AccessibilityInfo } from "react-native";
@@ -16,9 +16,20 @@ const isDoubleTap = (endedAt: number) => Math.abs(Date.now() - endedAt) < DOUBLE
 /** Whoever says after this time that they took one as needed means another one. */
 const SAME_FOR_MS = 5 * 60 * 1000;
 
+/** What became of a tap. */
+export type SaidOfTap = {
+  text: string;
+  failed: boolean;
+  /** Nobody knows if it was saved. That is no mistake, and not red. */
+  isUnsure: boolean;
+  /** The page has asked again what is saved since. */
+  isLookedUp: boolean;
+};
+
 /**
  * Loads the page again, as long as it is there. A single dose may be gone from it meanwhile, as in
- * a fold that they closed, and the page still has to show what is saved.
+ * a fold that they closed, and the page still has to show what is saved. Give it `refresh`: if that
+ * fails too, one quiet line says that the page may be old, and the message at the dose is the loud one.
  */
 export function useReload(reload: () => Promise<void>): () => Promise<void> {
   const isHere = useHere();
@@ -35,18 +46,20 @@ export function useReload(reload: () => Promise<void>): () => Promise<void> {
 export function useSend(name: string, reload: () => Promise<void>) {
   const { all, latest, change, forget } = useDrafts();
   const { busy = false } = all.get(name) ?? {};
-  const [said, setSaid] = useState<{ text: string; failed: boolean } | null>(null);
+  const [said, setSaid] = useState<SaidOfTap | null>(null);
   const isHere = useHere();
   const endedAt = useRef(0);
 
-  function say(text: string, failed: boolean) {
-    setSaid({ text, failed });
-    AccessibilityInfo.announceForAccessibility(text);
-  }
+  const sayDone = (text: string) =>
+    setSaid({ text, failed: false, isUnsure: false, isLookedUp: false });
 
   function tellWhy(err: unknown) {
     const why = (failed: string, unsure: string) => whyNotSurelySaved(err, { failed, unsure });
-    if (isHere()) return say(why(t("en", "doses.failed"), t("en", "doses.unsure")), true);
+    if (isHere()) {
+      const text = why(t("en", "doses.failed"), t("en", "doses.unsure"));
+      setSaid({ text, failed: true, isUnsure: mayHaveWorked(err), isLookedUp: false });
+      return AccessibilityInfo.announceForAccessibility(text);
+    }
     // Someone else may look at the phone by now, so it says nothing about health.
     if (isUnauthorized(err)) return;
     notice.show(why(t("en", "doses.left.failed"), t("en", "doses.left.unsure")));
@@ -70,7 +83,7 @@ export function useSend(name: string, reload: () => Promise<void>) {
     try {
       await request(tried.id);
       if (isHere()) {
-        if (show) say(done, false);
+        if (show) sayDone(done);
         else AccessibilityInfo.announceForAccessibility(done);
       }
       change(name, { tried: undefined });
@@ -78,6 +91,7 @@ export function useSend(name: string, reload: () => Promise<void>) {
       tellWhy(err);
     }
     await reload();
+    if (isHere()) setSaid((last) => last && { ...last, isLookedUp: true });
     if (latest(name).tried) change(name, { busy: false });
     else forget(name);
     endedAt.current = Date.now();

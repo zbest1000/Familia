@@ -38,7 +38,7 @@ export function WhichOne({
           <Text ref={there} variant="bodySmall" emphasis="secondary">
             {t("en", "journal.edit.changed.there")}
           </Text>
-          <Text>{inShort(saved)}</Text>
+          <Text>{inShort(saved).join("\n")}</Text>
           {saved.freeText?.trim() ? <Text>{saved.freeText}</Text> : null}
         </View>
         <Button

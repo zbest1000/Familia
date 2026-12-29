@@ -34,7 +34,8 @@ import {
 
 import { DoseList, WhichOne } from "./DoseList";
 import { Lines } from "./Lines";
-import { Said } from "./Said";
+import { Medicine } from "./Medicine";
+import { Said, ToWhatFailed } from "./Said";
 import { useReload, useSend } from "./use-send";
 import { markedInWords, refillInWords, scheduleInWords, shownIn, zoneHere } from "./words";
 
@@ -42,7 +43,7 @@ const MEDICATIONS = recordRoutes("medications");
 
 /** Today's doses. The day may have changed since, so it loads again when they come back. */
 export const useToday = () =>
-  useLoad(() => api.getMedicationDay(zoneHere()), t("en", "doses.loadFailed"));
+  useLoad(() => api.getMedicationDay(zoneHere()), t("en", "phone.home.dosesFailed"));
 
 /** What to take today, from morning to night, with a tap to mark it. */
 export function TodayScreen() {
@@ -51,7 +52,7 @@ export function TodayScreen() {
   const now = useNow();
   const loaded = useToday();
   const { data: day, refresh } = loaded;
-  const reload = useReload(loaded.reload);
+  const reload = useReload(loaded.refresh);
 
   // The page may stay open over midnight.
   const today = dayOf(now);
@@ -62,11 +63,13 @@ export function TodayScreen() {
     void refresh();
   }, [today, refresh]);
 
-  const intro = day
-    ? [wholeDayInWords(locale, dayOfDose(day.now)), markedInWords(day.doses)]
-        .filter(Boolean)
-        .join("\n")
-    : undefined;
+  // The phone knows the day also while it loads, and if that fails.
+  const intro = [
+    wholeDayInWords(locale, day ? dayOfDose(day.now) : today),
+    day && markedInWords(day.doses),
+  ]
+    .filter(Boolean)
+    .join("\n");
   return (
     <Screen intro={intro} refresh={refresh} parts>
       <WhenLoaded of={loaded}>
@@ -240,15 +243,8 @@ function AsNeeded({
   const { name, about, label } = shownIn(medication, locale);
   return (
     <View style={styles.asNeeded}>
-      <View style={styles.line}>
-        <View accessible style={styles.what}>
-          <Text strong>{name}</Text>
-          {about ? (
-            <Text variant="bodySmall" emphasis="secondary">
-              {about}
-            </Text>
-          ) : null}
-        </View>
+      <ToWhatFailed said={said} />
+      <Medicine name={name} about={about} gap={space.s3}>
         <Button
           look="second"
           label={t("en", "doses.asNeeded.now")}
@@ -262,7 +258,7 @@ function AsNeeded({
             )
           }
         />
-      </View>
+      </Medicine>
       <Said said={said} />
     </View>
   );
@@ -274,7 +270,4 @@ const styles = StyleSheet.create({
   set: { gap: space.s3 },
   end: { gap: space.s2 },
   asNeeded: { gap: space.s2, paddingHorizontal: space.s4, paddingVertical: space.s3 },
-  // The button goes below the name if both don't fit.
-  line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.s3 },
-  what: { flexGrow: 1, flexShrink: 1 },
 });

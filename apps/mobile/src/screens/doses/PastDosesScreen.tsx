@@ -8,7 +8,10 @@ import { DoseList, WhichOne } from "./DoseList";
 import { useReload } from "./use-send";
 import { markedInWords, zoneHere } from "./words";
 
-/** What was marked on each day. Never a score, and never that a dose was missed. */
+/**
+ * What was marked on each day. Never a score, and never that a dose was missed. It doesn't say how
+ * much of it: only the amount of today is saved, and on that day it may have been another one.
+ */
 export function PastDosesScreen() {
   /** The last day of each part that they went back to. Without any it is the newest. */
   const [untils, setUntils] = useState<string[]>([]);
@@ -40,8 +43,11 @@ function Days({
   onNewest: () => void;
 }) {
   const inWords = useDayInWords();
-  const loaded = useLoad(() => api.getDoseHistory(zoneHere(), until), t("en", "doses.loadFailed"));
-  const reload = useReload(loaded.reload);
+  const loaded = useLoad(
+    () => api.getDoseHistory(zoneHere(), until),
+    t("en", "phone.day.pastDosesFailed"),
+  );
+  const reload = useReload(loaded.refresh);
   const older = loaded.data?.olderUntil;
   return (
     <Screen intro={t("en", "doses.past.intro")} refresh={loaded.refresh}>

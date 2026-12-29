@@ -37,7 +37,7 @@ export function CheckInFields({
       {questions.map((question) => (
         <Scale
           key={question}
-          label={nameOf(question)}
+          label={question === "physical" ? t("en", "phone.day.askBody") : nameOf(question)}
           from={question === "pain" ? 0 : 1}
           low={t("en", `journal.${question}.low`)}
           high={t("en", `journal.${question}.high`)}

@@ -370,6 +370,14 @@ describe("the check-in", () => {
     });
   });
 
+  it("leads to the past ones, unless they came from there", async () => {
+    await show(<CheckIn />);
+    await press("Past check-ins");
+    expect(goTo).toHaveBeenLastCalledWith("PastCheckIns", undefined);
+    await show(<CheckIn fromList />);
+    expect(words()).not.toContain("Past check-ins");
+  });
+
   it("saves the ones that they gave, and an answer can be taken back", async () => {
     await show(<CheckIn />);
     const choose = async (label: string) =>
@@ -406,6 +414,19 @@ describe("after a check-in", () => {
     expect(goTo).toHaveBeenLastCalledWith("PastCheckIns", undefined);
     await press("Done");
     expect(goTo).toHaveBeenLastCalledWith("Places", { screen: "Home" }, { pop: true });
+  });
+
+  it("never ends a line with a dot, and keeps each answer in one line", async () => {
+    await save();
+    const [answers] = root().findAll(
+      ({ type, props }) => String(type) === "Text" && /^Pain/.test(String(props.children)),
+    );
+    expect(String(answers?.props.children).split(" ")).toEqual([
+      "Pain\u00a03\u00a0of\u00a010",
+      "·\u00a0Mood\u00a07\u00a0of\u00a010",
+      "·\u00a0Headache",
+      ...["·\u00a0With", "a", "note"],
+    ]);
   });
 
   it("leads back to the list that they came from", async () => {
@@ -447,11 +468,11 @@ describe("past check-ins", () => {
   it("say so when they can't be loaded, and can try again", async () => {
     api.listCheckIns.mockRejectedValueOnce(new Error("offline"));
     await show(<PastCheckInsScreen />);
-    expect(words()).toContain("We couldn't load your check-ins.");
+    expect(words()).toContain("We couldn't load your past check-ins.");
     expect(words()).not.toContain("You have no check-ins yet.");
     api.listCheckIns.mockResolvedValue([saved()]);
     await press("Try again");
-    expect(words()).toContain("Pain 0 of 10");
+    expect(words()).toMatch(/ at .*\nPain 0\n/);
   });
 
   it("are in order by day, without what a note says", async () => {
@@ -467,7 +488,16 @@ describe("past check-ins", () => {
       ...["May 2026", `${day("14")} at ${at("14T12:00")}`, `${day("14")} at ${at("14T09:00")}`],
       `${day("12")} at ${at("12T12:00")}`,
     ]);
-    expect(words()).toContain("Pain 3 of 10 · Mood 7 of 10\nLow mood · from a watch\nWith a note");
+    // Two lines at most, and a screen reader hears how far the numbers go.
+    expect(words()).toContain("Pain 3 · Mood 7\nLow mood · from a watch · With a note");
+    const full = "Pain 3 of 10, Mood 7 of 10, Low mood, from a watch, With a note";
+    const [first] = root().findAll(
+      ({ type, props }) =>
+        String(type) === "Pressable" && /With a note/.test(props.accessibilityLabel),
+    );
+    expect(String(first?.props.accessibilityLabel).replace(/\u00a0/g, " ")).toBe(
+      `${day("14")} at ${at("14T12:00")}, ${full}`,
+    );
     expect(words()).not.toContain("Secret");
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
@@ -487,8 +517,8 @@ describe("past check-ins", () => {
     await press("Show older check-ins");
     expect(days()).toBe(50);
     // Nothing but this after the last row, and only once.
-    expect(words()).toMatch(/ at .*\n.*\nWe couldn't load your check-ins\..*\nTry again\n$/);
-    expect(words().match(/We couldn't load your check-ins/g)).toHaveLength(1);
+    expect(words()).toMatch(/ at .*\n.*\nWe couldn't load your past check-ins\.\nTry again\n$/);
+    expect(words().match(/We couldn't load your past check-ins/g)).toHaveLength(1);
     expect(words()).toContain("This may be out of date.");
     // Still without an answer it stays there, and then the older ones come.
     await press("Try again");
@@ -531,7 +561,7 @@ describe("the summary", () => {
     await show(<PastCheckInsScreen />);
     for (const line of [
       "Days with a check-in\n1\nof 14 days",
-      "Pain\nHighest 0 of 10\n1 of 14 days",
+      "Pain\n0 of 10\n1 of 14 days",
       "Mood\n4 of 10\n1 of 14 days",
       "Nausea\n1 of 14 days",
       "Note\n1 of 14 days",
@@ -541,6 +571,16 @@ describe("the summary", () => {
     expect(words()).not.toContain("Slept well");
     await press("Which days?: Last 30 days");
     expect(words()).toContain("Days with a check-in\n1\nof 30 days");
+  });
+
+  it("says the lowest and the highest of pain too", async () => {
+    api.listCheckIns.mockResolvedValue([
+      saved({ scoredAt: now, pain: 6, physical: 5 }),
+      saved({ id: "two", scoredAt: now, pain: 0, physical: 8 }),
+    ]);
+    await show(<PastCheckInsScreen />);
+    expect(words()).toContain("Pain\n0 to 6 of 10\n1 of 14 days");
+    expect(words()).toContain("Body\n5 to 8 of 10\n1 of 14 days");
   });
 
   it("says the ends of several answers, and that pain was not recorded", async () => {
@@ -561,7 +601,7 @@ describe("the summary", () => {
     expect(words()).toContain("You saved no check-ins in this time.");
     api.listCheckIns.mockRejectedValue(new Error("offline"));
     await press("Which days?: Last 7 days");
-    expect(words()).toContain("We couldn't load your check-ins.");
+    expect(words()).toContain("We couldn't load your past check-ins.");
     expect(words()).not.toContain("You saved no check-ins in this time.");
   });
 
@@ -571,7 +611,9 @@ describe("the summary", () => {
     expect(words()).not.toContain("First day");
     await press("Choose the dates");
     await press("Show summary");
-    expect(words()).toContain("Choose a day.");
+    // Of both at once, and the page goes to the first of them.
+    expect(words().match(/Fill in the date\./g)).toHaveLength(2);
+    expect(moved.focused).toEqual(["First day: Day"]);
     const write = async (label: string, day: string) => {
       const [year = "", month = "", of = ""] = day.split("-");
       await type(`${label}: Year`, year);
@@ -579,6 +621,16 @@ describe("the summary", () => {
       await type(`${label}: Day`, of);
     };
     await write("First day", todayHere());
+    // What is wrong with the other one stays until that is repaired.
+    expect(words().match(/Fill in the date\./g)).toHaveLength(1);
+    await write("Last day", "3202-01-02");
+    await press("Show summary");
+    expect(words()).toContain("This year can't be right. Check it.");
+    expect(words()).not.toMatch(/four digits|Fill in/);
+    expect(moved.focused.at(-1)).toBe("Last day: Year");
+    await write("Last day", daysBefore(todayHere(), -2));
+    await press("Show summary");
+    expect(words()).toContain("This date is still to come.");
     await write("Last day", daysBefore(todayHere(), 2));
     await press("Show summary");
     expect(words()).toContain("The last day is before the first day.");
@@ -610,7 +662,7 @@ describe("one check-in", () => {
       "Note",
     ]);
     // Nobody is asked it any more.
-    expect(words()).not.toContain("Physical");
+    expect(words()).not.toContain("Body");
   });
 
   it("says so when it was deleted, or can't be loaded", async () => {
@@ -698,9 +750,9 @@ describe("correcting one", () => {
     api.getCheckIn.mockResolvedValue(saved({ physical: 5, symptoms: ["from a watch"] }));
     await show(<CorrectCheckInScreen {...one} />);
     // It was answered, so it can be corrected.
-    expect(words()).toContain("Physical");
+    expect(words()).toContain("How your body feels");
     await press("Pain: 4");
-    await press("Clear your answer about Physical");
+    await press("Clear your answer about How your body feels");
     await press("Symptoms: from a watch");
     await press("Save");
     const { updatedAt } = saved();
