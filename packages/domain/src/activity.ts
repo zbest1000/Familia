@@ -108,6 +108,10 @@ const BY_TYPE = {
   "security.recovery_codes_replaced": "recoveryCodesReplaced",
   "security.second_step_guessed": "secondStepGuessed",
   "security.signout_everywhere": "signedOutEverywhere",
+
+  "sharing.viewed": "sharedViewed",
+  "sharing.changed": "sharingChanged",
+  "sharing.ended": "sharingEnded",
 } as const satisfies Record<AuditEventType, string>;
 
 /** More exact, where the entry says what kind of record or change it was: `type kind`. */
@@ -163,6 +167,17 @@ const BY_KIND = {
   "record.created reminder": "reminderAdded",
   "record.updated reminder": "reminderChanged",
   "record.deleted reminder": "reminderDeleted",
+  "sharing.viewed conditions": "sharedConditionsViewed",
+  "sharing.viewed medications": "sharedMedicationsViewed",
+  "sharing.viewed allergies": "sharedAllergiesViewed",
+  "sharing.viewed vaccines": "sharedVaccinesViewed",
+  "sharing.viewed visits": "sharedVisitsViewed",
+  "sharing.viewed lab_results": "sharedLabResultsViewed",
+  "sharing.viewed measurements": "sharedMeasurementsViewed",
+  "sharing.viewed check_ins": "sharedCheckInsViewed",
+  "sharing.viewed emergency_card": "sharedEmergencyCardViewed",
+  "record.read sharing_choices": "sharingChoicesViewed",
+  "record.read sharing_preview": "sharingPreviewViewed",
 } as const;
 
 export type Activity =
@@ -180,7 +195,7 @@ const KINDS = new Map<string, Activity>(Object.entries(BY_KIND));
 const LOOK = "consent.access_evaluated";
 const SECOND_STEP = "security.mfa_changed";
 /** Only family features write these. The two about our texts are not among them. */
-const FAMILY_ONLY = /^(invite|consent(?!\.(accepted|withdrawn)$)|family|alert|comanager)\./;
+const FAMILY_ONLY = /^(invite|consent(?!\.(accepted|withdrawn)$)|family|alert|comanager|sharing)\./;
 
 /** `familyEnabled`: off, old entries of family features don't say what they were. */
 export function activityOf(
@@ -189,7 +204,12 @@ export function activityOf(
 ): Activity {
   if (eventType === LOOK) {
     if (toState === "deny") return "viewRefused";
-  } else if (!familyEnabled && (FAMILY_ONLY.test(eventType) || eventType === "document.shared")) {
+  } else if (
+    !familyEnabled &&
+    (FAMILY_ONLY.test(eventType) ||
+      eventType === "document.shared" ||
+      String(metadata.kind).startsWith("sharing_"))
+  ) {
     return "featureOff";
   }
   let { kind } = metadata;

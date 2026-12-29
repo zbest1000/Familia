@@ -77,7 +77,7 @@ export const symptomInWords = (saved: string): string => {
 export const nameOf = (question: CheckInQuestion): string => t("en", `journal.${question}`);
 
 /** Such as "Pain 7 of 10", for each question that was answered. */
-export const scoresInWords = (saved: CheckIn): string[] =>
+export const scoresInWords = (saved: Pick<CheckIn, CheckInQuestion>): string[] =>
   CHECK_IN_QUESTIONS.flatMap((question) => {
     // eslint-disable-next-line security/detect-object-injection -- one of four names
     const value = saved[question];

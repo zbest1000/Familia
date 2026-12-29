@@ -54,7 +54,15 @@ import type {
   PregnancyEndReason,
   RefillInput,
   RelationshipAnswer,
+  SensitiveToShare,
   SexualHealthChanges,
+  SharedBy,
+  SharedContents,
+  SharedKind,
+  SharingChoices,
+  SharingView,
+  FamilySharingInput,
+  PersonSharing,
   UnprintablePlace,
   User,
   AutomaticReminderKind,
@@ -1122,6 +1130,54 @@ export class FamiliaClient {
     await this.http.delete(`families/${id}`);
   }
 
+  /** What this person lets others see of their records. */
+  async sharingChoices(): Promise<SharingChoices> {
+    return this.http.get("sharing").json();
+  }
+
+  /** For everyone in a family that `people` names. Without kinds, it ends. */
+  async shareWithFamily(input: FamilySharingInput): Promise<void> {
+    await this.http.put("sharing/family", { json: input });
+  }
+
+  /**
+   * For one member, instead of what the family gets. Null: they get what the family gets again.
+   * 404 if the two are in no family together, or not any more. See also `haveItemsChanged`.
+   */
+  async shareWithPerson(userId: string, setting: PersonSharing | null): Promise<void> {
+    await this.http.put("sharing/person", { json: { userId, setting } });
+  }
+
+  /** Everything, with everyone, at once. */
+  async stopSharing(): Promise<void> {
+    await this.http.post("sharing/stop");
+  }
+
+  /** This person's sensitive records, to choose from one by one. */
+  async sensitiveToShare(): Promise<SensitiveToShare[]> {
+    return this.http.get("sharing/sensitive").json();
+  }
+
+  /** One kind of this person's records as someone else sees them. 404 if they don't. */
+  async previewShared(userId: string, kind: SharedKind): Promise<SharedContents> {
+    return this.http.post("sharing/preview", { json: { userId, kind } }).json();
+  }
+
+  /** Who looked at what this person shares, newest first. */
+  async sharingViews(): Promise<SharingView[]> {
+    return this.http.get("sharing/views").json();
+  }
+
+  /** Who shares records with this person. */
+  async sharedWithMe(): Promise<SharedBy[]> {
+    return this.http.get("sharing/with-me").json();
+  }
+
+  /** One kind of what someone shares with this person, who is then in their log. */
+  async readShared(userId: string, kind: SharedKind): Promise<SharedContents> {
+    return this.http.post("sharing/read", { json: { userId, kind } }).json();
+  }
+
   /** 404, as for all of these, for someone who is in none of this person's families. */
   async familyAnswers(userId: string): Promise<FamilyAnswers> {
     return this.http.get(`families/people/${userId}`).json();
@@ -2041,6 +2097,11 @@ export function mayHaveWorked(err: unknown): boolean {
   if (!(err instanceof HTTPError)) return true;
   const { status } = err.response;
   return status >= 500 || status === 408;
+}
+
+/** True if a sensitive record that was chosen to be shared is gone, or not sensitive or current any more. */
+export async function haveItemsChanged(err: unknown): Promise<boolean> {
+  return hasStatus(err, 409) && (await errorCode(err.response)) === "items_changed";
 }
 
 /** True if a request failed because nobody is signed in. */

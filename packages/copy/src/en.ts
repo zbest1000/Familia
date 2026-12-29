@@ -8,6 +8,7 @@ import { checkups } from "./features/checkups.js";
 import { connect } from "./features/connect.js";
 import { cycle } from "./features/cycle.js";
 import { emergency } from "./features/emergency.js";
+import { familySharing } from "./features/family-sharing.js";
 import { familyTreeTexts } from "./features/family-tree.js";
 import { insurance } from "./features/insurance.js";
 import { journal } from "./features/journal.js";
@@ -45,7 +46,8 @@ export const en = {
   "landing.intro": "One place for your health.",
   "landing.about":
     "Keep your conditions, medications, allergies and visits together, and bring a summary to your doctor.",
-  "landing.family": "You can also connect with your family. That shares no health records.",
+  "landing.family":
+    "You can also connect with your family. That shares no health records unless you choose to.",
   "landing.signUp": "Create an account",
   "landing.signIn": "Sign in",
 
@@ -800,7 +802,7 @@ export const en = {
   "family.one.back": "Go to Family",
   "family.one.youManage": "You manage this family.",
   "family.one.whatTheySee":
-    "People here see your name and age. Nobody here sees your health records.",
+    "People here see your name and age, and nothing of your health records unless you choose it.",
   "family.people": "People",
   "family.people.none": "Nobody else is here yet.",
   "family.person.age": "{age} years old",
@@ -932,7 +934,7 @@ export const en = {
   "block.openFor": "Block {name}",
   "block.title": "Block {name}?",
   "block.does":
-    "You no longer see each other in a family, or get alerts from each other. We don't tell {name}.",
+    "You no longer see each other in a family, or get alerts from each other. Anything you chose to share with each other ends. We don't tell {name}.",
   "block.limit.gone": "{name} may notice that you're gone from their list.",
   "block.limit.manager": "If one of you manages a family, you still see each other's name there.",
   "block.limit.others":
@@ -950,7 +952,7 @@ export const en = {
   "blocked.undo": "Undo the block",
   "blocked.undo.title": "Undo this block?",
   "blocked.undo.does":
-    "You then see each other again in the families you share. The other person may notice that there was a block. If it ended an old choice about sharing between you, that stays ended.",
+    "You then see each other again in the families you share. The other person may notice that there was a block. If it ended an old choice about sharing between you, or anything you shared since, that stays ended.",
   "blocked.keep": "Keep the block",
   "blocked.undo.done": "The block is undone.",
   "blocked.undo.failed": "We couldn't undo it. Try again.",
@@ -2048,4 +2050,5 @@ export const en = {
   ...connect,
   ...mobileShell,
   ...reminders,
+  ...familySharing,
 } as const;

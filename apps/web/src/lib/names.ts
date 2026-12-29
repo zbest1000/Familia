@@ -16,7 +16,7 @@ export const fullName = (person: { firstName: string | null; lastName: string | 
 
 /** What families and the people in them are called in the API's answers. */
 const NAMES = new Set(["firstName", "lastName", "creatorFirstName", "familyName", "name"]);
-const ABOUT_FAMILIES = /\/api\/(families|family|blocks)(\/|\?|$)/;
+const ABOUT_FAMILIES = /\/api\/(families|family|blocks|sharing)(\/|\?|$)/;
 
 /**
  * `fetch` for the API client. Names of other people and of families arrive ready to be shown,

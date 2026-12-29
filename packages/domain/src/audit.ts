@@ -110,6 +110,12 @@ export const AuditEventType = z.enum([
   "security.recovery_codes_replaced",
   "security.second_step_guessed",
   "security.signout_everywhere",
+
+  // Someone read what this person shares with them.
+  "sharing.viewed",
+  // Only in the log of whoever chose it. Nobody else is told.
+  "sharing.changed",
+  "sharing.ended",
 ]);
 export type AuditEventType = z.infer<typeof AuditEventType>;
 

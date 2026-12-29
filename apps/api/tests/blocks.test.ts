@@ -114,7 +114,8 @@ type Between = "nothing" | "a block" | "Ben has left" | "Ben has just left";
  * related, and have sent each other an alert. Cem has another family with both, and one with
  * only Ben. Ben leaves all three, or none. An old invite had connected each of the four with
  * Eve, and each has a private note about Sam. Before there were families, Ben and Dia had shared
- * something with each other.
+ * something with each other. Now all of them share something with that family, and Ben and Dia
+ * more with each other, which both have looked at.
  */
 async function world(between: Between) {
   const who = Object.fromEntries(
@@ -155,6 +156,26 @@ async function world(between: Between) {
         state: "active",
       },
     });
+  }
+
+  for (const me of [Ada, Ben, Cem, Dia]) {
+    await owner.allergy.create({
+      data: {
+        ...{ userId: me.userId, profileId: me.profileId, source: "manual" },
+        ...{ allergen: "Latex", allergyType: "other" },
+      },
+    });
+    const people = [Ada, Ben, Cem, Dia].filter((one) => one !== me).map(({ userId }) => userId);
+    const share = { familyId: family, kinds: ["allergies"], notes: false, people };
+    await send(me, "put", "/sharing/family", share).expect(204);
+  }
+  for (const [from, to] of pairs) {
+    const setting = { kinds: ["allergies", "visits"], notes: true, items: [] };
+    await send(from, "put", "/sharing/person", { userId: to.userId, setting }).expect(204);
+  }
+  for (const [from, to] of pairs) {
+    const what = { userId: to.userId, kind: "allergies" };
+    await send(from, "post", "/sharing/read", what).expect(200);
   }
 
   const sam = await person("Sam");
@@ -234,6 +255,33 @@ const ROUTES: Record<string, Call> = {
   "GET /families/:id/requests": call("get", "/families/:family/requests"),
   "GET /families/:id/link": call("get", "/families/:family/link"),
   "GET /blocks": call("get", "/blocks"),
+  "GET /sharing": call("get", "/sharing"),
+  "GET /sharing/with-me": call("get", "/sharing/with-me"),
+  "GET /sharing/views": call("get", "/sharing/views"),
+  "GET /sharing/sensitive": call("get", "/sharing/sensitive"),
+  "POST /sharing/read": async ({ me, them, world }) => [
+    await send(me, "post", "/sharing/read", { userId: them.userId, kind: "allergies" }),
+    await send(me, "post", "/sharing/read", { userId: them.userId, kind: "conditions" }),
+    await send(me, "post", "/sharing/read", { userId: world.who.Cem.userId, kind: "allergies" }),
+  ],
+  "POST /sharing/preview": async ({ me, them }) =>
+    send(me, "post", "/sharing/preview", { userId: them.userId, kind: "allergies" }),
+  "PUT /sharing/person": async ({ me, them }) => [
+    await send(me, "put", "/sharing/person", { userId: them.userId, setting: null }),
+    await send(me, "put", "/sharing/person", {
+      userId: them.userId,
+      setting: { kinds: [], notes: false, items: [] },
+    }),
+  ],
+  "PUT /sharing/family": async ({ me, them, world }) => {
+    const share = { familyId: world.family, kinds: ["visits"], notes: false };
+    return [
+      await send(me, "put", "/sharing/family", { ...share, people: [them.userId] }),
+      // Who is in it now.
+      await send(me, "get", "/sharing"),
+    ];
+  },
+  "POST /sharing/stop": call("post", "/sharing/stop"),
   "POST /families/preview": async ({ me, world }) => {
     const token = await linkOf(world.who.Ada, world.family);
     const all = [await send(null, "post", "/families/preview", { token })];
@@ -383,6 +431,13 @@ describe("after Ben blocks Dia", () => {
         "PUT /families/people/:userId/relationship",
         "PUT /families/people/:userId/mute",
         "POST /family/alerts",
+        "GET /sharing",
+        "GET /sharing/with-me",
+        "GET /sharing/views",
+        "POST /sharing/read",
+        "POST /sharing/preview",
+        "PUT /sharing/person",
+        "PUT /sharing/family",
       ]),
     );
   });

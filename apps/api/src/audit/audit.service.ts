@@ -71,6 +71,8 @@ export class AuditService {
         | "emergency_card"
         | "to_check"
         | "reminders";
+        | "sharing_choices"
+        | "sharing_preview";
       subjectId?: string;
     },
     clientIp: string | null | undefined,

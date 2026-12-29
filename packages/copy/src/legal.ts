@@ -46,15 +46,16 @@ export const WITHDRAWING_NAME_AND_AGE =
 
 export const LEGAL: Record<ConsentKind, LegalText> = {
   terms: {
-    version: "2026-12-28",
+    version: "2026-12-28-2",
     draft: true,
-    asksAgain: true,
+    // Nothing is shared unless they choose it, on a page that says what happens.
+    asksAgain: false,
     title: `Using ${APP_NAME}`,
     body: [
       `${APP_NAME} is a place to keep your own health records. This is a test version, and you can use it with your own data.`,
       "Some things are still being checked. A lawyer hasn't checked these texts yet, and no health professional has checked the app. Something may go wrong, so also keep important records somewhere else.",
       "It doesn't give medical advice, and it can't tell you what you have or how to treat it. It doesn't check that what you enter is right. For questions about your health, talk to a doctor. In an emergency, call your local emergency number.",
-      "Other people who use the app can't see your health records. If you write a family alert, the people you send it to can read it.",
+      "Other people who use the app can't see your health records, unless you choose to share some with people in your families. If you write a family alert, the people you send it to can read it.",
       "We don't sell your data. There are no ads and no trackers.",
       `${APP_NAME} is for adults for now, in the countries where we have opened it.`,
       "You can't yet delete your account or download all your data in the app. If you want us to delete it, write to support.",
@@ -65,6 +66,10 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
     draft: true,
     // Doses, checkups and visits can now decide when we send an email: a new use of them.
     asksAgain: true,
+    version: "2026-12-28-2",
+    draft: true,
+    // As for the terms.
+    asksAgain: false,
     title: "Keeping your health data",
     body: [
       "We keep what you enter and upload: conditions, medications, allergies, vaccines, visits, check-ins and documents. We also keep the text that we read from your documents, and what you tell us in the health questions.",
@@ -96,27 +101,31 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "We email you when someone asks to join a family that you manage, and when you are let into one. The email doesn't say which family it is, or who it is about.",
       "If you say whether you're related by blood, we keep your answer and don't show it to the other person. But if you both say yes, an alert about something that can run in families says so, and the person who gets it can then tell what you answered.",
       "Other people can then learn your name. People in your families see your first and last name, and so does someone an invite connected you with, until one of you declines. So do people who get an alert that you send, as it always has your name.",
+      "You can choose to show some kinds of your records to people in your families. Nobody sees any until you do. We keep what you chose, for whom, and which kind each of them looked at and when. You can take it back at any time, but not what someone has already seen.",
       "Other companies store the data and send our emails for us. We don't sell your health data, and we don't use it for ads.",
       "HIPAA is the US law that makes hospitals and insurers protect health records. It generally doesn't cover records that you put into an app like this one.",
       "A court can order us to hand over your data.",
     ],
   },
   family_name_age: {
-    version: "2026-12-27-4",
+    version: "2026-12-28",
     draft: true,
-    asksAgain: true,
+    // As for the terms.
+    asksAgain: false,
     title: "Your name and age in a family",
     body: [
       "If you create or join a family, its members see your name and your age in years. So do people who join later. Blocking is the exception, and it's explained below.",
       "If you ask to join, the person who manages the family sees your name and age before they decide. That is the person who created it, or a member who took over from them. If one of you has blocked the other, they see only your name.",
       "If you manage a family, anyone who has its link can see your first name, the family's name and the number of members, without signing in.",
-      "Members don't see your birth date, email address, country, health records or other families. There's one exception for other families: someone who blocked you, as explained below.",
+      "Members don't see your health records unless you choose to share some with them. That's a separate choice, and joining a family shares none.",
+      "Members don't see your birth date, email address, country or other families. There's one exception for other families: someone who blocked you, as explained below.",
       "If you change your name or birth date, the family sees your new name or age.",
       "You can say how you're related to each member. Only that person can see it. You can turn off alerts from someone, and we don't tell them.",
       "You can also say whether you're related by blood. We don't show the other person your answer. But if you both say yes, an alert about something that can run in families says so, and the person who gets it can then tell what you answered. That's also possible for someone who says yes only to find out.",
       "When you no longer share a family, we delete all of this: how you're related, your answer about blood, and whether you turned off alerts.",
       "You can block a person you are or were in a family with. We don't tell them. The two of you then don't see each other's name or age in a family, or that the other one has left, and can't send each other alerts.",
       "You can also block a person if we asked the two of you to become a family. A block stays until you undo it, even if you leave the family. We keep it with the name that you saw at the time.",
+      "A block also ends what the two of you chose to share of your health records. Undoing it doesn't bring that back.",
       "Blocking can't hide everything:",
       ...BLOCK_LIMITS,
       "You can leave at any time. If you manage the family and others are in it, you first choose someone to take over, who has to accept, or you close it.",
@@ -129,7 +138,10 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
 
 /** The versions before the ones above, oldest first. */
 const EARLIER: Record<ConsentKind, Version[]> = {
-  terms: [{ version: "2026-12-26", asksAgain: true }],
+  terms: [
+    { version: "2026-12-26", asksAgain: true },
+    { version: "2026-12-28", asksAgain: true },
+  ],
   health_data: [
     { version: "2026-12-26", asksAgain: true },
     { version: "2026-12-27", asksAgain: true },
@@ -143,6 +155,7 @@ const EARLIER: Record<ConsentKind, Version[]> = {
     { version: "2026-12-27", asksAgain: true },
     { version: "2026-12-27-2", asksAgain: true },
     { version: "2026-12-27-3", asksAgain: true },
+    { version: "2026-12-27-4", asksAgain: true },
   ],
 };
 

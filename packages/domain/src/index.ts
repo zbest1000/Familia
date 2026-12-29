@@ -35,3 +35,4 @@ export * from "./record-dates.js";
 export * from "./record-lists.js";
 export * from "./names.js";
 export * from "./reminders.js";
+export * from "./sharing.js";

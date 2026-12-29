@@ -16,6 +16,7 @@ import { fullName } from "@/lib/names";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
 import { Settled } from "@/lib/settled";
+import { SharedFrom } from "@/lib/sharing/shared-from";
 import { whyNotSaved } from "@/lib/why-failed";
 
 export const ageInWords = (age: number) =>
@@ -188,6 +189,7 @@ export function Person({
 
         {more && !answering ? (
           <div className="flex w-full flex-col items-start gap-3 [&>*]:max-w-full">
+            {isOpen ? <SharedFrom userId={userId} name={name} /> : null}
             {isOpen && answers ? (
               <>
                 <button
