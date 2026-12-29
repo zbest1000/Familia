@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 
+import { keepTime } from "../lib/one-line";
 import { useLocale } from "../lib/signed-in";
 
 /** Dates in words, as in the person's country. */
@@ -16,7 +17,7 @@ export function useDates() {
       /** The day of a moment, where the phone is. */
       day: (time: string) => day.format(new Date(time)),
       /** The day and the time of it. */
-      moment: (time: string) => moment.format(new Date(time)),
+      moment: (time: string) => keepTime(moment.format(new Date(time))),
     };
   }, [locale]);
 }

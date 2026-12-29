@@ -6,6 +6,7 @@ import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { dayOf, wholeDayInWords } from "../../lib/dates";
+import { keepTime } from "../../lib/one-line";
 import { inOneLine } from "../../lib/one-line";
 import { useLocale, useMe } from "../../lib/signed-in";
 import { useLoad } from "../../lib/use-load";
@@ -162,7 +163,7 @@ export function bySecond(times: string[]): { time: string; count: number }[] {
 function Group({ activity, entries }: Omit<SameKind<Entry>, "key">) {
   const locale = useLocale();
   const timeOf = ({ createdAt }: Entry, timeStyle: "short" | "medium") =>
-    new Intl.DateTimeFormat(locale, { timeStyle }).format(new Date(createdAt));
+    keepTime(new Intl.DateTimeFormat(locale, { timeStyle }).format(new Date(createdAt)));
   const title = t("en", `activity.${activity}`);
   const newest = timeOf(entries[0], "short");
   if (entries.length === 1) return <Row title={title} note={newest} />;

@@ -16,7 +16,7 @@ import {
   valuesOf,
 } from "../src/lib/reminders/form";
 import { changesFrom, inZone, isOwn, notesOf } from "../src/lib/reminders/planning";
-import { scheduleInWords, timeAndDays } from "../src/lib/reminders/words";
+import { nextInWords, scheduleInWords, timeAndDays } from "../src/lib/reminders/words";
 
 const NOW = new Date("2026-03-01T12:00:00.000Z");
 
@@ -249,7 +249,7 @@ describe("the form", () => {
   it("is said in words", () => {
     const times = { kind: "times" as const, times: ["08:00", "12:00", "20:00"] };
     expect(scheduleInWords("en-US", { ...times, weekdays: [1, 2, 3, 4, 5, 6, 7] })).toBe(
-      "Every day at 8:00 AM, 12:00 PM and 8:00 PM",
+      "Every day at 8:00\u00a0AM, 12:00\u00a0PM and 8:00\u00a0PM",
     );
     const every = { kind: "every" as const, minutes: 60, from: "09:00", to: "17:00" };
     expect(scheduleInWords("en-GB", { ...every, weekdays: [1, 5] })).toBe(
@@ -261,14 +261,23 @@ describe("the form", () => {
     const every = (minutes: number, weekdays: number[]) =>
       timeAndDays("en-US", { kind: "every", minutes, from: "09:00", to: "17:00", weekdays });
     expect(every(120, [1, 2, 3, 4, 5])).toEqual({
-      ...{ time: "Every 2 hours", days: "9:00 AM to 5:00 PM, Monday to Friday" },
+      ...{ time: "Every 2 hours", days: "9:00\u00a0AM to 5:00\u00a0PM, Monday to Friday" },
     });
     expect(every(60, [6, 7])).toEqual({
-      ...{ time: "Every hour", days: "9:00 AM to 5:00 PM, Sat and Sun" },
+      ...{ time: "Every hour", days: "9:00\u00a0AM to 5:00\u00a0PM, Sat and Sun" },
     });
     expect(every(90, [1, 2, 3, 4, 5, 6, 7])).toEqual({
-      ...{ time: "Every 90 minutes", days: "9:00 AM to 5:00 PM, every day" },
+      ...{ time: "Every 90 minutes", days: "9:00\u00a0AM to 5:00\u00a0PM, every day" },
     });
+  });
+
+  it("never has AM or PM alone in the next line, also not in the line with the next one", () => {
+    const next = (locale: string) =>
+      nextInWords(locale, () => "Today", { local: "2026-03-08T18:30" });
+    expect(next("en-US")).toBe("Next: Today at 6:30\u00a0PM");
+    expect(next("en-CA")).toMatch(/6:30\u00a0p\.m\.$/);
+    // Where they type it, a space is a space.
+    expect(valuesOf("en-US", null).from).toBe("9:00 AM");
   });
 
   it("shows a time as this phone has it, of 12 or 24 hours", () => {

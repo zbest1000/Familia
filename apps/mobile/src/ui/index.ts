@@ -30,10 +30,11 @@ export { IntoView } from "./IntoView";
 export { colorsOf, Icon, ICONS, KindIcon, type Kind } from "./Icon";
 export { LineChart, type ChartPoint } from "./LineChart";
 export { colors, corners, cursor, HEADER, looks } from "./looks";
-export { plainLabel, readFrom, useFindable, usePage } from "./page";
+export { plainLabel, readFrom, useFindable, usePage, WholeContext } from "./page";
 export { whichField } from "./which-field";
 export {
   focusInput,
+  useClockFade,
   useKeyboard,
   useLargeText,
   useMove,

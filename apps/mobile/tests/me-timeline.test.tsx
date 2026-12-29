@@ -151,6 +151,20 @@ describe("the timeline", () => {
     expect(words()).not.toMatch(/Secret test|777/);
   });
 
+  it("never has the AM or PM of a visit alone in the next line", async () => {
+    on("listVisits").mockResolvedValue([
+      {
+        ...{ id: "v", ...MADE, source: "manual", sensitivity: "standard", status: "planned" },
+        ...{ type: "dental", reason: null, startTime: "2026-02-03T14:00:00.000Z", endTime: null },
+      },
+    ]);
+    await show(<TimelineScreen />, { ...DETAILS, country: "US" });
+    const said = root()
+      .findAll(({ type }) => String(type) === "Text")
+      .map(({ props }) => String(props.children));
+    expect(said.filter((line) => line.includes("2:00\u00a0PM"))).toHaveLength(1);
+  });
+
   it("opens the screen of each kind", async () => {
     const goTo = vi.spyOn(alone, "navigate");
     const base = { source: "manual", sensitivity: "sensitive", status: "active", ...MADE };

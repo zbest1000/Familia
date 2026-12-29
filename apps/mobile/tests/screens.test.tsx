@@ -130,16 +130,20 @@ describe("the home screen", () => {
     const look = (y: number) => {
       act(() => all("ScrollView")[0]?.props.onScroll({ nativeEvent: { contentOffset: { y } } }));
       const [ground] = root().findAllByType(Fade);
-      return [all("StatusBar")[0]?.props.style, ground?.props.color];
+      return [all("StatusBar")[0]?.props.style, ground?.props.color, ground?.props.fades];
     };
-    expect(look(0)).toEqual(["dark", undefined]);
+    expect(look(0)).toEqual(["dark", undefined, undefined]);
     // The hill at the back is pale by day, and here it is still behind the clock.
-    expect(look(150)).toEqual(["dark", undefined]);
-    expect(look(180)).toEqual(["dark", undefined]);
-    expect(look(199)).toEqual(["dark", undefined]);
-    expect(look(200)).toEqual(["light", "#17474f"]);
-    expect(look(413)).toEqual(["dark", "#FFFFFF"]);
-    expect(look(0)).toEqual(["dark", undefined]);
+    expect(look(150)).toEqual(["dark", undefined, undefined]);
+    expect(look(180)).toEqual(["dark", undefined, undefined]);
+    expect(look(199)).toEqual(["dark", undefined, undefined]);
+    expect(look(200)).toEqual(["light", "#17474f", 12]);
+    // Where the sky ends below the clock, a dark fade would be a smudge on the white page.
+    expect(look(400)).toEqual(["light", "#17474f", 12]);
+    expect(look(401)).toEqual(["light", "#17474f", 0]);
+    expect(look(412)).toEqual(["light", "#17474f", 0]);
+    expect(look(413)).toEqual(["dark", "#FFFFFF", 12]);
+    expect(look(0)).toEqual(["dark", undefined, undefined]);
     vi.useRealTimers();
   });
 

@@ -4,6 +4,7 @@ import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { useDates } from "../../lib/me/dates";
+import { keepTime } from "../../lib/one-line";
 import { useLoad } from "../../lib/use-load";
 import { openWebsite } from "../../lib/website";
 import { Button, Part, Row, Rows, Screen, Text, WhenLoaded } from "../../ui";
@@ -53,7 +54,7 @@ function Devices({ sessions }: { sessions: SessionSummary[] }) {
   const { locale } = useDates();
   // With the seconds: two devices of the same kind can have signed in within a minute.
   const words = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" });
-  const second = (time: string) => words.format(new Date(time));
+  const second = (time: string) => keepTime(words.format(new Date(time)));
   return (
     <Rows>
       {sessions.map((one) => (

@@ -12,6 +12,7 @@ import { useMemo } from "react";
 import { View } from "react-native";
 
 import { api } from "../../lib/api";
+import { keepTime } from "../../lib/one-line";
 import {
   readValues,
   timeToShow,
@@ -296,7 +297,7 @@ function TimeField({
     <TextField
       {...field}
       value={value}
-      hint={said ?? t("en", "phone.care.time.hint", { time: timeToShow(locale) })}
+      hint={said ?? t("en", "phone.care.time.hint", { time: keepTime(timeToShow(locale)) })}
       problem={problem}
       autoCapitalize="characters"
       autoComplete="off"

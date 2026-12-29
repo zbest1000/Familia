@@ -1,6 +1,7 @@
 import { knownInWords, localeOf, type PartialDate } from "@familia/domain";
 import { useMemo } from "react";
 
+import { keepTime } from "../one-line";
 import { useMe } from "../signed-in";
 
 /** Only what is known: "2019", "March 2019" or "4 March 2019". */
@@ -12,7 +13,7 @@ export function datesIn(country: string | null) {
   const locale = localeOf(country);
   const format = (options: Intl.DateTimeFormatOptions) => {
     const words = new Intl.DateTimeFormat(locale, options);
-    return (time: string) => words.format(new Date(time));
+    return (time: string) => keepTime(words.format(new Date(time)));
   };
   return {
     locale,

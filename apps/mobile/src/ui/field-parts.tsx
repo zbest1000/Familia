@@ -105,12 +105,17 @@ export function Question({
   const wrong = useRef<View>(null);
   const { typesIn } = usePage();
   const whole = useContext(WholeContext);
-  const box = useFindable(name, label, () => {
-    if (input) return focusInput(input);
-    // The keyboard of the field before is only in the way of the answers.
-    Keyboard.dismiss();
-    readFrom(hidesLabel ? wrong : asked);
-  });
+  const box = useFindable(
+    name,
+    label,
+    () => {
+      if (input) return focusInput(input);
+      // The keyboard of the field before is only in the way of the answers.
+      Keyboard.dismiss();
+      readFrom(hidesLabel ? wrong : asked);
+    },
+    input !== undefined,
+  );
   return (
     <View
       ref={box}

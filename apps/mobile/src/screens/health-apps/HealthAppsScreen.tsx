@@ -4,6 +4,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { HEALTH_TYPES, type HealthType } from "../../lib/health-source";
+import { keepTime } from "../../lib/one-line";
 import { listOf } from "../../lib/reminders/words";
 import { useLocale } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
@@ -137,8 +138,10 @@ function Kinds({ sync, view }: { sync: HealthSync; view: HealthView }) {
   const areSeveral = notAllowed.length > 1;
   const last =
     view.lastAt &&
-    new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
-      new Date(view.lastAt),
+    keepTime(
+      new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
+        new Date(view.lastAt),
+      ),
     );
   return (
     <Part title={t("en", "healthApps.choose")}>

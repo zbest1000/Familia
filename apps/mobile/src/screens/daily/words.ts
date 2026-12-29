@@ -3,11 +3,7 @@
 
 import { knownInWords } from "@familia/domain";
 
-/**
- * Some phones put a narrow space before AM and PM, which some fonts lack. It is one that keeps both
- * in one line.
- */
-const plainSpaces = (text: string) => text.replace(/\s/g, " ").replace(/ (?=[AP]M\b)/gi, "\u00a0");
+import { keepTime } from "../../lib/one-line";
 
 /** The year never stands alone in the next line. */
 const withYear = (text: string) => text.replace(/ (?=\d{4}\b)/, "\u00a0");
@@ -16,7 +12,7 @@ const withYear = (text: string) => text.replace(/ (?=\d{4}\b)/, "\u00a0");
 export const dayInWords = (locale: string, day: string): string => knownInWords(locale, day);
 
 const said = (locale: string, moment: string, how: Intl.DateTimeFormatOptions) =>
-  plainSpaces(new Intl.DateTimeFormat(locale, how).format(new Date(moment)));
+  keepTime(new Intl.DateTimeFormat(locale, how).format(new Date(moment)));
 
 /** The day and the time of a moment, where the phone is. */
 export const momentInWords = (locale: string, moment: string): string =>

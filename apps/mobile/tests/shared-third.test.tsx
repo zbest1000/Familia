@@ -322,6 +322,64 @@ describe("a page that goes to something", () => {
   });
 });
 
+describe("a field that is wrong after Save, with the keyboard", () => {
+  const PROBLEM = "This date is too far away. Check the year.";
+  const seen = (height: number) =>
+    act(async () =>
+      ofType("ScrollView")[0]?.props.onLayout({ nativeEvent: { layout: { height } } }),
+    );
+  function Form() {
+    const form = useForm({
+      name: "third:date",
+      start: { when: NO_DATE },
+      check: () => ({ field: "when" as const, message: PROBLEM }),
+      save: async () => {},
+    });
+    return (
+      <Screen head="own" foot={<SaveFoot form={form} label="Save" />}>
+        <DateField
+          name="when"
+          label="When"
+          value={form.values.when}
+          onChange={(when) => form.set({ when })}
+          problem={form.problemOf("when")}
+        />
+      </Screen>
+    );
+  }
+  const saveWith = async (place: [number, number]) => {
+    await show(<Form />);
+    moved.placeOf = () => place;
+    await seen(700);
+    await press("Save");
+    sayTyping(true);
+    await keyboard("there");
+    await seen(348);
+  };
+
+  it("shows its end with the reason, if there is no room for all of it", async () => {
+    await saveWith([700, 500]);
+    // The foot leaves the reason to the field, so it has to be in sight there.
+    expect(words().split(PROBLEM)).toHaveLength(2);
+    expect(moved.scrolledTo.at(-1)).toBe(700 + 500 + 8 - 348);
+  });
+
+  it("begins at the question, if there is room", async () => {
+    await saveWith([700, 300]);
+    expect(moved.scrolledTo.at(-1)).toBe(700 - 12);
+  });
+
+  it("stays in sight after the page has followed it, also if it had the focus already", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await saveWith([700, 500]);
+    vi.setSystemTime(Date.now() + 2000);
+    moved.scrolledTo = [];
+    await seen(320);
+    expect(moved.scrolledTo).toEqual([700 + 500 + 8 - 320]);
+    vi.useRealTimers();
+  });
+});
+
 describe("the end of a form", () => {
   const PROBLEM = "Choose one of these, or say that you don't know.";
   function Form({ err }: { err?: Error }) {

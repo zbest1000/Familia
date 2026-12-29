@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MainNavigator } from "../src/navigation/MainNavigator";
 import { AddRecordScreen, EditRecordScreen, RecordScreen } from "../src/screens/RecordScreens";
+import { colors } from "../src/ui/looks";
 
 import {
   button,
@@ -24,7 +25,7 @@ import {
   type,
   words,
 } from "./helpers";
-import { AccessibilityInfo, BackHandler, Linking } from "./react-native";
+import { AccessibilityInfo, BackHandler, Linking, sayTyping } from "./react-native";
 import { answers, forgetAll, sentTo } from "./server";
 
 import type { ReactElement } from "react";
@@ -400,6 +401,12 @@ describe("adding a record", () => {
     await type("Name", "Asthma");
     await press("Save");
     expect(words()).toContain("We don't know if this was saved.");
+    // Nothing is known to be wrong, so it is not red.
+    const [unsure] = root().findAll(
+      ({ type, props }) =>
+        String(type) === "Text" && /^We don't know if this was saved/.test(String(props.children)),
+    );
+    expect(StyleSheet.flatten(unsure?.props.style)).toMatchObject({ color: colors.text });
     answers("POST health/conditions", [201, asthma()]);
     await press("Save");
     const [first, second] = sentTo("POST health/conditions");
@@ -1278,6 +1285,66 @@ describe("a form", () => {
       await type(`${WHEN}: ${part}`, "12");
       expect(words()).not.toContain(problem);
       expect(redOf(WHEN)).toEqual([]);
+    });
+
+    describe("on a page that moves", () => {
+      const isTime = (node: ReactTestInstance) =>
+        String(node.type) === "View" &&
+        Boolean(node.props.onFocus) &&
+        node.findAll((one) => one.props.accessibilityLabel === `${WHEN}: Hour`).length > 0;
+      /** The date stands at 300, the time at 420 with 90, and "I don't know" ends at 560. */
+      const places = () => {
+        const time = root().findAll(isTime).at(-1)?.props;
+        moved.placeOf = (props) =>
+          props.onFocus === undefined
+            ? // All of it, or the title of the page.
+              props.collapsable === false
+              ? [300, 260]
+              : [0, 40]
+            : props.style === time?.style
+              ? [420, 90]
+              : [300, 110];
+      };
+      const page = () => root().find(({ type }) => String(type) === "ScrollView");
+      const seen = (height: number) =>
+        act(async () => page().props.onLayout({ nativeEvent: { layout: { height } } }));
+
+      it("goes to the question, if it has room with the time below it", async () => {
+        for (const [height, to] of [
+          [340, 300 - 12],
+          [200, 420 - 12],
+        ] as const) {
+          await add("visits");
+          await press("Kind of visit: Specialist");
+          await fill(WHEN, { ...DAY, Hour: "25", Minute: "30" });
+          places();
+          await seen(height);
+          await press("Save");
+          expect(moved.scrolledTo.at(-1)).toBe(to);
+          await press("Throw away what I typed");
+        }
+      });
+
+      it("stays at the time once they type there, and not at the date", async () => {
+        await add("visits");
+        places();
+        sayTyping(true);
+        await seen(160);
+        const date = root()
+          .findAll(({ type, props }) => String(type) === "View" && Boolean(props.onFocus))
+          .find(
+            (node) =>
+              !isTime(node) &&
+              node.findAll(({ props }) => props.accessibilityLabel === `${WHEN}: Year`).length > 0,
+          );
+        await act(async () => date?.props.onFocus());
+        await act(async () => root().findAll(isTime).at(-1)?.props.onFocus());
+        moved.scrolledTo = [];
+        await act(async () => page().props.onScroll({ nativeEvent: { contentOffset: { y: 0 } } }));
+        await act(async () => page().props.onContentSizeChange());
+        // The time and what stands below it, as far as there is room.
+        expect(moved.scrolledTo).toEqual([420 - 12]);
+      });
     });
 
     it("goes to the date if that is what is wrong", async () => {

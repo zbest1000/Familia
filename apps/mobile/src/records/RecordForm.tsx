@@ -95,7 +95,13 @@ export function RecordForm({
     state.discard();
     onDiscarded();
   }
-  const form = { busy, problem: state.problem, wrong: state.wrong, savedAlready: first };
+  const form = {
+    busy,
+    problem: state.problem,
+    isUnsure: state.isUnsure,
+    wrong: state.wrong,
+    savedAlready: first,
+  };
   const { open, folds } = groupsOf(kind);
   const isNew = id === null;
   return (

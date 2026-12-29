@@ -8,11 +8,13 @@ import {
   type ReminderSchedule,
 } from "@familia/domain";
 
+import { keepTime } from "../one-line";
+
 /** "08:00" or "2026-03-08T08:00" as "8:00 AM". */
 export function clockInWords(locale: string, at: string): string {
   const moment = new Date(`2000-01-01T${at.slice(-5)}:00.000Z`);
   const format = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: "UTC" });
-  return format.format(moment).replace(/\s/g, " ");
+  return keepTime(format.format(moment));
 }
 
 /** From 1 for Monday. January 1, 2024 was one. */

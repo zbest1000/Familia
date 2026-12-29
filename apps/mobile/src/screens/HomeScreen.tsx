@@ -56,6 +56,7 @@ import {
   type SkyPart,
   Text,
   timeAt,
+  useClockFade,
   useSkyHeight,
 } from "../ui";
 import { looks } from "../ui/looks";
@@ -141,6 +142,7 @@ function Page({ children }: { children: ReactNode }) {
   const now = useNow();
   const time = timeAt(now.getHours());
   const picture = useSkyHeight();
+  const fades = useClockFade();
   const skyHeight = useRef(0);
   const [behindClock, setBehindClock] = useState<SkyPart>("picture");
   const [hidesCorner, setHidesCorner] = useState(false);
@@ -152,7 +154,7 @@ function Page({ children }: { children: ReactNode }) {
       parts
       clockGround={ground}
       onScroll={(scrolled) => {
-        setBehindClock(skyPartAt(scrolled, skyHeight.current, insets.top, picture));
+        setBehindClock(skyPartAt(scrolled, skyHeight.current, insets.top, picture, fades));
         setHidesCorner(isUnderClock(scrolled, insets.top));
       }}
       top={

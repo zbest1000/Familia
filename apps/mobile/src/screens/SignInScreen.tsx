@@ -25,6 +25,7 @@ import {
   SKY_HEIGHT,
   type SkyPart,
   skyPartAt,
+  useClockFade,
   Text,
   TextField,
   useBack,
@@ -373,6 +374,7 @@ function useSky(isLow: boolean) {
   const time = useTimeOfDay();
   const { top } = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
+  const fades = useClockFade();
   const [all, setAll] = useState(0);
   const scrolled = useRef(0);
   const [part, setPart] = useState<SkyPart>("picture");
@@ -383,10 +385,10 @@ function useSky(isLow: boolean) {
   const height = Math.max(0, all - lessBelow(isLow));
   const partNow = () => {
     const hidden = Math.max(0, height - shown);
-    return skyPartAt(scrolled.current + hidden, height, top, picture);
+    return skyPartAt(scrolled.current + hidden, height, top, picture, fades);
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `partNow` is made of these
-  useEffect(() => setPart(partNow()), [isLow, height, picture, top]);
+  useEffect(() => setPart(partNow()), [isLow, height, picture, top, fades]);
 
   const { signs, ground } = clockOver(time, part);
   return {

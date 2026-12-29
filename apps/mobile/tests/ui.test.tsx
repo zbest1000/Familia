@@ -584,19 +584,25 @@ describe("the clock over the sky, as the page moves", () => {
   ])("is never white on the pale hill: %s dp of clock, %s dp of sky", (clock, picture) => {
     const part = picture / 200;
     const parts = new Set<string>();
-    for (let scrolled = 0; scrolled < picture + 60; scrolled++) {
-      const is = skyPartAt(scrolled, picture + clock + 200, clock, picture);
+    const fades = 19;
+    for (let scrolled = 0; scrolled < picture + 210; scrolled++) {
+      const is = skyPartAt(scrolled, picture + clock + 200, clock, picture, fades);
       parts.add(is);
       const { signs, ground } = clockOver("day", is);
+      // A dark fade never reaches below the lower end of the sky, on to the white page.
+      const reaches = scrolled + clock + (ground?.fades ? fades : 0);
+      if (ground && ground.color !== "#FFFFFF") {
+        expect(reaches).toBeLessThanOrEqual(picture + clock + 200);
+      }
       // The signs stand in the middle half of the bar.
       const [top, bottom] = [scrolled + clock / 4, scrolled + (clock * 3) / 4];
       const ends = clock + picture;
       if (signs === "light" && !ground) expect(top).toBeGreaterThanOrEqual(ends - MIDDLE * part);
       // Nor dark while all of them are on the dark one, but for the last bit of it.
-      if (signs === "dark") expect(top).toBeLessThan(ends - NEAR * part);
+      if (signs === "dark" && !ground) expect(top).toBeLessThan(ends - NEAR * part);
       if (ground) expect(bottom).toBeGreaterThan(ends - NEAR * part);
     }
-    expect([...parts]).toContain("words");
+    expect([...parts].slice(-3)).toEqual(["words", "edge", "gone"]);
   });
 });
 

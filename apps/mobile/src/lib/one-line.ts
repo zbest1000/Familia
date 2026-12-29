@@ -55,3 +55,10 @@ export function keepNumber(words: string, isWhole = true): string {
   }
   return kept;
 }
+
+/**
+ * A time in words, with its AM or PM on the same line. Give it what the phone wrote of a date or a
+ * time, and nothing that they typed. Some phones put a narrow space there, which some fonts lack.
+ */
+export const keepTime = (words: string): string =>
+  words.replace(/\s/g, " ").replace(/ (?=[ap]\.?m\b)/gi, "\u00a0");

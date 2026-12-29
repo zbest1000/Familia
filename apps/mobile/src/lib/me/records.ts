@@ -12,7 +12,7 @@ import {
 } from "@familia/domain";
 import { marksOf, marksOfMeasurement, testValue } from "@familia/records";
 
-import { inOneLine } from "../one-line";
+import { inOneLine, keepTime } from "../one-line";
 
 export { marksOf, testValue };
 
@@ -81,5 +81,5 @@ export function visitInWords(locale: string, visit: VisitTime): string {
   if (visit.precision !== "time") return date;
   const clock = new Date(`2000-01-01T${visit.time.slice(11, 16)}:00.000Z`);
   const format = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: "UTC" });
-  return t("en", "date.at", { date, time: format.format(clock).replace(/\s/g, " ") });
+  return t("en", "date.at", { date, time: keepTime(format.format(clock)) });
 }

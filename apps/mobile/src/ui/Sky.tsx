@@ -50,23 +50,26 @@ export function useTimeOfDay(page?: {
 const isDarkSky = (time: TimeOfDay) => time === "evening" || time === "night";
 
 /** What of the sky is behind the clock of the phone, as the page moves up. */
-export type SkyPart = "picture" | "hills" | "words" | "gone";
+export type SkyPart = "picture" | "hills" | "words" | "edge" | "gone";
 
 /**
  * `height` is that of all of the sky, with the words, `clock` that of the bar with the clock, and
  * `picture` that of the sky between that bar and the words: see `useSkyHeight`. So the picture ends
  * at `clock + picture`, and once the page has moved by `picture`, all that is left of it is behind
- * the clock.
+ * the clock. `fades` is how far below the clock the ground behind it fades out: see `useClockFade`.
+ * At its `edge` the sky doesn't reach down that far any more.
  */
 export function skyPartAt(
   scrolled: number,
   height: number,
   clock: number,
   picture: number,
+  fades: number,
 ): SkyPart {
   // Not measured yet.
   if (height === 0) return "picture";
   if (scrolled >= height - clock) return "gone";
+  if (scrolled >= height - clock - fades) return "edge";
   if (scrolled >= picture) return "words";
   // The signs stand in the middle half of the bar. Their upper end is below the pale hills here.
   const signs = scrolled + clock / 4;
@@ -80,17 +83,23 @@ export function skyPartAt(
 export const isUnderClock = (scrolled: number, clock: number): boolean =>
   scrolled > space.s2 + clock / 4;
 
+/** What is behind the clock, and whether it fades out below it. */
+export type ClockGround = { color: string; fades: boolean };
+
 /**
  * How the clock stays readable: white or dark signs, and a ground behind them as soon as there are
- * words that would move through them.
+ * words that would move through them. It fades out below the clock, but not where the sky ends
+ * there: a dark fade on the white page would be a smudge.
  */
 export function clockOver(
   time: TimeOfDay,
   part: SkyPart,
-): { signs: "light" | "dark"; ground?: string } {
-  if (part === "gone") return { signs: "dark", ground: "#FFFFFF" };
-  // eslint-disable-next-line security/detect-object-injection -- one of four names
-  if (part === "words") return { signs: "light", ground: SKIES[time].near };
+): { signs: "light" | "dark"; ground?: ClockGround } {
+  if (part === "gone") return { signs: "dark", ground: { color: "#FFFFFF", fades: true } };
+  if (part === "words" || part === "edge") {
+    // eslint-disable-next-line security/detect-object-injection -- one of four names
+    return { signs: "light", ground: { color: SKIES[time].near, fades: part === "words" } };
+  }
   // The hill in front is dark at every time of day. The one at the back is pale by day.
   return { signs: part === "hills" || isDarkSky(time) ? "light" : "dark" };
 }

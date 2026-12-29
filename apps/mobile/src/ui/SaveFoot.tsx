@@ -19,8 +19,11 @@ import { whichField } from "./which-field";
 import type { Form } from "../lib/use-form";
 
 /** What they need of a form. An older one doesn't say yet which field is wrong. */
-export type Saving = Pick<Form<object>, "busy" | "problem" | "savedAlready" | "submit"> &
-  Partial<Pick<Form<object>, "wrong" | "isUnsure">>;
+export type Saving = Pick<
+  Form<object>,
+  "busy" | "problem" | "isUnsure" | "savedAlready" | "submit"
+> &
+  Partial<Pick<Form<object>, "wrong">>;
 
 /**
  * Saves a form with a button that is neither `SaveFoot` nor `SaveButton`, and does what they do. If
@@ -64,7 +67,7 @@ export function SaveFoot({
   const { save, problem, field } = useSave(form);
   const isTyping = useKeyboard();
   const isLarge = useLargeText();
-  const { busy, savedAlready, wrong, isUnsure = false } = form;
+  const { busy, savedAlready, wrong, isUnsure } = form;
   if (savedAlready) return null;
   // The field says all of it. While they type, the page keeps that field in sight, and the keyboard
   // leaves no room to say it twice. With large text the end of a sentence would be cut off, so there
@@ -140,7 +143,7 @@ export function SaveButton({
   if (form.savedAlready) return <SavedAlready form={form} />;
   return (
     <>
-      <Problem text={form.problem} isUnsure={form.isUnsure ?? false} />
+      <Problem text={form.problem} isUnsure={form.isUnsure} />
       <Button look={look} label={label} busy={form.busy} onPress={() => void save()} />
     </>
   );
@@ -152,7 +155,7 @@ export function SaveButton({
  * the question. The form itself reads it aloud.
  */
 export function SavedAlready({
-  form: { busy, problem, savedAlready, isUnsure = false },
+  form: { busy, problem, savedAlready, isUnsure },
 }: {
   form: Saving;
 }) {

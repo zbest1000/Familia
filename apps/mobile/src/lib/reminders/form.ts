@@ -14,6 +14,8 @@ import {
   type ReminderSchedule,
 } from "@familia/domain";
 
+import { keepTime } from "../one-line";
+
 import { clockInWords } from "./words";
 
 export type ReminderValues = {
@@ -50,7 +52,8 @@ export function typedClock(typed: string): string | null {
 
 /** As they would write it, if we can read that again. */
 export function clockToType(locale: string, clock: string): string {
-  const words = clockInWords(locale, clock);
+  // It stands in a field, where a space is a space.
+  const words = clockInWords(locale, clock).replaceAll("\u00a0", " ");
   return typedClock(words) === clock ? words : clock;
 }
 
@@ -112,7 +115,7 @@ function readSchedule(
   values: ReminderValues,
 ): { wrong: Wrong } | { value: ReminderSchedule } {
   const wrong = (field: Wrong["field"], message: string) => ({ wrong: { field, message } });
-  const notTime = t("en", "phone.care.time.wrong", { time: timeToShow(locale) });
+  const notTime = t("en", "phone.care.time.wrong", { time: keepTime(timeToShow(locale)) });
   const { when, weekdays } = values;
   if (when === "times") {
     const times = values.times.map(typedClock).filter((time) => time !== null);

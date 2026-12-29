@@ -1,5 +1,6 @@
 // What the person set on their phone, which changes how the app moves and what it does by itself.
 
+import { space } from "@familia/tokens";
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import {
   AccessibilityInfo,
@@ -58,6 +59,9 @@ export function useSignScale(): number {
   const { fontScale } = useWindowDimensions();
   return Math.min(LARGEST_SIGN, Math.max(1, fontScale));
 }
+
+/** How far below the clock of the phone a page fades out. It grows with the text. */
+export const useClockFade = (): number => space.s3 * useSignScale();
 
 /**
  * Lets them type in a field. One that has the focus already, while they closed the keyboard, would

@@ -11,7 +11,7 @@ import {
 } from "@familia/domain";
 import { dateIn, RECORD_FIELDS, textIn, type FieldSpec, type Form } from "@familia/records";
 
-import { inOneLine } from "../lib/one-line";
+import { inOneLine, keepTime } from "../lib/one-line";
 
 type Fold = { title: CopyKey; names: string[] };
 
@@ -118,6 +118,6 @@ function dateSoFar(parts: DateParts, locale: string): string | null {
   const time = timeOf(parts);
   if (!time) return date;
   const clock = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: "UTC" });
-  const words = clock.format(new Date(`2000-01-01T${time}:00.000Z`)).replace(/\s/g, " ");
+  const words = keepTime(clock.format(new Date(`2000-01-01T${time}:00.000Z`)));
   return t("en", "date.at", { date, time: words });
 }

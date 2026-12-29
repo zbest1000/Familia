@@ -1,18 +1,22 @@
 import { t, type CopyKey } from "@familia/copy";
 import { NO_DATE, type DateParts } from "@familia/domain";
 import { space } from "@familia/tokens";
-import { useRef, type RefObject } from "react";
-import { StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { useContext, useRef, type RefObject } from "react";
+import { Keyboard, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 
 import {
   Checkbox,
   DateField,
   fieldLook,
+  focusInput,
   OneChoice,
   readFrom,
   Text,
   useFindable,
   useFocus,
+  usePage,
+  Whole,
+  WholeContext,
   Wrong,
   cursor,
 } from "../ui";
@@ -26,20 +30,7 @@ export type TimePart = "hour" | "minute" | "clock";
 /** The name by which the page finds the line with the time, below the date. */
 export const timeOfField = (name: string): string => `${name}-time`;
 
-/**
- * A date with a time, if they know it, on the clock of the person's country. The form has it that
- * way already (`onClock`). If the time is wrong, that is said below the time, and the page goes there.
- */
-export function TimeField({
-  name,
-  label,
-  value,
-  onChange,
-  problem,
-  wrongPart,
-  hasHalves,
-  disabled,
-}: {
+type Props = {
   name: string;
   label: string;
   value: DateParts;
@@ -50,16 +41,46 @@ export function TimeField({
   /** Whether the clock there has AM and PM. */
   hasHalves: boolean;
   disabled: boolean;
-}) {
+};
+
+/**
+ * A date with a time, if they know it, on the clock of the person's country. The form has it that
+ * way already (`onClock`). If the time is wrong, that is said below the time, and the page goes there. It
+ * begins at the question, as long as both have room.
+ */
+export const TimeField = (props: Props) => (
+  <Whole>
+    <DateAndTime {...props} />
+  </Whole>
+);
+
+function DateAndTime({
+  name,
+  label,
+  value,
+  onChange,
+  problem,
+  wrongPart,
+  hasHalves,
+  disabled,
+}: Props) {
   const hour = useRef<TextInput>(null);
   const minute = useRef<TextInput>(null);
   const wrong = useRef<View>(null);
-  const time = useFindable(timeOfField(name), label, () => {
-    if (wrongPart === "hour") hour.current?.focus();
-    else if (wrongPart === "minute") minute.current?.focus();
-    // AM or PM is not typed, so there is only something to read.
-    else readFrom(wrong);
-  });
+  const { typesIn } = usePage();
+  const whole = useContext(WholeContext);
+  const isTyped = wrongPart === "hour" || wrongPart === "minute";
+  const time = useFindable(
+    timeOfField(name),
+    label,
+    () => {
+      if (isTyped) return focusInput(wrongPart === "hour" ? hour : minute);
+      // AM or PM is not typed, so there is only something to read, and the keyboard is in the way.
+      Keyboard.dismiss();
+      readFrom(wrong);
+    },
+    isTyped,
+  );
   const problemOfTime = wrongPart ? problem : null;
 
   function change(some: Partial<DateParts>) {
@@ -85,7 +106,13 @@ export function TimeField({
         {...{ name, label, value, onChange, disabled }}
         problem={wrongPart ? null : problem}
       />
-      <View ref={time} collapsable={false} style={styles.time}>
+      <View
+        ref={time}
+        collapsable={false}
+        // They have left the date above it, which is a question of its own.
+        onFocus={() => typesIn({ box: time, whole })}
+        style={styles.time}
+      >
         <View style={styles.parts}>
           {box("hour", "date.hour", hour)}
           {box("minute", "date.minute", minute)}

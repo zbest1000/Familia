@@ -29,9 +29,11 @@ import { Heading } from "./Heading";
 import { KindIcon, type Kind } from "./Icon";
 import { colors, MOST_WIDE } from "./looks";
 import { Around, PageContext, readFrom, usePage, type Findable, type PageParts } from "./page";
-import { useKeyboard, useMove, useReduceMotion, useSignScale } from "./phone";
+import { useClockFade, useKeyboard, useMove, useReduceMotion } from "./phone";
 import { Said } from "./states";
 import { TitleLine } from "./TitleLine";
+
+import type { ClockGround } from "./Sky";
 
 /**
  * How far below the header a field stands that the page goes to. No more than there is between two
@@ -45,8 +47,6 @@ const BELOW_FIELD = space.s2;
  * another height, or a question is drawn. Before that, there may be no room to scroll that far.
  */
 const FOLLOWS = 1500;
-/** How far below the clock of the phone the page fades out. It grows with the text. */
-const BELOW_CLOCK = space.s3;
 /** How long a fold needs at most to show what is in it, in milliseconds. */
 const OPENS = 50;
 
@@ -92,8 +92,8 @@ type Props = {
   narrow?: boolean;
   /** Goes over the whole width, up to the top edge, below the clock of the phone. */
   top?: ReactNode;
-  /** With a `top`: the color behind the clock, once what is there would be hard to read. */
-  clockGround?: string | undefined;
+  /** With a `top`: what is behind the clock, once what is there would be hard to read: `clockOver`. */
+  clockGround?: ClockGround | undefined;
   /** How far it has moved up. */
   onScroll?: (scrolled: number) => void;
   children: ReactNode;
@@ -134,7 +134,7 @@ export function Screen({
   const [hasFoot, setFoot] = useState(false);
   const [offers, setOffers] = useState(false);
   const insets = useSafeAreaInsets();
-  const scale = useSignScale();
+  const fades = useClockFade();
   const around = useContext(Around);
   // What goes up to the top edge moves behind the clock. An opened page is below its header.
   const clock = top && is !== "opened" ? insets.top : 0;
@@ -222,7 +222,12 @@ export function Screen({
         )}
         {/* What moves up fades out below the clock, or its letters would touch those of the clock. */}
         {clockGround ? (
-          <Fade edge="top" solid={insets.top} fades={BELOW_CLOCK * scale} color={clockGround} />
+          <Fade
+            edge="top"
+            solid={insets.top}
+            fades={clockGround.fades ? fades : 0}
+            color={clockGround.color}
+          />
         ) : null}
         {/* The same at the lower edge, where the phone has its line for going back. The bar with the
           five places has its own, and a foot covers it. */}
@@ -358,6 +363,9 @@ function useReset(
 /** Where something is, from the top of the page. */
 type Place = { top: number; bottom: number };
 
+/** What has to be known of the field where they type. */
+type TypedIn = Pick<Findable, "box" | "whole" | "isLong" | "isTyped">;
+
 /** Tells `then` where something is, or null if it is nowhere. */
 function placeOf(
   what: RefObject<HostInstance | null> | null | undefined,
@@ -393,12 +401,22 @@ function usePageParts(
   /** How far it has moved. */
   const scrolled = useRef(0);
   /** The field that they type in. Null once they move the page themselves. */
-  const typed = useRef<Pick<Findable, "box" | "whole" | "isLong">>(null);
+  const typed = useRef<TypedIn>(null);
   useEffect(() => () => clearTimeout(waiting.current), []);
 
-  /** Goes to the beginning of something, or of the `whole` that it is in if both have room. */
+  /**
+   * Goes to the beginning of something, or of the `whole` that it is in if both have room. Of a field
+   * where they type that is higher than the room, it goes to the lower end, as `keepInSight` does:
+   * while the keyboard is there, only the field says what is wrong with it.
+   */
   const goToGoal = useCallback(
-    (at: Place, whole: Place | null) => {
+    (at: Place, whole: Place | null, isTyped: boolean) => {
+      const most = seen.current - clock - ABOVE_FIELD - BELOW_FIELD;
+      if (isTyped && seen.current > 0 && at.bottom - at.top > most) {
+        const y = Math.max(0, at.bottom + BELOW_FIELD - seen.current);
+        scroll.current?.scrollTo({ y, animated: !isStill });
+        return;
+      }
       const { title, headEnds } = places.current;
       const headTop = title?.top ?? headEnds;
       const ends = Math.max(title?.bottom ?? 0, headEnds);
@@ -442,12 +460,12 @@ function usePageParts(
     const isOnItsWay = goal.current !== null && Date.now() <= goal.current.until;
     // Once they type nowhere, nothing has to be kept in sight.
     const now = TextInput.State.currentlyFocusedInput() ? typed.current : null;
-    const field = isOnItsWay ? goal.current?.field : now;
+    const field: TypedIn | null | undefined = isOnItsWay ? goal.current?.field : now;
     if (!field) return;
     placeOf(field.box, all, (at) =>
       placeOf(field.whole, all, (whole) => {
         if (!at) return;
-        if (isOnItsWay) goToGoal(at, whole);
+        if (isOnItsWay) goToGoal(at, whole, field.isTyped ?? false);
         else keepInSight(at, whole, field.isLong ?? false);
       }),
     );
@@ -457,6 +475,8 @@ function usePageParts(
     (field: Findable) => {
       // First: a phone moves by itself to where they type, and less far.
       field.focus();
+      // It may have had the focus already, and then the phone doesn't say so again.
+      if (field.isTyped) typed.current = field;
       goal.current = { field, until: Date.now() + FOLLOWS };
       follow();
     },
@@ -502,7 +522,7 @@ function usePageParts(
           else say();
         }, OPENS);
       },
-      typesIn: (field: Pick<Findable, "box" | "whole" | "isLong">) => {
+      typesIn: (field: TypedIn) => {
         typed.current = field;
         // They chose another one than the page was on its way to.
         if (goal.current && goal.current.field.box !== field.box) goal.current = null;

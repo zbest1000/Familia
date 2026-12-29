@@ -33,6 +33,8 @@ export type Findable = {
   whole?: RefObject<HostInstance | null> | null;
   /** They can write many lines, so its end may be far from where they write. */
   isLong?: boolean;
+  /** `focus` puts the line for typing there, and not only a screen reader. */
+  isTyped?: boolean;
   /** Puts the line for typing there, or a screen reader. */
   focus: () => void;
 };
@@ -93,11 +95,12 @@ export const plainLabel = (label: string): string => label.replace(/ \(.*\)$/, "
 /** The nearest `Whole` around a part. */
 export const WholeContext = createContext<RefObject<HostInstance | null> | null>(null);
 
-/** Lets the page find a field by its name. Put `box` around all of it. */
+/** Lets the page find a field by its name. Put `box` around all of it. `isTyped`: see `Findable`. */
 export function useFindable(
   name: string | undefined,
   label: string,
   focus: () => void,
+  isTyped = false,
 ): RefObject<View | null> {
   const whole = useContext(WholeContext);
   const box = useRef<View>(null);
@@ -108,8 +111,11 @@ export function useFindable(
     () =>
       name === undefined
         ? undefined
-        : addField(name, { label: plainLabel(label), box, whole, focus: () => now.current() }),
-    [name, label, whole, addField],
+        : addField(name, {
+            ...{ label: plainLabel(label), box, whole, isTyped },
+            focus: () => now.current(),
+          }),
+    [name, label, whole, isTyped, addField],
   );
   return box;
 }

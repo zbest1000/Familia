@@ -297,6 +297,8 @@ export function useRecordForm({
     notice: notice?.isOver ? null : notice,
     /** What to say near the button, if it is not about a field. */
     problem: isInNotice ? null : typing.problem,
+    /** Whether nobody knows if it was saved: then `problem` is no mistake, and not red. */
+    isUnsure: typing.isUnsure,
     busy: typing.busy,
     submit: typing.submit,
     discard,
