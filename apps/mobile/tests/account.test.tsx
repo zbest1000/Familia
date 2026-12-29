@@ -278,6 +278,9 @@ it("coming back asks again for a finished account, and changes nothing without a
   expect(new Set(got.slice(before))).toEqual(
     new Set([
       "GET /users/me",
+      // Whether they want to see these two on Home.
+      "GET /cycle/settings",
+      "GET /weeks/home",
       "GET /health/conditions",
       "GET /health/medications",
       "GET /health/allergies",

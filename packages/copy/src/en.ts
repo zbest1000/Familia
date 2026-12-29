@@ -18,6 +18,7 @@ import { measurements } from "./features/measurements.js";
 import { medicationDay } from "./features/medication-day.js";
 import { mobileRecords } from "./features/mobile-records.js";
 import { mobileDaily } from "./features/mobile-daily.js";
+import { mobileCycle } from "./features/mobile-cycle.js";
 import { mobileShell } from "./features/mobile-shell.js";
 import { pregnancy } from "./features/pregnancy.js";
 import { reminders } from "./features/reminders.js";
@@ -2061,4 +2062,5 @@ export const en = {
   ...walletCards,
   ...mobileRecords,
   ...mobileDaily,
+  ...mobileCycle,
 } as const;
