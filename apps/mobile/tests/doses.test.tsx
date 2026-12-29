@@ -226,6 +226,13 @@ describe("today's doses", () => {
     const row = button("I took it: Metformin, 08:00").parent?.parent;
     expect(StyleSheet.flatten(row?.props.style)).toMatchObject({ flexWrap: "wrap" });
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    // Undo goes below the name, so that it leaves all of the line to it.
+    api.getMedicationDay.mockResolvedValue(
+      today({ doses: [dose({ state: "taken", markId: "mark" })] }),
+    );
+    await press("I took it: Metformin, 08:00");
+    const line = button("Undo: Metformin, 08:00").parent?.parent;
+    expect(StyleSheet.flatten(line?.props.style)).not.toHaveProperty("flexDirection");
   });
 
   it("lead to the form without any medication", async () => {

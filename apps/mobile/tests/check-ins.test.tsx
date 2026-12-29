@@ -453,9 +453,9 @@ describe("past check-ins", () => {
     await show(<PastCheckInsScreen />);
     const { format } = new Intl.DateTimeFormat("en-GB", { timeStyle: "short" });
     const at = (utc: string) => format(new Date(`2026-05-${utc}:00.000Z`));
-    expect(words().match(/^(May 2026|1[24] May( 2026)?|\d\d:\d\d)$/gm)).toEqual([
-      ...["May 2026", day("14"), at("14T12:00"), day("14"), at("14T09:00")],
-      ...[day("12"), at("12T12:00")],
+    expect(words().match(/^(May 2026|1[24] May.*)$/gm)).toEqual([
+      ...["May 2026", `${day("14")} at ${at("14T12:00")}`, `${day("14")} at ${at("14T09:00")}`],
+      `${day("12")} at ${at("12T12:00")}`,
     ]);
     expect(words()).toContain("Pain 3 of 10 · Mood 7 of 10\nLow mood · from a watch\nWith a note");
     expect(words()).not.toContain("Secret");
@@ -471,7 +471,7 @@ describe("past check-ins", () => {
     );
     api.listCheckIns.mockImplementation(async (limit: number) => all.slice(0, limit));
     await show(<PastCheckInsScreen />);
-    const days = () => words().match(/^\d+ \w+( 2026)?$/gm)?.length;
+    const days = () => words().match(/^\d+ \w+( 2026)? at /gm)?.length;
     expect(days()).toBe(50);
     await press("Show older check-ins");
     expect(days()).toBe(60);

@@ -12,7 +12,7 @@ import { recordRoutes } from "../../records/routes";
 import { Button, Buttons, Heading, Icon, ICONS, Rows, Tag, Text } from "../../ui";
 import { tagColors } from "../../ui/looks";
 import { readFrom } from "../../ui/page";
-import { useMove } from "../../ui/phone";
+import { useLargeText, useMove } from "../../ui/phone";
 import { clockInWords } from "../daily/words";
 
 import { Lines } from "./Lines";
@@ -108,6 +108,7 @@ function Dose({
   const label = { name: shown.label, time: clockInWords(locale, at) };
   const words = useRef<View>(null);
   const began = useRef(state);
+  const isLarge = useLargeText();
   useReadAfterTap(words, markId, busy);
 
   const mark = (to: DoseState) =>
@@ -126,8 +127,8 @@ function Dose({
 
   return (
     <View style={[styles.dose, !isInFold && styles.inRows]}>
-      <View style={styles.line}>
-        <View ref={words} accessible style={styles.words}>
+      <View style={isLarge ? styles.below : styles.line}>
+        <View ref={words} accessible style={isLarge ? styles.wordsAlone : styles.words}>
           <View style={styles.what}>
             <Text strong>{shown.name}</Text>
             {shown.about ? (
@@ -221,6 +222,9 @@ const styles = StyleSheet.create({
   dose: { gap: space.s3 },
   inRows: { paddingHorizontal: space.s4, paddingVertical: space.s3 },
   line: { flexDirection: "row", alignItems: "center", columnGap: space.s4 },
+  // With large text all of it is below each other, so that no long name is broken.
+  below: { gap: space.s1 },
+  wordsAlone: { gap: space.s1, alignItems: "flex-start" },
   // What is saved goes below the name if both don't fit, and Undo stays at the right.
   words: {
     flex: 1,

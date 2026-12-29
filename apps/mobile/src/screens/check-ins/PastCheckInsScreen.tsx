@@ -96,9 +96,11 @@ function Months({ checkIns }: { checkIns: CheckIn[] }) {
         {some.map((one) => (
           <Row
             key={one.id}
-            title={inWords(new Date(one.scoredAt))}
+            title={t("en", "date.at", {
+              date: inWords(new Date(one.scoredAt)),
+              time: timeInWords(locale, one.scoredAt),
+            })}
             note={inShort(one).split("\n")}
-            value={timeInWords(locale, one.scoredAt)}
             onPress={() => go.to("OneCheckIn", { id: one.id })}
           />
         ))}
