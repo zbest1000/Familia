@@ -1,9 +1,10 @@
 // A document that the person took a picture of or chose, until it is uploaded. The phone gives the
 // app a copy of it, in the app's own folder for things that can go. The copy is health data in
 // plain storage, so it is deleted as soon as it isn't needed: after the upload, if they choose
-// another one, and when they sign out.
+// another one, when they sign out, and when the app starts.
 
 import { TEXT_LIMITS } from "@familia/domain";
+import { MAX_DOCUMENT_BYTES } from "@familia/sdk";
 import { getDocumentAsync } from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import {
@@ -14,6 +15,8 @@ import {
 import { Platform } from "react-native";
 
 import { onAuthChange } from "../lib/api";
+
+import { cleanImage, typeOfImage } from "./clean-image";
 
 import type { FamiliaClient } from "@familia/sdk";
 
@@ -58,19 +61,46 @@ export const hasCamera = (): boolean => Platform.OS !== "android" || Number(Plat
 
 /** Lets them take a photo or choose a file. "nothing": they went back without one. */
 export async function pick(way: Way): Promise<Answer> {
+  const mine = turn;
   if (way === "camera" && !(await requestCameraPermissionsAsync()).granted) return "noCamera";
   const file = way === "files" ? await chooseFile() : await chooseImage(way);
   if (!file) return "nothing";
-  deleteAtSignOut();
-  const type = typeOfFile(file);
-  if (!type) {
+  try {
+    const answer = await lookAt(file, () => mine !== turn);
+    if (typeof answer === "string") throwAway(file);
+    return answer;
+  } catch (err) {
     throwAway(file);
-    return "wrongType";
+    throw err;
   }
-  const { uri, hasName } = file;
+}
+
+/** What it is, after an image has been cleaned. Fails if that can't be done. */
+async function lookAt(file: Given, isOver: () => boolean): Promise<Answer> {
+  const { uri, name, hasName } = file;
+  // They signed out while they were in the camera, or the app began again.
+  if (isOver()) return "nothing";
+  const said = hasName ? typeOfFile(file) : "image/jpeg";
+  if (!said) return "wrongType";
+  if (said === "application/pdf") {
+    return { uri, name, hasName, type: said, size: file.size ?? new File(uri).size };
+  }
+  // Of an image, what the picker says can be about another file: on Android, about the photo that
+  // this one was made from.
+  const { size } = new File(uri);
+  // The form refuses it, so there is no need to read all of it.
+  if (size > MAX_DOCUMENT_BYTES) return { uri, name, hasName, type: said, size };
+  const bytes = await new File(uri).bytes();
+  if (isOver()) return "nothing";
+  const type = typeOfImage(bytes);
+  if (!type) return "wrongType";
+  const clean = cleanImage(bytes, type);
+  new File(uri).write(clean);
   // The API takes the name for the title. A photo has none that says anything.
-  const name = hasName ? file.name : `photo.${TYPES.get(type)}`;
-  return { uri, name, hasName, type, size: file.size ?? sizeOf(uri) };
+  return {
+    ...{ uri, hasName, type, size: clean.length },
+    name: hasName ? name : `photo.${TYPES.get(type)}`,
+  };
 }
 
 type Given = {
@@ -94,6 +124,7 @@ async function chooseFile(): Promise<Given | null> {
 
 async function chooseImage(way: "camera" | "photos"): Promise<Given | null> {
   // A little smaller, so that a photo of a page uploads in a moment and can still be read.
+  // `exif` is only about what the app is told. The file has it all the same: see `cleanImage`.
   const options = { mediaTypes: ["images" as const], quality: 0.8, exif: false };
   const { assets } = await (way === "camera"
     ? launchCameraAsync(options)
@@ -102,19 +133,9 @@ async function chooseImage(way: "camera" | "photos"): Promise<Given | null> {
   if (!image) return null;
   return {
     uri: image.uri,
-    name: image.fileName ?? image.uri,
+    name: "",
     hasName: false,
-    type: image.mimeType,
-    size: image.fileSize,
   };
-}
-
-function sizeOf(uri: string): number {
-  try {
-    return new File(uri).size;
-  } catch {
-    return 0;
-  }
 }
 
 /** Never fails: if it can't be deleted, the phone does it when it needs the room. */
@@ -134,12 +155,22 @@ export function throwAwayAll(): void {
   for (const name of ["ImagePicker", "DocumentPicker"]) remove(new Directory(Paths.cache, name));
 }
 
-let isWatching = false;
-function deleteAtSignOut(): void {
-  if (isWatching) return;
-  isWatching = true;
-  onAuthChange((token) => {
-    if (token === null) throwAwayAll();
+/** Counts up when the app starts and when someone signs out. */
+let turn = 0;
+
+/**
+ * Deletes the copies now and whenever someone signs out. For the start of the app: what was
+ * chosen is only in memory, so a copy that is there then belongs to nobody any more. Returns how
+ * to stop.
+ */
+export function keepNoCopies(): () => void {
+  const clear = () => {
+    turn++;
+    throwAwayAll();
+  };
+  clear();
+  return onAuthChange((token) => {
+    if (!token) clear();
   });
 }
 

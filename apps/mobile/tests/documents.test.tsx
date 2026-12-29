@@ -4,7 +4,7 @@ import { MAX_DOCUMENT_BYTES } from "@familia/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MainNavigator } from "../src/navigation/MainNavigator";
-import { typeOfFile } from "../src/records/picked";
+import { keepNoCopies, typeOfFile } from "../src/records/picked";
 
 import { onPhone, person } from "./files";
 import {
@@ -17,6 +17,7 @@ import {
   type,
   words,
 } from "./helpers";
+import { JPEG } from "./photos";
 import { Linking, Platform } from "./react-native";
 import { answers, api, forgetAll, sentTo } from "./server";
 
@@ -42,6 +43,12 @@ const DOCUMENTS = "Documents, Lab reports, prescriptions and anything else you'v
 const upload = vi.spyOn(api, "uploadDocument");
 const opened = vi.spyOn(Linking, "openURL");
 
+/** What `fetch` is given of a file. */
+type Sent = { name: string; type: string; bytes: () => Promise<Uint8Array> };
+/** Of the photo in "./photos", whether it says with which phone it was taken, or where. */
+const saysMore = (bytes: Uint8Array | undefined) =>
+  ["PhoneModel9", "at home"].some((text) => Buffer.from(bytes ?? []).includes(text));
+
 const isThere = (label: string) => {
   try {
     return Boolean(button(label));
@@ -62,7 +69,7 @@ const openUpload = async () => {
 beforeEach(() => {
   forgetAll();
   answers("GET vault/documents", [200, []]);
-  Object.assign(person, { allowsCamera: true, picks: null, asked: null });
+  Object.assign(person, { allowsCamera: true, picks: null, asked: null, meanwhile: null });
   onPhone.clear();
   upload.mockResolvedValue({} as never);
 });
@@ -125,6 +132,13 @@ describe("one document", () => {
     expect(opened).toHaveBeenCalledOnce();
   });
 
+  it("says that the phone may keep a copy of a file that was opened", async () => {
+    has(stored());
+    await open();
+    await press("Blood test");
+    expect(words()).toContain("that copy stays there after you sign out");
+  });
+
   it("can be marked as sensitive, and stays open", async () => {
     has(stored());
     answers("PATCH vault/documents/1", (body) => {
@@ -150,7 +164,7 @@ describe("one document", () => {
 
 describe("uploading", () => {
   const PDF = { uri: "file:///cache/DocumentPicker/a.pdf", name: "Letter.pdf", size: 3 };
-  const PHOTO = { uri: "file:///cache/ImagePicker/x.jpeg", fileName: "IMG_1.jpeg", fileSize: 3 };
+  const PHOTO = { uri: "file:///cache/ImagePicker/x.jpeg", fileName: "IMG_1.jpeg" };
 
   it("sends a file from the phone, and leaves no copy of it", async () => {
     person.picks = { ...PDF, mimeType: "application/pdf" };
@@ -190,14 +204,59 @@ describe("uploading", () => {
     expect(title).toBe("My letter.pdf");
   });
 
-  it("takes a photo of a page, without its name or where it was taken", async () => {
+  it("takes a photo of a page, and sends neither its name nor where it was taken", async () => {
     person.picks = { ...PHOTO, mimeType: "image/jpeg" };
     await openUpload();
     await press("Take a photo");
     expect(person.asked).toMatchObject({ exif: false, mediaTypes: ["images"] });
     expect(words()).toContain("Chosen: a photo");
+    let sent: Uint8Array | undefined;
+    upload.mockImplementation((async ({ file }: { file: Sent }) => {
+      sent = await file.bytes();
+    }) as never);
+    await press("Upload");
+    const { file } = upload.mock.calls[0]?.[0] as unknown as { file: Sent };
+    expect(file).toMatchObject({ name: "photo.jpg", type: "image/jpeg" });
+    expect(saysMore(JPEG)).toBe(true);
+    expect(saysMore(sent)).toBe(false);
+  });
+
+  it("goes by the file that is sent, not by what the picker says about the photo", async () => {
+    // As on Android: the type and size of a photo from which it made a smaller JPEG.
+    const said = { mimeType: "image/heic", fileSize: MAX_DOCUMENT_BYTES * 2 };
+    person.picks = { ...PHOTO, ...said, uri: "file:///cache/ImagePicker/x.heic" };
+    await openUpload();
+    await press("Choose a photo");
     await press("Upload");
     expect(upload.mock.calls[0]?.[0].file).toMatchObject({ name: "photo.jpg", type: "image/jpeg" });
+    expect(words()).toContain("Your document is uploaded.");
+  });
+
+  it("refuses a photo that is too large itself, or that can't be cleaned", async () => {
+    const large = new Uint8Array(MAX_DOCUMENT_BYTES + 1);
+    person.picks = { ...PHOTO, holds: large, fileSize: 3 };
+    await openUpload();
+    await press("Choose a photo");
+    await press("Upload");
+    expect(words()).toContain("That file is too large.");
+    await press("Take it back");
+    person.picks = { ...PHOTO, holds: JPEG.subarray(0, 60) };
+    await press("Choose a photo");
+    expect(words()).toContain("That didn't work. Try again, or choose it in another way.");
+    person.picks = { ...PHOTO, holds: new TextEncoder().encode("GIF89a and more"), fileSize: 3 };
+    await press("Choose a photo");
+    expect(words()).toContain("Only a PDF or a photo can be uploaded.");
+    expect(onPhone.size).toBe(0);
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it("cleans a photo that was chosen as a file too", async () => {
+    const uri = "file:///cache/DocumentPicker/scan.jpg";
+    person.picks = { uri, name: "scan.jpg", mimeType: "image/jpeg", size: 3, holds: JPEG };
+    await openUpload();
+    await press("Choose a file");
+    expect(words()).toContain("Chosen: scan.jpg");
+    expect(saysMore(onPhone.get(uri))).toBe(false);
   });
 
   it("says how to allow the camera, and the other ways still work", async () => {
@@ -238,7 +297,7 @@ describe("uploading", () => {
     await press("Choose a file");
     expect(words()).toContain("Only a PDF or a photo can be uploaded.");
     // The one before is still chosen, and nothing is left of the other.
-    expect([...onPhone]).toEqual([PDF.uri]);
+    expect([...onPhone.keys()]).toEqual([PDF.uri]);
     expect(upload).not.toHaveBeenCalled();
   });
 
@@ -269,20 +328,35 @@ describe("uploading", () => {
   });
 
   it("leaves nothing on the phone if they take it back, choose another one or sign out", async () => {
+    keepNoCopies();
     // From an upload that the end of the app cut off.
-    onPhone.add("file:///cache/ImagePicker/old.jpg");
+    onPhone.set("file:///cache/ImagePicker/old.jpg", JPEG);
     await openUpload();
     expect(onPhone.size).toBe(0);
     person.picks = PDF;
     await press("Choose a file");
     person.picks = PHOTO;
     await press("Choose a photo");
-    expect([...onPhone]).toEqual([PHOTO.uri]);
+    expect([...onPhone.keys()]).toEqual([PHOTO.uri]);
     await press("Take it back");
     expect(onPhone.size).toBe(0);
     await press("Choose a photo");
+    expect(onPhone.size).toBe(1);
     for (const heard of hearing) heard(null);
     expect(onPhone.size).toBe(0);
+  });
+
+  it("leaves nothing if the session ends while they are in the camera", async () => {
+    keepNoCopies();
+    await openUpload();
+    for (const picks of [PHOTO, PDF]) {
+      const way = picks === PDF ? "Choose a file" : "Take a photo";
+      const meanwhile = () => hearing.forEach((heard) => heard(null));
+      Object.assign(person, { picks, meanwhile });
+      await press(way);
+      expect(onPhone.size).toBe(0);
+      expect(words()).not.toContain("Chosen:");
+    }
   });
 });
 

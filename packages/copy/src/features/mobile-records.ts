@@ -22,5 +22,7 @@ export const mobileRecords = {
   "phone.documents.settings": "Open the settings",
   "phone.documents.notPicked": "That didn't work. Try again, or choose it in another way.",
   "phone.documents.wrongType": "Only a PDF or a photo can be uploaded. Choose another file.",
+  "phone.documents.copyStays":
+    "The file opens in your browser. Your phone may save a copy in its downloads, and that copy stays there after you sign out. If someone else uses your phone, delete it there.",
   "phone.documents.another": "Upload another",
 } as const;

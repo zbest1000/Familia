@@ -209,6 +209,9 @@ function OpenFile({ id }: { id: string }) {
         accessibilityHint={t("en", "phone.onWebsite.hint")}
         onPress={() => void onOpen()}
       />
+      <Text variant="bodySmall" emphasis="secondary">
+        {t("en", "phone.documents.copyStays")}
+      </Text>
     </>
   );
 }

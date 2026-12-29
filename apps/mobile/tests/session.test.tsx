@@ -3,6 +3,8 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { JPEG } from "./photos";
+
 import type * as Session from "../src/lib/api";
 
 const store = vi.hoisted(() => ({
@@ -389,6 +391,30 @@ describe("starting", () => {
     await session.setSession({ userId: "ben", accessToken: "ben-1", refreshToken: "ben-2" });
     await reopen();
     expect(await session.bootstrapSession()).toEqual({ accessToken: "ben-1", userId: "ben" });
+  });
+
+  const COPIES = ["file:///cache/ImagePicker/a.jpg", "file:///cache/DocumentPicker/b.pdf"];
+  /** The files of the phone, as the app that starts next sees them. */
+  const filesWithCopies = async () => {
+    const { onPhone } = await import("./files");
+    for (const uri of COPIES) onPhone.set(uri, JPEG);
+    return onPhone;
+  };
+
+  it("deletes the files that were chosen before the app was closed", async () => {
+    answer(offline);
+    const onPhone = await filesWithCopies();
+    onPhone.set("file:///cache/other.txt", JPEG);
+    await start();
+    expect([...onPhone.keys()]).toEqual(["file:///cache/other.txt"]);
+  });
+
+  it("deletes them at sign out, also if nothing was chosen since the app started", async () => {
+    answer(offline);
+    await start();
+    const onPhone = await filesWithCopies();
+    await act(async () => void (await session.signOut()));
+    expect(onPhone.size).toBe(0);
   });
 
   it("goes to sign-in when what is kept can't be read", async () => {
