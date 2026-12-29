@@ -9,7 +9,7 @@ import { MainNavigator } from "../src/navigation/MainNavigator";
 import { Lines } from "../src/screens/me/care-parts";
 import { CheckupsScreen } from "../src/screens/me/CheckupsScreen";
 import { HealthScreen } from "../src/screens/me/HealthScreen";
-import { Problem, Said, Tag } from "../src/ui";
+import { OneChoice, Problem, Said, Tag } from "../src/ui";
 
 import {
   button,
@@ -693,6 +693,47 @@ it("the questions about sexual health begin with no answer, and one can be taken
   await press(`Take back my answer: ${asked}`);
   expect(api.chooseCheckups).toHaveBeenLastCalledWith({ isSexuallyActive: null });
   expect(chosen()).toEqual([]);
+});
+
+it("an answer about sexual health is saved in sight of its question, below all the tests", async () => {
+  const [active, chance] = [
+    t("en", "checkups.sexual.active"),
+    t("en", "checkups.sexual.chance"),
+  ] as const;
+  const theirs = checkup({ id: "s", name: "Made up test", section: "sexual", status: "due" });
+  const none = { isOn: true, isSexuallyActive: null, hasHigherChance: null };
+  const one = { ...none, isSexuallyActive: true };
+  api.getCheckups.mockResolvedValue(all([theirs], { sexualHealth: none }));
+  await show(<CheckupsScreen />, DETAILS);
+  await seen(700);
+  await press("Show: Sexual health");
+  // The card begins at 100, and its questions stand far below, at 1500 and 1800.
+  moved.placeOf = ({ children }) => {
+    if ((children as { type?: unknown } | undefined)?.type === Said) return [1950, 48];
+    const [first] = (Array.isArray(children) ? children : []) as {
+      type?: unknown;
+      props?: { label?: string };
+    }[];
+    if (first?.type !== OneChoice) return [100, 2400];
+    return first.props?.label === chance ? [1800, 250] : [1500, 250];
+  };
+  const answers = [
+    [`${active}: Yes`, one, active, 1488],
+    [`${chance}: No`, { ...one, hasHigherChance: false }, chance, 1788],
+    [`Take back my answer: ${chance}`, one, chance, 1788],
+  ] as const;
+  for (const [label, sexualHealth, asked, top] of answers) {
+    api.chooseCheckups.mockResolvedValue(all([theirs], { sexualHealth }));
+    moved.scrolledTo = [];
+    await press(label);
+    await drawn();
+    expect(moved.scrolledTo.at(-1), label).toBe(top);
+    // Once, below the question that was answered, and not above the tests.
+    const parts = words().split(t("en", "checkups.sexual.saved"));
+    expect(parts, label).toHaveLength(2);
+    expect(parts[0]?.includes(chance), label).toBe(asked === chance);
+    expect(parts[0], label).toContain(active);
+  }
 });
 
 it("what was typed for a new one is covered when they leave, and kept", async () => {

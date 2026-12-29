@@ -65,6 +65,9 @@ const INTRO = {
 /** Where on the screen something is said: at a checkup by its id, or at one of these. */
 type Place = string;
 const [TOP, SEXUAL] = ["#top", "#sexual"];
+type Asked = "isSexuallyActive" | "hasHigherChance";
+/** At a question about sexual health, which stands below all of those checkups. */
+const atQuestion = (name: Asked): Place => `${SEXUAL}:${name}`;
 /** Takes the list as it is after a change, what to say about it, and where. */
 type OnChanged = (checkups: Checkups, said: CopyKey, place: Place) => void;
 /** `turn` is another one each time: two dates can be removed one after the other. */
@@ -364,7 +367,7 @@ function All({
       <SexualHealth
         all={all}
         covered={lines(covered)}
-        said={saidAt(SEXUAL)}
+        saidAt={saidAt}
         isOpen={groups.includes(SEXUAL)}
         onOpen={(isOpen) => {
           onQuiet();
@@ -697,7 +700,7 @@ const ANSWERS = [
 function SexualHealth({
   all,
   covered,
-  said,
+  saidAt,
   isOpen,
   onOpen,
   onChanged,
@@ -706,7 +709,7 @@ function SexualHealth({
   all: Checkups;
   /** Others that are covered too, which stand in the same frame. */
   covered: ReactNode[];
-  said: ReactNode;
+  saidAt: (place: Place) => ReactNode;
   isOpen: boolean;
   onOpen: (isOpen: boolean) => void;
   onChanged: OnChanged;
@@ -716,13 +719,14 @@ function SexualHealth({
   const { busy, problem, isUnsure, send } = useSend();
   const { isOn, isSexuallyActive, hasHigherChance } = all.sexualHealth;
   const title = t("en", "checkups.sexual.title");
-  const choose = (changes: SexualHealthChanges, text: CopyKey) =>
+  const said = saidAt(SEXUAL);
+  const choose = (changes: SexualHealthChanges, text: CopyKey, place: Place = SEXUAL) =>
     void send(
       () => api.chooseCheckups(changes),
       (checkups) => {
         // They asked for it now, or don't want it any more.
         if (changes.isOn !== undefined) onOpen(changes.isOn);
-        onChanged(checkups, text, SEXUAL);
+        onChanged(checkups, text, place);
       },
     );
   const turn = (
@@ -751,15 +755,14 @@ function SexualHealth({
       </>
     );
   }
-  const question = (
-    name: "isSexuallyActive" | "hasHigherChance",
-    label: CopyKey,
-    answer: boolean | null,
-    hint?: CopyKey,
-  ) => {
-    const answered = (next: boolean | null) => choose({ [name]: next }, "checkups.sexual.saved");
+  const question = (name: Asked, label: CopyKey, answer: boolean | null, hint?: CopyKey) => {
+    const place = atQuestion(name);
+    const answered = (next: boolean | null) =>
+      choose({ [name]: next }, "checkups.sexual.saved", place);
+    const saved = saidAt(place);
     return (
-      <View>
+      // What was saved is seen together with its question, and not with the title of the card.
+      <Whole>
         <OneChoice<boolean>
           label={t("en", label)}
           hint={hint && t("en", hint)}
@@ -768,6 +771,7 @@ function SexualHealth({
           onChange={(next) => answered(next ?? null)}
           disabled={busy}
         />
+        {saved ? <View style={own.saved}>{saved}</View> : null}
         {answer === null ? null : (
           <Button
             look="quiet"
@@ -777,7 +781,7 @@ function SexualHealth({
             onPress={() => answered(null)}
           />
         )}
-      </View>
+      </Whole>
     );
   };
   const block = [own.block, isVeryLarge && own.close];
@@ -825,6 +829,7 @@ const own = StyleSheet.create({
   date: { borderBottomWidth: 1, borderBottomColor: colors.hairline, paddingVertical: space.s1 },
   beside: { flexDirection: "row", alignItems: "center", gap: space.s3 },
   words: { flex: 1 },
+  saved: { paddingTop: space.s3 },
   block: { gap: space.s5, padding: space.s4 },
   // As the lines of `CareFold`.
   close: { paddingHorizontal: space.s3 },
