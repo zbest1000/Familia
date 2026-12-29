@@ -84,7 +84,7 @@ export const familySharing = {
 
   // The form
   "sharing.form.kinds": "What do you want to share?",
-  "sharing.form.none": "Without a tick, nothing is shared.",
+  "sharing.form.none": "Without a check mark, nothing is shared.",
   "sharing.form.notes": "Also share my notes",
   "sharing.form.notes.hint":
     "What you wrote yourself: notes, and the reason for a visit or a medication. They can say more than you remember.",
@@ -92,7 +92,7 @@ export const familySharing = {
     "Records marked as sensitive are never part of this. You can only share those one by one, with one person.",
   "sharing.form.sensitive": "Sensitive records",
   "sharing.form.sensitive.about":
-    "They are never part of a tick above. Choose each one that {name} may see.",
+    "They are never part of a box above. Choose each one that {name} may see.",
   "sharing.form.sensitive.show": "Show my sensitive records",
   "sharing.form.sensitive.hide": "Hide them",
   "sharing.form.sensitive.none": "You have no sensitive records that can be shared.",
@@ -100,7 +100,7 @@ export const familySharing = {
   "sharing.form.sensitive.count": "Sensitive records chosen: {count}",
   "sharing.form.sensitive.sure":
     "I looked at each sensitive record I chose, and I want {name} to see it",
-  "sharing.form.sensitive.sureNeeded": "Tick this box if you want {name} to see them.",
+  "sharing.form.sensitive.sureNeeded": "Check this box if you want {name} to see them.",
   "sharing.form.failed": "We couldn't save this. What you shared before still counts. Try again.",
   // The answer was lost: it may be saved, and it may still arrive. Never say how it is.
   "sharing.form.unsure":

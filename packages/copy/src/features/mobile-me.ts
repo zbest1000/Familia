@@ -253,7 +253,6 @@ export const mobileMe = {
   "country.ZM": "Zambia",
   "country.ZW": "Zimbabwe",
 
-  "phone.country.find": "Find a country",
   "phone.country.find.hint": "Write the first letters of its name.",
   "phone.country.none": "No country has this name.",
   "phone.country.change": "Choose another country",
@@ -315,5 +314,4 @@ export const mobileMe = {
   "phone.health.checkOrgans": "Look at the next question too. Is your answer there still right?",
   "phone.health.smoking.impossible":
     "The years or the date can't be right for your age. Check them both.",
-  "phone.chart.dates": "From {from} to {to}",
 } as const;

@@ -247,7 +247,7 @@ describe("the measurements", () => {
     expect(api.getHealthProfile).not.toHaveBeenCalled();
     api.listMeasurements.mockResolvedValue(three);
     await show(<MeasurementsScreen />);
-    await press("Go to your health answers");
+    await press("Go to your health questions");
     expect(goTo).toHaveBeenCalledWith("Health", undefined);
     // Without an answer nobody knows whether there is one.
     api.getHealthProfile.mockRejectedValue(new Error("offline"));

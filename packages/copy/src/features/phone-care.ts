@@ -40,7 +40,7 @@ export const phoneCare = {
   // Reminders
   "phone.care.reminders.intro":
     "This phone reminds you itself. A reminder can come a few minutes late, or not at all.",
-  "phone.care.dontRely": "Don't rely on it alone for an important medicine.",
+  "phone.care.dontRely": "Don't rely on it alone for an important medication.",
   "phone.care.everyMinutes": "Every {minutes} minutes",
   "phone.care.everyHour": "Every hour",
   "phone.care.everyHours": "Every {hours} hours",

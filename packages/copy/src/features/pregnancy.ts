@@ -11,7 +11,7 @@ export const pregnancy = {
   "pregnancy.title": "Week by week",
   "pregnancy.link.about": "Follow a pregnancy, if you want to",
   "pregnancy.private":
-    "Only you can see this page. It isn't in the PDF for your doctor, and it isn't on Home unless you turn that on.",
+    "Only you can see this page. It isn't in your doctor packet, and it isn't on Home unless you turn that on.",
   "pregnancy.loadFailed": "We couldn't load this page.",
 
   "pregnancy.start.title": "Follow a pregnancy",

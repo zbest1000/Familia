@@ -65,7 +65,7 @@ async function refusal(status: number, body: object = {}): Promise<unknown> {
   const client = new FamiliaClient({ baseUrl: "http://api.example.com/", fetch });
   return client.deleteReminder("a").catch((err: unknown) => err);
 }
-const DONT_RELY = "Don't rely on it alone for an important medicine.";
+const DONT_RELY = "Don't rely on it alone for an important medication.";
 const Screen = ({ local = null, at = zone }: { local?: string | null; at?: string }) => (
   <RemindersScreen route={{ params: { local, zone: at } }} />
 );

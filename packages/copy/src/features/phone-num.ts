@@ -22,7 +22,6 @@ export const phoneNum = {
   "phone.num.heartRate.hint": "How many times your heart beats in a minute while you rest.",
 
   // Lab results
-  "phone.num.resultsFailed": "We couldn't load your lab results. Try again in a moment.",
   "phone.num.sensitive": "Sensitive results",
   // {value} has its unit, as the report says it.
   "phone.num.newestIs": "Newest: {value}, {day}",

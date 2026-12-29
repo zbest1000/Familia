@@ -422,7 +422,6 @@ export const en = {
     "You can agree again on our website, and then come back to this app. Or write to support and ask us to delete your data.",
   "phone.openWebsite": "Open the website",
   "phone.checkAgain": "Check again",
-  "phone.stillNotReady": "This account isn't ready yet.",
   "phone.checkFailed": "We couldn't check your account. Try again in a moment.",
   "phone.stillFailed": "We tried again, and it didn't work.",
   "phone.signingOut": "Signing out…",
@@ -1686,7 +1685,7 @@ export const en = {
   "health.organs.hint":
     "Whatever your gender. If you've had surgery, answer for your body as it is today.",
   "health.organs.suggested":
-    "We ticked what fits your sex at birth. It's only a suggestion and isn't saved yet, so change what isn't right for you.",
+    "We checked what fits your sex at birth. It's only a suggestion and isn't saved yet, so change what isn't right for you.",
   "health.organs.kept":
     "We left this as it was before you changed your answer above. Is it still right?",
   "health.organs.offer":

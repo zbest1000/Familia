@@ -86,7 +86,7 @@ export const journal = {
   "journal.correct": "Correct",
   "journal.delete": "Delete",
   "journal.delete.title": "Delete this check-in?",
-  "journal.delete.about": "It's deleted for good. This can't be undone.",
+  "journal.delete.about": "It's deleted for good. You can't undo this.",
   "journal.delete.yes": "Delete it for good",
   "journal.delete.no": "Keep it",
   "journal.delete.failed": "We couldn't delete it. It's still here. Try again.",

@@ -12,7 +12,7 @@ export const reminders = {
   "reminders.title": "Reminders",
   "reminders.about": "To walk, stand up, drink water, and more",
   "reminders.intro":
-    "This website reminds you by email, and only where you turn email on. An email can come late, or not at all. Don't rely on it alone for an important medicine.",
+    "This website reminds you by email, and only where you turn email on. An email can come late, or not at all. Don't rely on it alone for an important medication.",
   "reminders.loadFailed": "We couldn't load your reminders. Try again in a moment.",
 
   "reminders.zone": "Times are for this time zone: {zone}.",
@@ -51,7 +51,8 @@ export const reminders = {
   "reminders.delete": "Delete",
   "reminders.delete.label": "Delete: {name}",
   "reminders.delete.title": "Delete this reminder?",
-  "reminders.delete.about": "It can't be brought back. You can also turn it off and keep it.",
+  "reminders.delete.about":
+    "It's deleted for good. You can't undo this. You can also turn it off and keep it.",
   "reminders.delete.no": "Keep it",
   "reminders.deleted": "The reminder is deleted.",
   "reminders.saved": "The reminder is saved.",
@@ -119,7 +120,7 @@ Your reminders are here:
 
 You get this email because you turned it on in ${APP_NAME}. To stop it, open the page above. You can turn off one reminder, or all of these emails.
 
-An email can come late, or not at all. Don't rely on it alone for an important medicine.`,
+An email can come late, or not at all. Don't rely on it alone for an important medication.`,
   "email.reminder.walk": "Take a walk.",
   "email.reminder.stand": "Stand up for a moment.",
   "email.reminder.water": "Drink some water.",

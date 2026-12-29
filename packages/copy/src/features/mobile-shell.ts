@@ -7,9 +7,7 @@ export const mobileShell = {
   "phone.onWebsite.about":
     "Some of these open on our website, in your browser. You may need to sign in there too.",
   "phone.loadFailed": "We couldn't load this. Try again in a moment.",
-  "phone.dateSoFar": "This says {date}.",
   "date.monthWrong": "Write the month as a number from 1 to 12.",
-  "phone.checkIn.new": "New check-in",
 
   // Signing in
   "phone.signin.title": "Welcome back",

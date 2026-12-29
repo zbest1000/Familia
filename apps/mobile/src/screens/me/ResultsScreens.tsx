@@ -21,7 +21,7 @@ const ROUTES = recordRoutes("results");
 
 export function ResultsScreen() {
   const go = useGo();
-  const loaded = useLoad(() => api.listLabResults(), t("en", "phone.num.resultsFailed"));
+  const loaded = useLoad(() => api.listLabResults(), t("en", "phone.rec.failed.results"));
   const add = t("en", "results.add");
   const onAdd = () => go.to(ROUTES.add, { kind: "results" });
   return (

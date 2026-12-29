@@ -106,7 +106,7 @@ export const teenAccounts = {
   "teen.confirm.relationship.missing": "Choose what you are to them.",
   // When this changes, change GUARDIAN_STATEMENT in @familia/domain too.
   "teen.confirm.statement": `I'm an adult, and I'm the parent or legal guardian of {name}. I agree that they use ${APP_NAME} and keep their health data in it.`,
-  "teen.confirm.statement.missing": "To go on, tick this box.",
+  "teen.confirm.statement.missing": "To go on, check this box.",
   "teen.confirm.yes": "Confirm their account",
   "teen.confirm.failed": "We couldn't confirm the account. Try again.",
   "teen.confirm.unsure":

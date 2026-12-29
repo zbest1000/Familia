@@ -296,6 +296,16 @@ Where this differs from what stands above, this counts.
 - **Sky (5.15)**: on Home, 200 dp only where all of the day still fits: the height of the phone without its bars, less 640 dp, but at least 120 dp. So "Open today's medications" is seen above the bar with up to five times on a phone that has 760 dp between its bars, and with fewer times on a lower one. When signing in it is always 200 dp. The signs of the clock turn white only when the pale hill is above them.
 - **Tab bar (5.2)**: a white fade from behind the bar to the edge of the phone, so that no words are seen below it.
 - **Home (6.1)**: "You need a refill soon." stands below the button and not above it. While the doses load, grey lines keep their place. The period calendar says "may start around", as its own page does.
+- **Back (5.1)**: where the whole page became another one, such as the form of the profile, the arrow in the header, the swipe of an iPhone and Back of Android all lead to the one before. If something was typed in the profile form, they leave the page as anywhere else, and what was typed is kept.
+- **Removing (5.6, 5.11)**: the same on every page: "Remove" as `quiet`, below the button that changes it, then a sheet. If no answer came, the sheet puts "Look again" first and says "Not now" in place of "Keep it", because nobody can keep what may be gone.
+- **A line of several things**: a dot between them, which stays with the part before it when the line breaks. A saved check-in has commas, because its parts have commas and "of 10" in them already.
+- **Fields that are wrong together (5.7)**: if the two numbers of a blood pressure don't fit, both are red and one line stands below them.
+- **One record (8.1)**: the tile in the head is white, because the head has the colour of its kind. States are words in the line below the name, not tags. In the list of conditions the first ones stand below "Now or in remission" if one of them is in remission. Where a label of a form is too long to read as a fact, the page of the record has a shorter one. A unit is only shown behind a value that has a number in it.
+- **Past check-ins (8.2)**: rows with a short line, and the whole check-in on its own page. The form has a link to them.
+- **Past doses (8.2)**: don't say how much was taken. Only the amount of today is saved, and on that day it may have been another one.
+- **Measurements (8.3)**: have a day and no time, because no time is saved: see 13. "Added by you" is left out of the timeline too.
+- **A day of the calendar (8.4)**: has no note, because none is saved for a day. The button is called "Add something for today" and stands in the foot. A day that was chosen and not saved yet has a hollow dot.
+- **The kept emergency card (8.7)**: opens as a page over the sign-in and while the account loads, and stays open when that ends. It has the emergency number. If the account takes more than three seconds, the page says so and offers the card.
 
 ## 6. Home
 
@@ -425,7 +435,7 @@ Pictures: `web/20-checkups.png`, `web/21-reminders.png`, `web/22-your-health.png
 
 - **Your health**: seven parts as rows with what was answered as a note, "Not answered" if nothing. One opens at a time in place. Relatives as rows with "+ Add". Sexual health and cancer stay covered until asked for.
 - **Checkups**: at the top the sentence that these are suggestions and "Not yet reviewed by a doctor.". Then "If something feels wrong, don't wait. Call your doctor.". Then three groups: due, later, and "Not suggested for you" folded. Each checkup is a fold: name, tag ("Overdue", "Due", both in `soon` and never red; a date in `quiet`). Open: what it is, why, source, the review sentence again, "I had this done". That form opens in place with "Today" and scrolls into view.
-- **Reminders**: if the phone doesn't allow them, that stands on top with its button. Rows with the time as `value`, the text, the next time, and a `Switch` beside the row. "Don't rely on it alone for an important medicine." stays visible, not in a fold. Days of the week as seven choices with full spoken names that wrap. Time through one field with the phone's 12 or 24 hours.
+- **Reminders**: if the phone doesn't allow them, that stands on top with its button. Rows with the time as `value`, the text, the next time, and a `Switch` beside the row. "Don't rely on it alone for an important medication." stays visible, not in a fold. Days of the week as seven choices with full spoken names that wrap. Time through one field with the phone's 12 or 24 hours.
 - **Health apps**: one `Switch` for each kind. It is on only after the phone has allowed it, shows a spinner meanwhile, and says "Allow again" if we need to ask. On an iPhone it never says that something is allowed, because we can't know.
 
 ### 8.7 Signing in and the account
@@ -577,14 +587,14 @@ If a text with the same meaning exists already (`checkups.*`, `cycle.*`, `health
 | Key                          | Text                                         |
 | ---------------------------- | -------------------------------------------- |
 | `phone.acct.code.title`      | Enter the code                               |
-| `phone.acct.code.sentTo`     | We sent it to {email}.                       |
+| `phone.acct.code.sentTo`     | We sent it to                                |
 | `phone.acct.code.new`        | Send a new code                              |
 | `phone.acct.code.newSent`    | New code sent.                               |
 | `phone.acct.code.otherEmail` | Use another email                            |
 | `phone.acct.title`           | Your account                                 |
 | `phone.acct.devices`         | These devices are signed in to your account. |
 | `phone.acct.thisPhone`       | This phone                                   |
-| `phone.acct.again`           | {count} times in this hour                   |
+| `phone.acct.again`           | {count} times in that hour                   |
 
 ## 12. Left to the builder
 
@@ -602,6 +612,7 @@ Not left to the builder: the colours, the sizes, where the sun is used, what Hom
 1. Home shows at what times medicines are due, never their names. Today it says only how many. We go on with the times. If you prefer only the number, one constant (`SHOW_TIMES_ON_HOME`) turns the times off, and Home then says "3 still to mark today."
 2. Should the website follow later: answers that are light with a tick and not dark like a button, and the new colours for measurements, check-ins, care team, period and insurance?
 3. In sentences the app's name is written in capitals, as everywhere now. The name is still open, so nothing is changed here.
+4. Should a measurement have a time? It needs a new field in the database, the API, the website and the phone. Until then the form has none, and the hint of the note says that one can write it there.
 
 ## 14. The work
 

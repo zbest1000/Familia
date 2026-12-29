@@ -3,5 +3,4 @@
 
 export const mobileCycle = {
   "phone.cycle.list": "The days of this month, the newest first",
-  "phone.cycle.noDays": "None of these days is here yet. The estimates are below.",
 } as const;

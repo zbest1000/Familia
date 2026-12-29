@@ -16,7 +16,6 @@ export const mobileRecords = {
   "phone.documents.files": "Choose a file",
   "phone.documents.chosen": "Chosen: {name}",
   "phone.documents.photo": "a photo",
-  "phone.documents.takeBack": "Take it back",
   "phone.documents.noCamera":
     "The app may not use the camera. You can allow it in the settings of your phone, or choose a photo or a file here.",
   "phone.documents.settings": "Open the settings",

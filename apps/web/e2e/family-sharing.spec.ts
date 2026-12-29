@@ -78,7 +78,7 @@ test("someone chooses what to share, the other one reads it, and it ends at once
   await box(form, "Conditions: Depression").check();
   await settled(page);
   await button(form, "Save").click();
-  await expect(form.getByRole("alert")).toHaveText("Tick this box if you want Grace to see them.");
+  await expect(form.getByRole("alert")).toHaveText("Check this box if you want Grace to see them.");
   await settled(page);
   await box(form, "I looked at each sensitive record").check();
   await button(form, "Save").click();
