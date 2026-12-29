@@ -8,6 +8,7 @@ import { act, type ReactTestInstance } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { notice } from "../src/lib/notice";
+import { takeNext } from "../src/lib/say-next";
 import { AddMeasurementScreen } from "../src/screens/measurements/AddMeasurementScreen";
 import { ChangeMeasurementScreen } from "../src/screens/measurements/ChangeMeasurementScreen";
 import {
@@ -22,7 +23,7 @@ import {
 } from "../src/screens/measurements/form";
 import { MeasurementsScreen } from "../src/screens/measurements/MeasurementsScreen";
 import { heightInWords } from "../src/screens/measurements/words";
-import { colors, SaveFoot } from "../src/ui";
+import { colors, SaveFoot, Wrong } from "../src/ui";
 
 import {
   button,
@@ -132,6 +133,68 @@ describe("the measurements", () => {
     expect(pressed.props.accessibilityState).toEqual({ checked: true });
   });
 
+  const kinds = () =>
+    root().findAll(
+      ({ type, props }) => String(type) === "Pressable" && props.accessibilityRole === "radio",
+    );
+  /** Until the gray shapes are there. */
+  const waitForShapes = () =>
+    act(async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 350));
+    });
+  const isWaiting = () => root().findAllByProps({ accessibilityRole: "progressbar" }).length > 0;
+
+  it("have the kinds with the gray shapes, and none looks chosen until it is known", async () => {
+    let come = (_: Measurement[]) => {};
+    api.listMeasurements.mockReturnValue(new Promise((resolve) => (come = resolve)));
+    await show(<MeasurementsScreen />);
+    // It may have nothing, and then the kinds would only flash.
+    expect(kinds()).toEqual([]);
+    expect(isWaiting()).toBe(false);
+    await waitForShapes();
+    expect(isWaiting()).toBe(true);
+    const chosen = () => kinds().map(({ props }) => props.accessibilityState.checked);
+    expect(chosen()).toEqual([false, false, false]);
+    const before = kinds()[1];
+    await act(async () => come(three.slice(2)));
+    expect(chosen()).toEqual([false, true, false]);
+    expect(kinds()[1]).toBe(before);
+  });
+
+  it("keep the kinds if they can't be loaded, and with each new try", async () => {
+    api.listMeasurements.mockRejectedValueOnce(new Error("offline"));
+    await show(<MeasurementsScreen />);
+    expect(kinds()).toHaveLength(3);
+    await waitForShapes();
+    const [before] = kinds();
+    let fail = (_: unknown) => {};
+    api.listMeasurements.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    await press("Try again");
+    expect(words()).not.toContain("We couldn't load your measurements.");
+    expect(kinds()[0]).toBe(before);
+    await act(async () => fail(new Error("offline")));
+    expect(words()).toContain("We couldn't load your measurements.");
+    expect(kinds()[0]).toBe(before);
+    // Once we know that there are none, there is nothing to choose from.
+    await press("Try again");
+    expect(words()).toContain(t("en", "phone.num.none"));
+    expect(kinds()).toEqual([]);
+  });
+
+  it("begin the form with the kind that they chose, also before the list is there", async () => {
+    api.listMeasurements.mockReturnValue(new Promise(() => {}));
+    await show(<MeasurementsScreen />);
+    await waitForShapes();
+    // Nothing is chosen for them.
+    await press("Add a measurement");
+    expect(goTo).toHaveBeenLastCalledWith("AddMeasurement", { fromList: true });
+    await press("What do you want to see?: Blood pressure");
+    await press("Add a measurement");
+    expect(goTo).toHaveBeenLastCalledWith("AddMeasurement", {
+      ...{ fromList: true, kind: "blood_pressure" },
+    });
+  });
+
   it("begin with the chart and with the newest again for another kind", async () => {
     const many = (reading: Measurement["reading"]) =>
       Array.from({ length: 34 }, (_, i) =>
@@ -141,9 +204,9 @@ describe("the measurements", () => {
     await show(<MeasurementsScreen />);
     await press("Show older ones");
     expect(() => button("Show older ones")).toThrow();
-    await press("Show it as a table");
+    await press("Show as a table");
     await press("What do you want to see?: Blood pressure");
-    expect(button("Show it as a table")).toBeTruthy();
+    expect(button("Show as a table")).toBeTruthy();
     expect(button("Show older ones")).toBeTruthy();
   });
 
@@ -152,7 +215,7 @@ describe("the measurements", () => {
     await show(<MeasurementsScreen />);
     expect(words()).toContain("121 over 79");
     expect(root().findAllByProps({ accessibilityRole: "image" })).toEqual([]);
-    expect(() => button("Show it as a table")).toThrow();
+    expect(() => button("Show as a table")).toThrow();
     // The other kinds have nothing yet, and say so.
     await press("What do you want to see?: Resting heart rate");
     expect(words()).toContain("You haven't added a resting heart rate yet.");
@@ -174,7 +237,7 @@ describe("the measurements", () => {
       measured({ id: "two", reading: kg(71.5), source: "manual", changedByUser: false }),
     ]);
     await show(<MeasurementsScreen />);
-    expect(words()).toContain("written by a clinician, not verified · changed by you");
+    expect(words()).toContain("Written by a clinician, not verified · changed by you");
     expect(words().match(/not verified/g)).toHaveLength(1);
   });
 
@@ -231,11 +294,11 @@ describe("the measurements", () => {
       "Upper number. Newest: 121 mmHg, Today. Lowest: 121 mmHg, Today. Highest: 130 mmHg, 1 May.",
     );
     expect(image.props.accessibilityLabel).toContain("Lower number. Newest: 79 mmHg, Today.");
-    await press("Show it as a table");
+    await press("Show as a table");
     const row = "Today, Upper number (mmHg): 121, Lower number (mmHg): 79";
     expect(root().findAllByProps({ accessibilityLabel: row }).length).toBeGreaterThan(0);
-    await press("Show it as a chart");
-    expect(words()).toContain("Show it as a table");
+    await press("Show as a chart");
+    expect(words()).toContain("Show as a table");
   });
 
   it("are all in the table, in the unit that they used last", async () => {
@@ -245,7 +308,7 @@ describe("the measurements", () => {
     const pounds = { kind: "weight", typed: { value: 154.5, unit: "lb" } } as const;
     api.listMeasurements.mockResolvedValue([...many, measured({ id: "lb", reading: pounds })]);
     await show(<MeasurementsScreen />);
-    await press("Show it as a table");
+    await press("Show as a table");
     const inTable = () =>
       root()
         .findAll(({ type }) => String(type) === "View")
@@ -264,7 +327,7 @@ describe("the measurements", () => {
     // `show` begins with the normal phone again.
     await show(<MeasurementsScreen />);
     await setPhone({ width: 360, fontScale: 2 });
-    await press("Show it as a table");
+    await press("Show as a table");
     // Without columns, each number has its name.
     expect(words()).toContain("Today\nUpper number (mmHg): 121\nLower number (mmHg): 79\n");
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
@@ -343,7 +406,8 @@ describe("adding one", () => {
         },
       ],
     ]);
-    expect(words()).toContain("Your measurement is saved.");
+    // One title, and below it what was saved.
+    expect(words()).toMatch(/^Your measurement is saved\.\n154\.5 lb · Today\n/);
     await press("Add a measurement");
     expect(field("Weight").props.value).toBe("");
   });
@@ -403,6 +467,33 @@ describe("adding one", () => {
       ...{ kind: "heart_rate", perMinute: 61 },
     });
     expect(goBack).toHaveBeenCalledOnce();
+    // The list says it at its top.
+    expect(takeNext()).toBe("Your measurement is saved.");
+  });
+
+  it("says over the whole line that the two numbers are the wrong way round", async () => {
+    await show(<Add kind="blood_pressure" />);
+    await type("Upper number", "76");
+    await type("Lower number", "118");
+    await press("Save");
+    const message = t("en", "measurements.diastolic.order");
+    expect(api.addMeasurement).not.toHaveBeenCalled();
+    // Below both, and in the foot.
+    expect(words().split(message)).toHaveLength(3);
+    // Not in the half of the lower number.
+    const wide = root().findAll(
+      ({ type, props }) => String(type) === "View" && props.style?.flex === 1,
+    );
+    const inHalf = wide.flatMap((half) => half.findAll(({ props }) => props.children === message));
+    expect(inHalf).toEqual([]);
+    // The page went to it, and says there what is wrong.
+    expect(moved.focused).toEqual(["Lower number"]);
+    await type("Lower number. " + message, "60");
+    expect(words()).not.toContain(message);
+    // What is wrong with one of them stands at that one.
+    await type("Lower number", "6");
+    await press("Save");
+    expect(root().findAllByType(Wrong)).toHaveLength(1);
   });
 
   it("keeps what they typed if it can't be saved, and says why if there are too many", async () => {
@@ -434,6 +525,15 @@ describe("changing one", () => {
       ["one", { reading: kg(69.5), ifUpdatedAt: measured().updatedAt }],
     ]);
     expect(goBack).toHaveBeenCalledOnce();
+    expect(takeNext()).toBe("Your measurement is saved.");
+  });
+
+  it("goes back without a word if they changed nothing", async () => {
+    await show(<ChangeMeasurementScreen {...one} />);
+    await press("Save");
+    expect(api.updateMeasurement).not.toHaveBeenCalled();
+    expect(goBack).toHaveBeenCalledOnce();
+    expect(takeNext()).toBeNull();
   });
 
   it("says what it replaces if the same was changed somewhere else", async () => {

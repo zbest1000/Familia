@@ -43,7 +43,7 @@ const row = (title: string): string => {
       props.accessibilityRole !== "tab",
   );
   if (!found[0]) throw new Error(`no row "${title}" in:\n${words()}`);
-  return String(found[0].props.accessibilityLabel);
+  return String(found[0].props.accessibilityLabel).replace(/\u00a0/g, " ");
 };
 
 describe("the timeline", () => {
@@ -82,7 +82,7 @@ describe("the timeline", () => {
       { ...weight, id: "own", source: "manual", changedByUser: false },
     ]);
     await show(<TimelineScreen />, DETAILS);
-    expect(words().match(/written by a clinician, not verified/g)).toHaveLength(2);
+    expect(words().match(/Written by a clinician, not verified/g)).toHaveLength(2);
   });
 
   it("is searched on the phone, also in what a row doesn't show", async () => {
@@ -97,6 +97,58 @@ describe("the timeline", () => {
     await type("Search", "777");
     expect(words()).toContain('Nothing found for "777".');
     expect(LISTS.map((name) => on(name).mock.calls.length)).toEqual(asked);
+  });
+
+  it("names a measurement and a check-in before what they say, like everything else", async () => {
+    on("listMeasurements").mockResolvedValue([
+      {
+        ...{ id: "m", ...MADE, measuredOn: "2026-01-03", notes: null },
+        reading: { kind: "blood_pressure", systolic: 118, diastolic: 76 },
+      },
+    ]);
+    on("listCheckIns").mockResolvedValue([
+      {
+        ...{ id: "c", ...MADE, scoredAt: "2026-01-02T12:00:00.000Z", freeText: null },
+        ...{ physical: 6, mental: 5, energy: 4, pain: 0, symptoms: ["back pain", "Hiccups"] },
+      },
+      {
+        ...{ id: "n", ...MADE, scoredAt: "2026-01-01T12:00:00.000Z", freeText: "Slept badly" },
+        ...{ physical: null, mental: null, energy: null, pain: null, symptoms: [] },
+      },
+    ]);
+    await show(<TimelineScreen />, DETAILS);
+    expect(words()).toContain("Blood pressure\n3 January 2026\n118 over 76 mmHg\n");
+    // In the order of the form. 0 is an answer.
+    expect(words()).toContain(
+      "Check-in\n2 January 2026\nBack pain · Hiccups · Pain 0 · Mood 5 · Energy 4 · Physical 6\n",
+    );
+    expect(words()).toContain("Check-in\n1 January 2026\nWith a note\n");
+    // No line begins with a dot, and no number stands alone.
+    const said = root().findAll(
+      ({ type, props }) => String(type) === "Text" && /Mood/.test(String(props.children)),
+    );
+    expect(String(said[0]?.props.children)).toContain("\u00a0· Mood\u00a05\u00a0· ");
+    await type("Search", "118 blood");
+    expect(words()).toContain("1 found");
+  });
+
+  it("leaves out what is so for nearly every row, and keeps the other marks", async () => {
+    fill();
+    on("listVisits").mockResolvedValue([
+      {
+        ...{ id: "v", ...MADE, source: "manual", sensitivity: "standard", status: "planned" },
+        ...{ type: "dental", reason: null, startTime: "2026-02-03T14:00:00.000Z", endTime: null },
+      },
+    ]);
+    await show(<TimelineScreen />, DETAILS);
+    expect(words()).not.toMatch(/added by you/i);
+    expect(words()).toMatch(/Dentist\nVisit · [^\n]+\nPlanned\n/);
+    expect(words()).toContain("Cholesterol\nLab result · 2 January 2026\n5.1 mmol/L\n");
+    // The filter says the kind.
+    await press("Show: Lab results");
+    expect(words()).toContain("Cholesterol\n2 January 2026\n5.1 mmol/L\n");
+    expect(words()).toContain("Sensitive lab result\nAdded 2 January 2026\n");
+    expect(words()).not.toMatch(/Secret test|777/);
   });
 
   it("opens the screen of each kind", async () => {
@@ -116,13 +168,13 @@ describe("the timeline", () => {
       [
         "listMeasurements",
         { ...MADE, measuredOn: "2026-01-02", notes: null, reading: measured },
-        t("en", "measurements.value.heart_rate", { value: 61 }),
+        "Resting heart rate, 2 January 2026, 61 beats a minute",
         ...(["ChangeMeasurement", {}] as const),
       ],
       [
         "listCheckIns",
         { ...MADE, ...none, pain: null, scoredAt: day, symptoms: ["headache"] },
-        t("en", "journal.symptom.headache"),
+        "Check-in, 2 January 2026, Headache",
         ...(["OneCheckIn", {}] as const),
       ],
     ];
@@ -205,6 +257,14 @@ describe("the timeline", () => {
     expect(words()).toContain("Hay fever");
     expect(words()).toContain("Cholesterol");
     expect(words()).not.toContain("This is missing");
+    // One of them may be old, and it says so until it knows.
+    expect(words()).toContain("This may be out of date.");
+    const asked = on("listConditions").mock.calls.length;
+    on("listLabResults").mockResolvedValue([result("r", { name: "Ferritin" })]);
+    await press("Try again");
+    expect(words()).toContain("Ferritin");
+    expect(words()).not.toContain("This may be out of date.");
+    expect(on("listConditions")).toHaveBeenCalledTimes(asked);
   });
 
   it("says that nothing is there only if it knows", async () => {
@@ -213,6 +273,9 @@ describe("the timeline", () => {
     for (const name of LISTS) on(name).mockImplementation(offline);
     await show(<TimelineScreen />, DETAILS);
     expect(words()).not.toContain("Nothing here yet.");
+    // Not a list of all kinds.
+    expect(words()).toContain("We couldn't load your timeline.");
+    expect(words()).not.toContain("This is missing");
   });
 
   it("puts a moment on the day of the phone", () => {

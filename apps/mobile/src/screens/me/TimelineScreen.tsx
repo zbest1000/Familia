@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { useDates } from "../../lib/me/dates";
+import { inOneLine, marksInLine } from "../../lib/me/records";
 import { screenOf, TIMELINE, type TimelineItem, type TimelineKind } from "../../lib/me/timeline";
 import { useLoad } from "../../lib/use-load";
 import { useGo } from "../../navigation/go";
@@ -14,6 +15,7 @@ import {
   Filters,
   LoadFailed,
   Loading,
+  MaybeOld,
   Part,
   Row,
   Rows,
@@ -43,13 +45,22 @@ export function TimelineScreen() {
   const [isRetrying, setIsRetrying] = useState(false);
   /** The last good answer for each kind. */
   const known = useRef<Loaded>(new Map());
+  /** Those that couldn't be asked again the last time, so what is there may be old. */
+  const old = useRef(new Set<Kind>());
 
   async function load(kinds: TimelineKind[]): Promise<Loaded> {
     const answers = await Promise.all(
       kinds.map(async (one) => {
-        // If it can't be asked again now, what was there stays.
-        const items = await one.load(dates).catch(() => known.current.get(one.kind) ?? null);
-        return [one.kind, items] as const;
+        try {
+          const items = await one.load(dates);
+          old.current.delete(one.kind);
+          return [one.kind, items] as const;
+        } catch {
+          // If it can't be asked again now, what was there stays.
+          const before = known.current.get(one.kind) ?? null;
+          if (before) old.current.add(one.kind);
+          return [one.kind, before] as const;
+        }
       }),
     );
     known.current = new Map([...known.current, ...answers]);
@@ -71,6 +82,7 @@ export function TimelineScreen() {
   const loading = data === null || isRetrying;
   const loaded: Loaded = data ?? NOTHING;
 
+  const mayBeOld = TIMELINE.filter((one) => old.current.has(one.kind));
   const missing = TIMELINE.filter((one) => loaded.get(one.kind) === null);
   const all = useMemo(() => [...loaded.values()].flatMap((items) => items ?? []), [loaded]);
   const ofKind = useMemo(() => all.filter((item) => !kind || item.kind === kind), [all, kind]);
@@ -79,8 +91,9 @@ export function TimelineScreen() {
     () =>
       newestFirst(
         ofKind.flatMap((item): Found[] => {
-          const { name, one, when, more, marks, details } = item;
-          const foundIn = findWords(words, [name, one, when ?? "", ...more, ...marks], details);
+          const { name, one, value = "", when, more, marks, details } = item;
+          const shown = [name, one, value, when ?? "", ...more, ...marks];
+          const foundIn = findWords(words, shown, details);
           return foundIn ? [{ ...item, foundIn }] : [];
         }),
       ),
@@ -93,6 +106,14 @@ export function TimelineScreen() {
 
   return (
     <Screen parts intro={t("en", "timeline.intro")} refresh={refresh}>
+      {mayBeOld.length > 0 && !loading ? (
+        <MaybeOld
+          onRetry={() => {
+            wanted.current = mayBeOld;
+            void refresh();
+          }}
+        />
+      ) : null}
       {all.length > 0 ? (
         <View style={styles.find}>
           <TextField
@@ -134,15 +155,19 @@ export function TimelineScreen() {
         <Loading />
       ) : missing.length > 0 ? (
         <LoadFailed
-          message={t("en", "timeline.loadFailed", {
-            kinds: missing.map((one) => t("en", one.title)).join(", "),
-          })}
+          message={
+            missing.length === TIMELINE.length
+              ? t("en", "phone.num.timelineFailed")
+              : t("en", "timeline.loadFailed", {
+                  kinds: missing.map((one) => t("en", one.title)).join(", "),
+                })
+          }
           onRetry={() => void onRetry(missing)}
         />
       ) : null}
       {rows.length > 0 ? (
         // Another filter or search starts again with the newest.
-        <TimelineRows key={JSON.stringify([kind, words])} rows={rows} />
+        <TimelineRows key={JSON.stringify([kind, words])} rows={rows} isOneKind={kind !== null} />
       ) : isSearching ? (
         <View style={styles.nothing}>
           <Text accessibilityLiveRegion="polite">{notFound(search.trim(), kind)}</Text>
@@ -175,7 +200,7 @@ function notFound(words: string, kind: Kind | null): string {
 }
 
 /** Below the month and its year. What has no month is at the end of its year. */
-function TimelineRows({ rows }: { rows: Found[] }) {
+function TimelineRows({ rows, isOneKind }: { rows: Found[]; isOneKind: boolean }) {
   const { locale } = useDates();
   const [count, setCount] = useState(SOME);
   const format = useMemo(
@@ -194,7 +219,7 @@ function TimelineRows({ rows }: { rows: Found[] }) {
           <Part key={`${year}-${month}`} title={titleOf(year, month)}>
             <Rows>
               {items.map((item) => (
-                <Item key={item.key} item={item} />
+                <Item key={item.key} item={item} isOneKind={isOneKind} />
               ))}
             </Rows>
           </Part>
@@ -212,19 +237,23 @@ function TimelineRows({ rows }: { rows: Found[] }) {
 }
 
 /** A sensitive one says nothing here, and also not on its own screen until they press Show. */
-function Item({ item }: { item: Found }) {
+function Item({ item, isOneKind }: { item: Found; isOneKind: boolean }) {
   const go = useGo();
-  const { id, kind, name, one, when, more, marks, foundIn, isHidden } = item;
+  const { id, kind, name, value, one, saysKind, when, more, marks, foundIn, isHidden } = item;
   const found = t("en", "timeline.foundIn", { fields: foundIn.join(", ") });
-  // The name of a sensitive one says its kind already.
-  const about = [isHidden ? null : one, when].filter(Boolean).join(" · ");
+  // The name of a sensitive one says its kind already, and so does the filter.
+  const about = [isHidden || saysKind || isOneKind ? "" : one, when ?? ""].filter(Boolean);
   return (
     <Row
       kind={isHidden ? "covered" : kind}
       title={name}
-      note={[about, more.join(" · "), marks.join(" · "), foundIn.length > 0 ? found : ""].filter(
-        Boolean,
-      )}
+      value={value}
+      note={[
+        inOneLine(about),
+        inOneLine(more),
+        marksInLine(marks),
+        foundIn.length > 0 ? found : "",
+      ].filter(Boolean)}
       onPress={() => go.to(...screenOf(kind, id))}
     />
   );

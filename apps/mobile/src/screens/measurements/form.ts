@@ -60,6 +60,9 @@ export function numberIn(text: string): number | null {
   return isNumber ? Number(written) : null;
 }
 
+/** The two numbers of a blood pressure are the wrong way round. */
+export const WRONG_ORDER = t("en", "measurements.diastolic.order");
+
 export type FieldProblem = { field: keyof Fields; message: string };
 
 function problemOfWhole(fields: Fields, field: keyof typeof READING_LIMITS): FieldProblem | null {
@@ -74,7 +77,7 @@ function problemOfReading(fields: Fields): FieldProblem | null {
   if (fields.kind === "blood_pressure") {
     const wrong = problemOfWhole(fields, "systolic") ?? problemOfWhole(fields, "diastolic");
     if (wrong || Number(fields.systolic) > Number(fields.diastolic)) return wrong;
-    return { field: "diastolic", message: t("en", "measurements.diastolic.order") };
+    return { field: "diastolic", message: WRONG_ORDER };
   }
   const value = numberIn(fields.weight);
   if (value === null) return { field: "weight", message: t("en", "health.measure.number") };

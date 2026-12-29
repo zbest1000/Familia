@@ -2,6 +2,7 @@ import { t } from "@familia/copy";
 
 import { api } from "../../lib/api";
 import { useDrafts } from "../../lib/drafts";
+import { sayNext } from "../../lib/say-next";
 import { useGo } from "../../navigation/go";
 import { Empty, Screen, WhenLoaded } from "../../ui";
 import { Removal } from "../daily/Removal";
@@ -47,7 +48,10 @@ export function ChangeMeasurementScreen({ route }: ScreenProps<{ id: string }>) 
       id={id}
       saved={one.data === "gone" ? null : one.data}
       learn={one.learn}
-      onSaved={go.back}
+      onSaved={(sent) => {
+        if (sent) sayNext(t("en", "phone.measurements.saved"));
+        go.back();
+      }}
       above={state}
       below={
         isGone ? null : (

@@ -9,7 +9,7 @@ import { useDates } from "../../lib/me/dates";
 import { resultInRow, testValue } from "../../lib/me/records";
 import { useLoad } from "../../lib/use-load";
 import { recordRoutes } from "../../records/routes";
-import { Button, LineChart, LoadFailed, Part, Row, Rows, Text } from "../../ui";
+import { Button, LineChart, LoadFailed, Part, Row, Rows, Text, TitleLine } from "../../ui";
 
 import type { Listed } from "@familia/sdk";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -48,14 +48,26 @@ function OverTime({
   return (
     <Part title={t("en", "trend.title")}>
       <Text emphasis="secondary">{t("en", "trend.about")}</Text>
+      <Newest id={id} results={results} />
+      {/* Above both, so that it stays under their finger, and the way back is not below the table. */}
+      <TitleLine
+        title={
+          <Text variant="bodySmall" emphasis="secondary">
+            {unit ? t("en", "trend.unit", { unit }) : t("en", "trend.noUnit")}
+          </Text>
+        }
+        action={
+          <Button
+            look="quiet"
+            label={t("en", asTable ? "phone.num.showChart" : "phone.num.showTable")}
+            onPress={() => setAsTable(!asTable)}
+          />
+        }
+      />
       {asTable ? (
         <Table id={id} results={results} />
       ) : (
         <>
-          <Newest id={id} results={results} />
-          <Text variant="bodySmall" emphasis="secondary">
-            {unit ? t("en", "trend.unit", { unit }) : t("en", "trend.noUnit")}
-          </Text>
           <LineChart
             points={points.map(({ day, number }) => ({ at: day, values: [number] }))}
             format={(value) => format.format(value)}
@@ -76,11 +88,6 @@ function OverTime({
           {t("en", "trend.hidden")}
         </Text>
       ) : null}
-      <Button
-        look="quiet"
-        label={t("en", asTable ? "trend.showChart" : "trend.showTable")}
-        onPress={() => setAsTable(!asTable)}
-      />
     </Part>
   );
 }
@@ -110,7 +117,7 @@ function Table({ id, results }: { id: string; results: Result[] }) {
   return (
     <Rows>
       {results.map((one) => {
-        const { value, notes } = resultInRow(one);
+        const { value, said, notes } = resultInRow(one);
         const isOpened = one.id === id;
         const day = one.takenOn ? dates.date(one.takenOn.value) : t("en", "trend.noDate");
         const all = [
@@ -125,6 +132,7 @@ function Table({ id, results }: { id: string; results: Result[] }) {
             title={day}
             note={all}
             value={value}
+            accessibilityLabel={[day, ...all, ...said].join(", ")}
             // It can't be pressed, and has no arrow. Its number is below the others all the same.
             {...(isOpened
               ? { beside: <View style={styles.noArrow} /> }

@@ -39,6 +39,7 @@ import { valueInWords } from "./words";
 
 import type { Saved } from "../daily/use-saved";
 import type { Measurement, MeasurementKind } from "@familia/domain";
+import type { MeasurementInput } from "@familia/sdk";
 
 /** Under which the form of one is kept until it is saved. */
 export const draftOf = (id: string) => `measurement:${id}`;
@@ -63,7 +64,8 @@ export function MeasurementForm({
   saved: Measurement | null;
   /** Takes what a refused change says about the saved one. */
   learn?: (err: unknown) => Promise<Saved<Measurement> | null>;
-  onSaved: () => void;
+  /** With what was sent. Null if they changed nothing. */
+  onSaved: (sent: MeasurementInput | null) => void;
   /** Which one a new one is at first. */
   kind?: MeasurementKind | undefined;
   /** What else is on the page: before the questions, and after them. */
@@ -79,13 +81,16 @@ export function MeasurementForm({
   const now = ({ base, since, both, ...fields }: Edit) =>
     saved ? catchUp({ base, since, both, ...fields }, saved) : { fields, both, clashes: [] };
 
+  const sent = useRef<MeasurementInput | null>(null);
+  const send = (fields: Fields) => (sent.current = toSend(fields));
   const form = useForm<Edit>({
     name: draftOf(id),
     start: editOf(before, saved?.updatedAt ?? ""),
     check: (edit) => problemOf(now(edit).fields),
     save: async (edit, { draftId }) => {
       const { fields } = now(edit);
-      if (!saved) return api.addMeasurement({ ...toSend(fields), draftId });
+      if (!saved) return api.addMeasurement({ ...send(fields), draftId });
+      send(fields);
       try {
         const change = { ...changesIn(fields, before), ifUpdatedAt: saved.updatedAt };
         return await api.updateMeasurement(saved.id, change);
@@ -101,7 +106,7 @@ export function MeasurementForm({
     // Only a new one can have been saved before without an answer.
     ...(!saved && {
       update: (savedAs: string, edit: Edit) =>
-        api.updateMeasurement(savedAs, toSend(now(edit).fields)),
+        api.updateMeasurement(savedAs, send(now(edit).fields)),
     }),
     explain: async (err) => {
       const there = await learn?.(err);
@@ -109,7 +114,7 @@ export function MeasurementForm({
       const isFull = (await healthProfileProblem(err)) === "too_many_entries";
       return isFull ? t("en", "measurements.tooMany") : null;
     },
-    onSaved,
+    onSaved: () => onSaved(sent.current),
   });
 
   const { fields, both, clashes } = now(form.values);
@@ -135,7 +140,7 @@ export function MeasurementForm({
     // Nothing to send if they changed nothing.
     submit: async (how) => {
       if (!saved || form.isChanged) return form.submit(how);
-      onSaved();
+      onSaved(null);
       return true;
     },
   };

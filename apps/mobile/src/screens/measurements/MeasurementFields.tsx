@@ -2,11 +2,10 @@ import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
 import { StyleSheet, View } from "react-native";
 
-import { DateField, OneChoice, Text, TextField, useLargeText } from "../../ui";
+import { DateField, OneChoice, Text, TextField, useLargeText, Wrong } from "../../ui";
 
+import { WRONG_ORDER, type Fields } from "./form";
 import { KINDS } from "./words";
-
-import type { Fields } from "./form";
 
 type Props = {
   fields: Fields;
@@ -86,20 +85,29 @@ function ReadingFields({ fields, set, problemOf, disabled }: Props) {
     );
   }
   if (fields.kind === "blood_pressure") {
+    // About both of them, so it has the whole line below them.
+    const ofBoth = problemOf("diastolic") === WRONG_ORDER ? WRONG_ORDER : null;
+    const lower = shared("diastolic");
     return (
       <View style={styles.together}>
         <Text variant="bodySmall" emphasis="secondary">
-          {t("en", "phone.num.pressure.names")}
+          {t("en", "phone.num.pressure.hint")}
         </Text>
         <View style={isLarge ? styles.below : styles.beside}>
           <View style={!isLarge && styles.half}>
             <TextField {...shared("systolic")} inputMode="numeric" next="diastolic" />
           </View>
           <View style={!isLarge && styles.half}>
-            <TextField {...shared("diastolic")} inputMode="numeric" />
+            <TextField
+              {...lower}
+              problem={ofBoth ? null : lower.problem}
+              // The page goes here if they are the wrong way round, and then that is said at once.
+              accessibilityLabel={ofBoth ? `${lower.label}. ${ofBoth}` : lower.label}
+              inputMode="numeric"
+            />
           </View>
         </View>
-        <Text emphasis="secondary">{t("en", "phone.num.unit.blood_pressure")}</Text>
+        {ofBoth ? <Wrong text={ofBoth} /> : null}
       </View>
     );
   }
