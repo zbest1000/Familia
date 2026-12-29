@@ -1,14 +1,11 @@
 import { t } from "@familia/copy";
 import { changedSince, isNotFound } from "@familia/sdk";
-import { space } from "@familia/tokens";
-import { useState } from "react";
-import { StyleSheet } from "react-native";
+import { useRef, useState } from "react";
 
 import { api } from "../../lib/api";
 import { useDrafts } from "../../lib/drafts";
 import { whyNotSurelySaved } from "../../lib/why-failed";
-import { useGo } from "../../navigation/go";
-import { Button, Card, Heading, SaveButton, Screen, Text, useForm } from "../../ui";
+import { SaveFoot, Screen, useForm } from "../../ui";
 
 import {
   answersOf,
@@ -20,6 +17,7 @@ import {
   type Answers,
 } from "./answers";
 import { CheckInFields } from "./CheckInFields";
+import { SavedCheckIn } from "./SavedCheckIn";
 import { WhichOne } from "./WhichOne";
 
 import type { ScreenProps } from "../../features/types";
@@ -27,33 +25,44 @@ import type { CheckIn } from "@familia/domain";
 
 /** `fromList`: they came from their past check-ins, which are below this screen. */
 export function CheckInScreen({ route }: ScreenProps<{ fromList?: boolean }>) {
-  const go = useGo();
-  // A new form for each check-in, so that it starts without the last one's answers.
-  const [done, setDone] = useState(false);
-  const toPast = (
-    <Button
-      look="quiet"
-      label={t("en", "journal.seePast")}
-      onPress={() => (route.params.fromList ? go.back() : go.to("PastCheckIns"))}
-    />
-  );
-  if (!done) {
-    return (
-      <Screen intro={t("en", "checkin.intro")}>
-        <CheckInForm onSaved={() => setDone(true)} />
-        {toPast}
-      </Screen>
-    );
-  }
+  const [saved, setSaved] = useState<CheckIn | null>(null);
+  const { form, corrected, onChange, onKeepSaved } = useCheckIn(setSaved);
   return (
-    <Screen>
-      <Heading>{t("en", "checkin.savedTitle")}</Heading>
-      <Card style={styles.card}>
-        <Text emphasis="secondary">{t("en", "checkin.saved")}</Text>
-        <Button label={t("en", "journal.goHome")} onPress={() => go.to("Home")} />
-        <Button look="second" label={t("en", "phone.checkIn.new")} onPress={() => setDone(false)} />
-        {toPast}
-      </Card>
+    <Screen
+      title={t("en", "home.checkIn")}
+      // One page that becomes another one, so it begins at its top again and is read from there.
+      resetOn={saved ? "saved" : "form"}
+      {...(saved
+        ? { head: "own" }
+        : {
+            head: "compact",
+            intro: t("en", "phone.day.leaveOut"),
+            foot: corrected ? null : <SaveFoot form={form} label={t("en", "journal.save")} />,
+          })}
+    >
+      {saved ? (
+        <SavedCheckIn saved={saved} fromList={route.params.fromList ?? false} />
+      ) : (
+        <>
+          <CheckInFields
+            answers={form.values}
+            onChange={onChange}
+            noteName="freeText"
+            problem={form.problemOf("freeText")}
+            disabled={form.busy}
+          />
+          {corrected ? (
+            <WhichOne
+              question={t("en", "journal.again")}
+              saved={corrected}
+              busy={form.busy}
+              problem={form.problem}
+              onMine={() => void form.submit()}
+              onSaved={() => onKeepSaved(corrected)}
+            />
+          ) : null}
+        </>
+      )}
     </Screen>
   );
 }
@@ -65,20 +74,27 @@ const CORRECTED = `${NAME}:corrected`;
 /** It is not saved, and this is what to say about that. */
 class NotSaved extends Error {}
 
-function CheckInForm({ onSaved }: { onSaved: () => void }) {
+/** The form of a new check-in. `onSaved` gets it as it is saved. */
+function useCheckIn(onSaved: (saved: CheckIn) => void) {
   const { all, latest, change, forget } = useDrafts();
   /** The one that this form saved before, if they corrected it on its own screen after that. */
   const corrected = (all.get(CORRECTED)?.values as CheckIn | undefined) ?? null;
+
+  /** What the API said that is saved now. */
+  const answer = useRef<CheckIn>(null);
 
   async function save(answers: Answers, tried: { draftId: string; draftTry: number }) {
     /** The saved one that they want to replace with what they entered. */
     const over = latest(CORRECTED).values as CheckIn | undefined;
     try {
       if (over) {
-        await api.updateCheckIn(over.id, { ...toSend(answers), ifUpdatedAt: over.updatedAt });
+        answer.current = await api.updateCheckIn(over.id, {
+          ...toSend(answers),
+          ifUpdatedAt: over.updatedAt,
+        });
       } else {
         const freeText = answers.freeText.trim() || undefined;
-        await api.submitCheckIn({ ...answers, freeText, ...tried });
+        answer.current = await api.submitCheckIn({ ...answers, freeText, ...tried });
       }
     } catch (err) {
       if (over && isNotFound(err)) {
@@ -93,6 +109,7 @@ function CheckInForm({ onSaved }: { onSaved: () => void }) {
         change(CORRECTED, { values: now });
         throw new NotSaved(t("en", "journal.again"));
       }
+      answer.current = now;
     }
     forget(CORRECTED);
   }
@@ -117,7 +134,9 @@ function CheckInForm({ onSaved }: { onSaved: () => void }) {
             failed: t("en", "checkin.failed"),
             unsure: t("en", "checkin.unsure"),
           }),
-    onSaved,
+    onSaved: () => {
+      if (answer.current) onSaved(answer.current);
+    },
   });
 
   function onChange(some: Partial<Answers>) {
@@ -125,34 +144,10 @@ function CheckInForm({ onSaved }: { onSaved: () => void }) {
     // What they write next is another one.
     if (isNothing({ ...form.values, ...some })) forget(CORRECTED);
   }
-  function onKeepSaved() {
+  function onKeepSaved(saved: CheckIn) {
     forget(CORRECTED);
     form.discard();
-    onSaved();
+    onSaved(saved);
   }
-
-  return (
-    <>
-      <CheckInFields
-        answers={form.values}
-        onChange={onChange}
-        problem={form.problemOf("freeText")}
-        disabled={form.busy}
-      />
-      {corrected ? (
-        <WhichOne
-          question={t("en", "journal.again")}
-          saved={corrected}
-          busy={form.busy}
-          problem={form.problem}
-          onMine={() => void form.submit()}
-          onSaved={onKeepSaved}
-        />
-      ) : (
-        <SaveButton form={form} label={t("en", "journal.save")} />
-      )}
-    </>
-  );
+  return { form, corrected, onChange, onKeepSaved };
 }
-
-const styles = StyleSheet.create({ card: { gap: space.s4 } });

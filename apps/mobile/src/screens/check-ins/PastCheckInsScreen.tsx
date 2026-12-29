@@ -1,12 +1,26 @@
 import { t } from "@familia/copy";
+import { knownInWords } from "@familia/domain";
 import { space } from "@familia/tokens";
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { useLocale } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
-import { Button, Empty, Heading, Loading, LoadFailed, Row, Rows, Screen, useLoad } from "../../ui";
-import { dayInWords, timeInWords } from "../daily/words";
+import {
+  Add,
+  Button,
+  Empty,
+  Heading,
+  LoadFailed,
+  Part,
+  Row,
+  Rows,
+  Screen,
+  useDayInWords,
+  useLoad,
+  WhenLoaded,
+} from "../../ui";
+import { timeInWords } from "../daily/words";
 
 import { inShort } from "./answers";
 import { dayOf, loadNewest } from "./load";
@@ -16,65 +30,86 @@ import type { CheckIn } from "@familia/domain";
 
 const PART = 50;
 
-/** All check-ins by day, and what they say about a period. */
+/** What all check-ins say about a period, and then each of them by day. */
 export function PastCheckInsScreen() {
   const go = useGo();
   const count = useRef(PART);
-  const { data, failed, reload } = useLoad(
-    () => loadNewest(count.current),
-    t("en", "journal.loadFailed"),
-  );
+  const list = useLoad(() => loadNewest(count.current), t("en", "journal.loadFailed"));
   const [busy, setBusy] = useState(false);
+  const onNew = () => go.to("CheckIn", { fromList: true });
 
-  async function onOlder() {
-    count.current += PART;
+  // With rows there, only older ones can have failed. That is said at the end, where they pressed.
+  const olderFailed = list.data?.some.length ? list.failed : null;
+
+  async function load() {
     setBusy(true);
-    await reload();
+    await list.reload();
     setBusy(false);
+  }
+  function onOlder() {
+    count.current += PART;
+    void load();
   }
 
   return (
-    <Screen intro={t("en", "journal.intro")}>
-      <Button label={t("en", "journal.new")} onPress={() => go.to("CheckIn", { fromList: true })} />
-      {data === null && !failed ? <Loading /> : null}
-      {data?.some.length === 0 ? <Empty text={t("en", "journal.none")} /> : null}
-      {data && data.some.length > 0 ? (
-        <>
-          <Summary />
-          <Heading>{t("en", "journal.byDay")}</Heading>
-          <Days checkIns={data.some} />
-        </>
-      ) : null}
-      {failed ? <LoadFailed message={failed} onRetry={() => void reload()} /> : null}
-      {data?.hasMore && !failed ? (
-        <Button
-          look="second"
-          label={t("en", "journal.older")}
-          busy={busy}
-          onPress={() => void onOlder()}
-        />
-      ) : null}
+    <Screen
+      intro={t("en", "journal.intro")}
+      action={<Add label={t("en", "phone.ui.add")} name={t("en", "journal.new")} onPress={onNew} />}
+      refresh={list.refresh}
+      parts
+    >
+      <WhenLoaded of={{ ...list, failed: olderFailed ? null : list.failed }}>
+        {({ some, hasMore }) =>
+          some.length === 0 ? (
+            <Empty kind="checkIns" text={t("en", "journal.none")}>
+              <Button label={t("en", "journal.new")} onPress={onNew} />
+            </Empty>
+          ) : (
+            <>
+              <Summary />
+              <Part title={t("en", "journal.byDay")}>
+                <Months checkIns={some} />
+              </Part>
+              {olderFailed ? (
+                <LoadFailed message={olderFailed} onRetry={() => void load()} />
+              ) : hasMore ? (
+                <Button
+                  look="second"
+                  label={t("en", "journal.older")}
+                  busy={busy}
+                  onPress={onOlder}
+                />
+              ) : null}
+            </>
+          )
+        }
+      </WhenLoaded>
     </Screen>
   );
 }
 
-function Days({ checkIns }: { checkIns: CheckIn[] }) {
+/** One row for each, in the months in which they were. Nobody reads fifty days in one piece. */
+function Months({ checkIns }: { checkIns: CheckIn[] }) {
   const locale = useLocale();
   const go = useGo();
-  const byDay = new Map<string, CheckIn[]>();
+  const inWords = useDayInWords();
+  const byMonth = new Map<string, CheckIn[]>();
   for (const one of checkIns) {
-    const key = dayOf(one.scoredAt);
-    byDay.set(key, [...(byDay.get(key) ?? []), one]);
+    const month = dayOf(one.scoredAt).slice(0, 7);
+    byMonth.set(month, [...(byMonth.get(month) ?? []), one]);
   }
-  return [...byDay].map(([key, some]) => (
-    <View key={key} style={styles.day}>
-      <Heading level={3}>{dayInWords(locale, key)}</Heading>
+  return [...byMonth].map(([month, some]) => (
+    <View key={month} style={styles.month}>
+      <Heading level={3}>{knownInWords(locale, month)}</Heading>
       <Rows>
         {some.map((one) => (
           <Row
             key={one.id}
-            title={timeInWords(locale, one.scoredAt)}
-            note={inShort(one)}
+            title={t("en", "date.at", {
+              date: inWords(new Date(one.scoredAt)),
+              time: timeInWords(locale, one.scoredAt),
+            })}
+            note={inShort(one).split("\n")}
             onPress={() => go.to("OneCheckIn", { id: one.id })}
           />
         ))}
@@ -83,4 +118,4 @@ function Days({ checkIns }: { checkIns: CheckIn[] }) {
   ));
 }
 
-const styles = StyleSheet.create({ day: { gap: space.s2 } });
+const styles = StyleSheet.create({ month: { gap: space.s2, paddingBottom: space.s3 } });

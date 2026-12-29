@@ -1,7 +1,7 @@
 // Today's doses, past ones, and the card on Home that only counts them. More about it is in home.test.tsx.
 
 import { FamiliaClient } from "@familia/sdk";
-import { Alert, BackHandler } from "react-native";
+import { AccessibilityInfo, Alert, BackHandler, Linking, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,8 +9,19 @@ import { DosesCard } from "../src/screens/doses/DosesCard";
 import { PastDosesScreen } from "../src/screens/doses/PastDosesScreen";
 import { TodayScreen } from "../src/screens/doses/TodayScreen";
 import { scheduleInWords } from "../src/screens/doses/words";
+import { ICONS } from "../src/ui";
 
-import { button, close, press, pressablesWithoutNameOrRoom, show, words } from "./helpers";
+import {
+  button,
+  close,
+  comeBack,
+  press,
+  pressablesWithoutNameOrRoom,
+  root,
+  setPhone,
+  show,
+  words,
+} from "./helpers";
 import { alone } from "./navigation";
 
 import type { DayDose, DayMedication, MedicationDay } from "@familia/domain";
@@ -43,6 +54,18 @@ const today = (some: Partial<MedicationDay> = {}): MedicationDay => ({
   ...{ now: "2026-05-14T09:30", doses: [dose()], medications: [medication()] },
   ...some,
 });
+/** Its name and how much of it are never on a page, and never said by a screen reader. */
+const secret = medication({
+  ...{ name: "Secretol", doseText: "77 mg", sensitivity: "highly_sensitive" },
+});
+function expectNoName() {
+  const said = root().findAll(({ props }) => typeof props.accessibilityLabel === "string");
+  const all = [words(), ...said.map(({ props }) => String(props.accessibilityLabel))].join("\n");
+  expect(all).toContain("added on 1 May 2026");
+  expect(all).not.toMatch(/Secretol|77 mg/);
+}
+/** How many ticks there are. */
+const ticks = () => root().findAll(({ props }) => props.lines === ICONS.tick).length;
 /** Longer than a double tap. */
 const later = () => vi.setSystemTime(Date.now() + 1000);
 
@@ -55,22 +78,28 @@ beforeEach(() => {
 afterEach(async () => {
   await close();
   vi.useRealTimers();
-  vi.resetAllMocks();
+  // Not all mocks: the one of helpers.tsx for coming back to the app has to stay.
+  Object.values(api).forEach((mock) => mock.mockReset());
+  vi.clearAllMocks();
 });
 
 describe("today's doses", () => {
   it("are marked as taken with one tap, and that can be undone", async () => {
     await show(<TodayScreen />);
-    expect(words()).toContain("14 May 2026");
-    expect(words()).toContain("08:00\nMetformin\n500 mg\nTaken\nSkipped");
+    expect(words()).toContain("Thursday, 14 May 2026\n0 of 1 marked");
+    expect(words()).toContain("08:00\nMetformin\n500 mg\nI took it\nI skipped it");
+    await press("Your current medications, 1");
     expect(words()).toContain("Every day at 08:00, 20:00");
     const marked = dose({ state: "taken", markId: "mark" });
     api.getMedicationDay.mockResolvedValue(today({ doses: [marked] }));
-    await press("Taken: Metformin, 08:00");
+    await press("I took it: Metformin, 08:00");
     expect(api.markDose.mock.calls).toEqual([
       [{ medicationId: "a", dueAt: "2026-05-14T08:00", state: "taken", timeZone: zone }],
     ]);
+    expect(words()).toContain("1 of 1 marked");
     expect(words()).toContain("500 mg\nTaken\nUndo");
+    // What they pressed and what is saved never have the same word.
+    expect(words()).not.toContain("I took it");
     // The second tap of a double tap would undo it.
     await press("Undo: Metformin, 08:00");
     expect(api.undoDoseMark).not.toHaveBeenCalled();
@@ -79,19 +108,25 @@ describe("today's doses", () => {
     expect(api.undoDoseMark).toHaveBeenCalledExactlyOnceWith("mark");
   });
 
-  it("can be skipped", async () => {
+  it("can be skipped, and what is marked has a tick beside its word", async () => {
     await show(<TodayScreen />);
-    await press("Skipped: Metformin, 08:00");
+    expect(ticks()).toBe(0);
+    api.getMedicationDay.mockResolvedValue(
+      today({ doses: [dose({ state: "skipped", markId: "mark" })] }),
+    );
+    await press("I skipped it: Metformin, 08:00");
     expect(api.markDose).toHaveBeenCalledWith(expect.objectContaining({ state: "skipped" }));
+    expect(words()).toContain("500 mg\nSkipped\nUndo");
+    expect(ticks()).toBe(1);
   });
 
   it("say what became of a mark that could not be saved, and load again", async () => {
     await show(<TodayScreen />);
     api.markDose.mockRejectedValue(new Error("offline"));
-    await press("Taken: Metformin, 08:00");
+    await press("I took it: Metformin, 08:00");
     expect(words()).toContain("We don't know if this was saved.");
     expect(api.getMedicationDay).toHaveBeenCalledTimes(2);
-    expect(button("Taken: Metformin, 08:00").props.disabled).toBeFalsy();
+    expect(button("I took it: Metformin, 08:00").props.disabled).toBeFalsy();
   });
 
   it("don't say what it was about if they left the screen meanwhile", async () => {
@@ -99,25 +134,28 @@ describe("today's doses", () => {
     let fail = (_: Error) => {};
     api.markDose.mockReturnValue(new Promise((_, reject) => (fail = reject)));
     await show(<TodayScreen />);
-    await press("Taken: Metformin, 08:00");
+    await press("I took it: Metformin, 08:00");
     await close();
     await act(async () => fail(new Error("offline")));
     expect(said.mock.calls).toEqual([["We don't know if your change was saved."]]);
   });
 
-  it("never name a sensitive one", async () => {
-    const hidden = medication({ name: "Secretol", sensitivity: "highly_sensitive" });
+  it("never name a sensitive one, in any part of the page", async () => {
     const refill = { kind: "date", on: "2026-05-16", refillOn: "2026-05-16", daysLeft: 2 } as const;
     const doses = [dose(), dose({ at: "2026-05-14T07:00", asNeeded: true, markId: "x" })];
     const medications = [
-      { ...hidden, refill: { ...refill, left: null } },
-      { ...hidden, id: "b", schedule: { kind: "as_needed" as const } },
+      { ...secret, refill: { ...refill, left: null } },
+      { ...secret, id: "b", schedule: { kind: "as_needed" as const } },
     ];
     api.getMedicationDay.mockResolvedValue(today({ doses, medications }));
     await show(<TodayScreen />);
-    expect(JSON.stringify(words())).not.toMatch(/Secretol|500 mg/);
-    expect(words()).toContain("added on 1 May 2026");
-    expect(() => button("Taken: Secretol, 08:00")).toThrow();
+    await press("Your current medications, 2");
+    // Two doses, as needed, refill soon, and both once more in the fold.
+    expect(words().match(/^Sensitive medication$/gm)).toHaveLength(6);
+    expect(words()).toMatch(/Refill soon\nSensitive medication\n/);
+    expect(words()).toContain("Every day at 08:00, 20:00");
+    expectNoName();
+    expect(button("I took it: Sensitive medication, added on 1 May 2026, 08:00")).toBeTruthy();
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
 
@@ -145,6 +183,76 @@ describe("today's doses", () => {
     const [first, second, third] = api.markDose.mock.calls.map(([sent]) => sent.draftId);
     expect(second).toBe(first);
     expect(third).not.toBe(first);
+  });
+
+  it("stand by their time, with now before the first one that is still to come", async () => {
+    vi.setSystemTime(new Date(2026, 4, 14, 9, 30));
+    const doses = [
+      dose({ at: "2026-05-14T20:00" }),
+      dose({ state: "skipped", markId: "m" }),
+      dose({ medicationId: "b" }),
+    ];
+    const medications = [medication(), medication({ id: "b", name: "Vitamin D3" })];
+    api.getMedicationDay.mockResolvedValue(today({ doses, medications }));
+    await show(<TodayScreen />);
+    const order = words().match(/^(08:00|20:00|09:30|Now|Metformin|Vitamin D3|Skipped)$/gm);
+    expect(order?.slice(0, 8)).toEqual([
+      ...["08:00", "Metformin", "Skipped", "Vitamin D3"],
+      ...["Now", "09:30", "20:00", "Metformin"],
+    ]);
+    expect(words()).toContain("1 of 3 marked");
+    expect(root().findAllByProps({ accessibilityLabel: "Now, 09:30" }).length).toBeGreaterThan(0);
+    // After the last one, now is at the end.
+    api.getMedicationDay.mockResolvedValue(today());
+    await show(<TodayScreen />);
+    expect(words()).toMatch(/I skipped it\nNow\n09:30/);
+  });
+
+  it("are read from the row that changed, because its button is gone", async () => {
+    const read = vi.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+    await show(<TodayScreen />);
+    const marked = dose({ state: "taken", markId: "mark" });
+    api.getMedicationDay.mockResolvedValue(today({ doses: [marked] }));
+    await press("I took it: Metformin, 08:00");
+    expect(read).toHaveBeenCalledOnce();
+  });
+
+  it("can't be shown without dose times, and then those come first", async () => {
+    const open = vi.spyOn(Linking, "openURL");
+    api.getMedicationDay.mockResolvedValue(
+      today({ doses: [], medications: [medication({ schedule: null })] }),
+    );
+    await show(<TodayScreen />);
+    expect(words()).toMatch(/14 May 2026\nYour medications have no dose times yet\./);
+    expect(words()).not.toContain("No doses today.");
+    // Open by itself: it says of which one there are no times.
+    expect(words()).toContain("Metformin\n500 mg\nNo dose times yet.");
+    expect(words().match(/Set dose times and refills/g)).toHaveLength(1);
+    await press("Set dose times and refills");
+    expect(open).toHaveBeenCalledOnce();
+  });
+
+  it("stay, and say that they may be old, if they can't be loaded again", async () => {
+    await show(<TodayScreen />);
+    api.getMedicationDay.mockRejectedValue(new Error("offline"));
+    await comeBack();
+    expect(words()).toContain("This may be out of date.");
+    expect(words()).toContain("Metformin");
+  });
+
+  it("wrap below each other with large text on a narrow phone", async () => {
+    await show(<TodayScreen />);
+    await setPhone({ width: 360, fontScale: 2 });
+    const row = button("I took it: Metformin, 08:00").parent?.parent;
+    expect(StyleSheet.flatten(row?.props.style)).toMatchObject({ flexWrap: "wrap" });
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    // Undo goes below the name, so that it leaves all of the line to it.
+    api.getMedicationDay.mockResolvedValue(
+      today({ doses: [dose({ state: "taken", markId: "mark" })] }),
+    );
+    await press("I took it: Metformin, 08:00");
+    const line = button("Undo: Metformin, 08:00").parent?.parent;
+    expect(StyleSheet.flatten(line?.props.style)).not.toHaveProperty("flexDirection");
   });
 
   it("lead to the form without any medication", async () => {
@@ -188,12 +296,79 @@ describe("past doses", () => {
   it("say what was not recorded, and can still be marked", async () => {
     api.getDoseHistory.mockResolvedValue(history("2026-05-13"));
     await show(<PastDosesScreen />);
-    expect(words()).toContain("13 May 2026\n08:00\nMetformin\nNot recorded");
+    const thisYear = new Date().getFullYear() === 2026;
+    const day = thisYear ? "13 May" : "13 May 2026";
+    expect(words()).toContain(
+      `${day}\n0 of 1 marked\n08:00\nMetformin\nNot recorded\nI took it\nI skipped it`,
+    );
     expect(words()).not.toMatch(/missed/i);
-    await press("Taken: Metformin, 08:00");
+    expect(ticks()).toBe(0);
+    await press("I took it: Metformin, 08:00");
     expect(api.markDose).toHaveBeenCalledWith(
       expect.objectContaining({ dueAt: "2026-05-13T08:00" }),
     );
+  });
+
+  it("never name a sensitive one, also not in what a screen reader says", async () => {
+    const day = "2026-05-13";
+    const doses = [
+      dose({ at: `${day}T08:00`, state: "taken", markId: "mark" }),
+      dose({ at: `${day}T20:00`, state: "not_recorded" }),
+    ];
+    api.getDoseHistory.mockResolvedValue({
+      ...history(day),
+      ...{ days: [{ day, doses }], medications: [secret] },
+    });
+    await show(<PastDosesScreen />);
+    expect(words().match(/^Sensitive medication$/gm)).toHaveLength(2);
+    expectNoName();
+    expect(button("I took it: Sensitive medication, added on 1 May 2026, 20:00")).toBeTruthy();
+    await press("Undo: Sensitive medication, added on 1 May 2026, 08:00");
+    expect(api.undoDoseMark).toHaveBeenCalledExactlyOnceWith("mark");
+    // Also not in what is said once it is saved.
+    expectNoName();
+  });
+
+  it("are folds, of which the newest is open, and a mark can be undone in each", async () => {
+    const marked = (day: string, markId: string) => ({
+      day,
+      doses: [dose({ at: `${day}T08:00`, state: "skipped", markId })],
+    });
+    api.getDoseHistory.mockResolvedValue({
+      ...history("2026-05-13"),
+      days: [marked("2026-05-13", "new"), marked("2026-05-12", "old")],
+    });
+    await show(<PastDosesScreen />);
+    const undos = () => words().match(/Skipped\nUndo/g)?.length;
+    expect(undos()).toBe(1);
+    await press("Undo: Metformin, 08:00");
+    expect(api.undoDoseMark).toHaveBeenLastCalledWith("new");
+    // Close the newest, so that the older one is the only one that is open.
+    const [newest, older] = root()
+      .findAll(
+        ({ type, props }) =>
+          String(type) === "Pressable" && /marked$/.test(props.accessibilityLabel),
+      )
+      .map(({ props }) => String(props.accessibilityLabel));
+    await press(newest ?? "");
+    expect(undos()).toBeUndefined();
+    await press(older ?? "");
+    await press("Undo: Metformin, 08:00");
+    expect(api.undoDoseMark).toHaveBeenLastCalledWith("old");
+  });
+
+  it("load what is saved also if their day was closed meanwhile", async () => {
+    api.getDoseHistory.mockResolvedValue(history("2026-05-13"));
+    let finish = () => {};
+    api.markDose.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    await show(<PastDosesScreen />);
+    await press("I took it: Metformin, 08:00");
+    const fold = root().find(
+      ({ type, props }) => String(type) === "Pressable" && /marked$/.test(props.accessibilityLabel),
+    );
+    await act(async () => fold.props.onPress());
+    await act(async () => finish());
+    await vi.waitFor(() => expect(api.getDoseHistory).toHaveBeenCalledTimes(2));
   });
 
   it("go back in time, and Back of Android comes forward again", async () => {
@@ -202,16 +377,16 @@ describe("past doses", () => {
     );
     await show(<PastDosesScreen />);
     await press("Show older days");
-    expect(words()).toContain("30 April 2026");
+    expect(words()).toMatch(/^30 April/m);
     let handled = false;
     await act(async () => {
       handled = (BackHandler as unknown as { press: () => boolean }).press();
     });
     expect(handled).toBe(true);
-    await vi.waitFor(() => expect(words()).toContain("13 May 2026"));
+    await vi.waitFor(() => expect(words()).toMatch(/^13 May/m));
     await press("Show older days");
     await press("Show the newest days");
-    expect(words()).toContain("13 May 2026");
+    expect(words()).toMatch(/^13 May/m);
   });
 
   it("say so when there are none, or they can't be loaded", async () => {

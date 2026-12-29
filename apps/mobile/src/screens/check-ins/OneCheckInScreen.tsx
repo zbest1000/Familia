@@ -6,7 +6,18 @@ import { api } from "../../lib/api";
 import { useDrafts } from "../../lib/drafts";
 import { useLocale } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
-import { Button, Card, Empty, Screen, Text, WhenLoaded } from "../../ui";
+import {
+  Button,
+  Empty,
+  Fact,
+  Facts,
+  Lead,
+  Part,
+  Screen,
+  Text,
+  useDayInWords,
+  WhenLoaded,
+} from "../../ui";
 import { Removal } from "../daily/Removal";
 import { useSaved } from "../daily/use-saved";
 import { momentInWords } from "../daily/words";
@@ -42,7 +53,8 @@ export function OneCheckInScreen({ route }: ScreenProps<{ id: string }>) {
   // Not while a correction of it is on its way.
   const { busy = false } = all.get(draftOf(id)) ?? {};
   return (
-    <Screen>
+    // Its own title is the day, once that is known.
+    <Screen head={one.data && one.data !== "gone" ? "own" : "page"} parts>
       <WhenLoaded of={one}>
         {(saved) =>
           saved === "gone" ? (
@@ -50,21 +62,24 @@ export function OneCheckInScreen({ route }: ScreenProps<{ id: string }>) {
           ) : (
             <>
               <Details saved={saved} />
-              <Button
-                label={t("en", "journal.correct")}
-                onPress={() => go.to("CorrectCheckIn", { id })}
-              />
-              <Removal
-                words={DELETE}
-                disabled={busy}
-                remove={() => api.deleteCheckIn(id)}
-                look={() => api.getCheckIn(id)}
-                onGone={() => {
-                  // What they were correcting in it has nowhere to go.
-                  forget(draftOf(id));
-                  go.back();
-                }}
-              />
+              <View style={styles.next}>
+                <Button
+                  compact
+                  label={t("en", "journal.correct")}
+                  onPress={() => go.to("CorrectCheckIn", { id })}
+                />
+                <Removal
+                  words={DELETE}
+                  disabled={busy}
+                  remove={() => api.deleteCheckIn(id)}
+                  look={() => api.getCheckIn(id)}
+                  onGone={() => {
+                    // What they were correcting in it has nowhere to go.
+                    forget(draftOf(id));
+                    go.back();
+                  }}
+                />
+              </View>
             </>
           )
         }
@@ -75,38 +90,40 @@ export function OneCheckInScreen({ route }: ScreenProps<{ id: string }>) {
 
 function Details({ saved }: { saved: CheckIn }) {
   const locale = useLocale();
+  const inWords = useDayInWords();
   // The three that everyone is asked, also without an answer: that is not a 0.
   const asked: CheckInQuestion[] = ["pain", "mental", "energy"];
   if (saved.physical !== null) asked.push("physical");
+  const note = saved.freeText?.trim();
   return (
-    <Card style={styles.details}>
-      <Said name={t("en", "journal.one.when")}>{momentInWords(locale, saved.scoredAt)}</Said>
-      {asked.map((question) => (
-        <Said key={question} name={nameOf(question)}>
-          {/* eslint-disable-next-line security/detect-object-injection -- one of four names */}
-          {scoreInWords(question, saved[question])}
-        </Said>
-      ))}
-      {saved.symptoms.length > 0 ? (
-        <Said name={t("en", "journal.symptoms")}>
-          {saved.symptoms.map(symptomInWords).join(", ")}
-        </Said>
+    <>
+      <Lead
+        name={inWords(new Date(saved.scoredAt))}
+        below={momentInWords(locale, saved.scoredAt)}
+      />
+      <Facts>
+        {asked.map((question) => (
+          <Fact
+            key={question}
+            name={nameOf(question)}
+            // eslint-disable-next-line security/detect-object-injection -- one of four names
+            value={scoreInWords(question, saved[question])}
+          />
+        ))}
+        <Fact
+          name={t("en", "journal.symptoms")}
+          value={saved.symptoms.map(symptomInWords).join(", ")}
+        />
+      </Facts>
+      {note ? (
+        <Part title={t("en", "journal.note")}>
+          <Text selectable>{note}</Text>
+        </Part>
       ) : null}
-      {saved.freeText?.trim() ? <Said name={t("en", "journal.note")}>{saved.freeText}</Said> : null}
-    </Card>
+    </>
   );
 }
 
-/** Read out together, as "Pain, 7 of 10". */
-function Said({ name, children }: { name: string; children: string }) {
-  return (
-    <View accessible>
-      <Text variant="bodySmall" emphasis="secondary">
-        {name}
-      </Text>
-      <Text>{children}</Text>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({ details: { gap: space.s3 } });
+const styles = StyleSheet.create({
+  next: { flexDirection: "row", flexWrap: "wrap", gap: space.s3 },
+});

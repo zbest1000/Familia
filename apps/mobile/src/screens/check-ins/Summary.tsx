@@ -16,10 +16,14 @@ import { StyleSheet, View } from "react-native";
 import { useLocale } from "../../lib/signed-in";
 import {
   Button,
-  Card,
   DateField,
-  Heading,
-  OneChoice,
+  Fact,
+  Facts,
+  Filters,
+  Fold,
+  Lead,
+  Loading,
+  Part,
   Text,
   useLoad,
   WhenLoaded,
@@ -32,6 +36,8 @@ import { nameOf, symptomInWords } from "./answers";
 import { dayOf, loadPeriod, type Period } from "./load";
 
 const LENGTHS = [7, 14, 30, 90];
+/** While dates of their own are shown, none of them is chosen. */
+const NONE = 0;
 const MOST_DAYS = 366;
 
 const lastDays = (count: number): Period => {
@@ -41,38 +47,53 @@ const lastDays = (count: number): Period => {
 
 /** What the person's check-ins say about a period that they choose. Only on this screen. */
 export function Summary() {
-  const [chosen, setChosen] = useState<number | "dates">(14);
+  const locale = useLocale();
+  const [length, setLength] = useState(14);
+  /** Dates of their own, in place of the last days. */
   const [own, setOwn] = useState<Period | null>(null);
+  const [isChoosing, setChoosing] = useState(false);
   // From the day that it is now: the screen may be there since yesterday.
-  const period = chosen === "dates" ? own : lastDays(chosen);
+  const period = own ?? lastDays(length);
   return (
-    <Card style={styles.card}>
-      <Heading>{t("en", "journal.summary")}</Heading>
-      <Text emphasis="secondary">{t("en", "journal.summary.intro")}</Text>
-      <OneChoice<number | "dates">
+    <Part title={t("en", "journal.summary")}>
+      <Filters
         label={t("en", "journal.summary.period")}
-        choices={[
-          ...LENGTHS.map((count) => ({
-            value: count,
-            label: t("en", "journal.summary.last", { count }),
-          })),
-          { value: "dates", label: t("en", "journal.summary.choose") },
-        ]}
-        value={chosen}
-        onChange={(value) => {
-          if (value === undefined) return;
-          setChosen(value);
+        choices={LENGTHS.map((count) => ({
+          value: count,
+          label: t("en", "journal.summary.last", { count }),
+        }))}
+        value={own ? NONE : length}
+        onChange={(count) => {
+          setLength(count);
           setOwn(null);
         }}
-        needed
       />
-      {chosen === "dates" ? <OwnDates onChoose={setOwn} /> : null}
-      <View accessibilityLiveRegion="polite" style={styles.lines}>
-        {period ? <Counted key={`${period.first} ${period.last}`} period={period} /> : null}
+      <Fold
+        title={t("en", "phone.day.ownDates")}
+        summary={own ? rangeInWords(locale, own) : undefined}
+        isOpen={isChoosing}
+        onOpen={setChoosing}
+      >
+        <OwnDates
+          onChoose={(chosen) => {
+            setOwn(chosen);
+            // So that what they asked for is seen, and not what they typed.
+            setChoosing(false);
+          }}
+        />
+      </Fold>
+      <View accessibilityLiveRegion="polite" style={styles.counted}>
+        <Counted key={`${period.first} ${period.last}`} period={period} />
       </View>
-    </Card>
+    </Part>
   );
 }
+
+const rangeInWords = (locale: string, { first, last }: Period) =>
+  t("en", "journal.summary.range", {
+    first: dayInWords(locale, first),
+    last: dayInWords(locale, last),
+  });
 
 type Wrong = { field: "first" | "last"; message: string };
 
@@ -94,16 +115,14 @@ export function whyWrongPeriod(first: DateParts, last: DateParts): Wrong | null 
 }
 
 /** Two dates of their own. */
-function OwnDates({ onChoose }: { onChoose: (period: Period | null) => void }) {
+function OwnDates({ onChoose }: { onChoose: (period: Period) => void }) {
   const [first, setFirst] = useState(NO_DATE);
   const [last, setLast] = useState(NO_DATE);
   const [wrong, setWrong] = useState<Wrong | null>(null);
 
-  // What was counted is about other days than these.
   const change = (set: (value: DateParts) => void) => (value: DateParts) => {
     set(value);
     setWrong(null);
-    onChoose(null);
   };
   function onShow() {
     const found = whyWrongPeriod(first, last);
@@ -134,57 +153,84 @@ function OwnDates({ onChoose }: { onChoose: (period: Period | null) => void }) {
 }
 
 function Counted({ period }: { period: Period }) {
-  const locale = useLocale();
-  const { first, last } = period;
   const loaded = useLoad(
     async () => summarizeCheckIns(await loadPeriod(period), dayOf),
     t("en", "journal.loadFailed"),
   );
   return (
-    <WhenLoaded of={loaded}>
+    <WhenLoaded of={loaded} loading={<Loading as="number" />}>
       {(found) => (
         <>
-          <Text variant="bodySmall" emphasis="secondary">
-            {t("en", "journal.summary.range", {
-              first: dayInWords(locale, first),
-              last: dayInWords(locale, last),
-            })}
-          </Text>
-          {sentencesOf(found, countDays(first, last)).map((line) => (
-            <Text key={line}>{line}</Text>
-          ))}
-          {found.checkInDays > 0 ? (
-            <Text variant="bodySmall" emphasis="secondary">
-              {t("en", "journal.summary.gaps")}
-            </Text>
-          ) : null}
+          <Numbers found={found} period={period} />
+          <View style={styles.about}>
+            {found.checkInDays > 0 ? <Small>{t("en", "journal.summary.gaps")}</Small> : null}
+            <Small>{t("en", "journal.summary.intro")}</Small>
+          </View>
         </>
       )}
     </WhenLoaded>
   );
 }
 
+const Small = ({ children }: { children: string }) => (
+  <Text variant="bodySmall" emphasis="secondary">
+    {children}
+  </Text>
+);
+
 /** It counts and quotes, and never says what an answer means. */
-export function sentencesOf(found: JournalSummary, count: number): string[] {
+function Numbers({ found, period }: { found: JournalSummary; period: Period }) {
+  const locale = useLocale();
   const { checkInDays, noteDays, questions, symptoms } = found;
-  if (checkInDays === 0) return [t("en", "journal.summary.nothing")];
-  const period =
+  const range = rangeInWords(locale, period);
+  if (checkInDays === 0) {
+    return (
+      <View>
+        <Small>{range}</Small>
+        <Text>{t("en", "journal.summary.nothing")}</Text>
+      </View>
+    );
+  }
+  const count = countDays(period.first, period.last);
+  const all =
     count === 1 ? t("en", "journal.summary.oneDay") : t("en", "journal.summary.days", { count });
-  return [
-    t("en", "journal.summary.checkIns", { days: checkInDays, period }),
-    ...(questions.some(({ question }) => question === "pain")
-      ? []
-      : [t("en", "journal.summary.noPain")]),
-    ...questions.map(({ question, ...said }) =>
-      question === "pain"
-        ? t("en", "journal.summary.pain", { ...said, period })
-        : t("en", "journal.summary.scale", { question: nameOf(question), ...said, period }),
-    ),
-    ...symptoms.map(({ name, days }) =>
-      t("en", "journal.summary.symptom", { symptom: symptomInWords(name), days, period }),
-    ),
-    ...(noteDays > 0 ? [t("en", "journal.summary.notes", { days: noteDays, period })] : []),
-  ];
+  const onDays = (days: number) => t("en", "phone.day.onDays", { days, period: all });
+  return (
+    <>
+      <Lead
+        above={t("en", "phone.day.checkInDays")}
+        number={String(checkInDays)}
+        unit={t("en", "phone.day.ofDays", { period: all })}
+        below={range}
+      />
+      <Facts>
+        {questions.some(({ question }) => question === "pain") ? null : (
+          <Fact name={nameOf("pain")} value={t("en", "doses.notRecorded")} />
+        )}
+        {questions.map(({ question, days, lowest, highest }) => (
+          <Fact
+            key={question}
+            name={nameOf(question)}
+            value={
+              question === "pain"
+                ? t("en", "phone.day.highest", { highest })
+                : lowest === highest
+                  ? t("en", "journal.score", { value: highest })
+                  : t("en", "phone.day.between", { lowest, highest })
+            }
+            about={onDays(days)}
+          />
+        ))}
+        {symptoms.map(({ name, days }) => (
+          <Fact key={`symptom ${name}`} name={symptomInWords(name)} value={onDays(days)} />
+        ))}
+        {noteDays > 0 ? <Fact name={t("en", "journal.note")} value={onDays(noteDays)} /> : null}
+      </Facts>
+    </>
+  );
 }
 
-const styles = StyleSheet.create({ card: { gap: space.s4 }, lines: { gap: space.s2 } });
+const styles = StyleSheet.create({
+  counted: { gap: space.s4, paddingTop: space.s2 },
+  about: { gap: space.s2 },
+});

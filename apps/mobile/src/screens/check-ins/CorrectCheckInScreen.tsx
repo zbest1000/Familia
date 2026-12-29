@@ -5,8 +5,8 @@ import { api } from "../../lib/api";
 import { useDrafts } from "../../lib/drafts";
 import { useLocale } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
-import { Button, Empty, Problem, SaveButton, Screen, Text, useForm, WhenLoaded } from "../../ui";
-import { useSaved, type Saved } from "../daily/use-saved";
+import { Button, Empty, Problem, SaveFoot, Screen, useForm, WhenLoaded } from "../../ui";
+import { useSaved } from "../daily/use-saved";
 import { momentInWords } from "../daily/words";
 
 import {
@@ -30,31 +30,28 @@ export function CorrectCheckInScreen({ route }: ScreenProps<{ id: string }>) {
   const { id } = route.params;
   const one = useSaved(() => api.getCheckIn(id), t("en", "journal.one.loadFailed"));
   const hasChanges = useDrafts().all.get(draftOf(id))?.values !== undefined;
-  return (
-    <Screen>
-      <WhenLoaded of={one}>
-        {(saved) =>
-          saved === "gone" && !hasChanges ? (
-            <Empty text={t("en", "journal.one.notFound")} />
-          ) : (
-            <CorrectForm id={id} saved={saved === "gone" ? null : saved} learn={one.learn} />
-          )
-        }
-      </WhenLoaded>
-    </Screen>
-  );
+  const { data } = one;
+  if (data === null || (data === "gone" && !hasChanges)) {
+    return (
+      <Screen head="compact">
+        <WhenLoaded of={one}>{() => <Empty text={t("en", "journal.one.notFound")} />}</WhenLoaded>
+      </Screen>
+    );
+  }
+  return <CorrectForm id={id} saved={data === "gone" ? null : data} of={one} />;
 }
 
 /** `saved` is null if it was deleted elsewhere. What they entered then stays to be read. */
 function CorrectForm({
   id,
   saved,
-  learn,
+  of,
 }: {
   id: string;
   saved: CheckIn | null;
-  learn: (err: unknown) => Promise<Saved<CheckIn> | null>;
+  of: ReturnType<typeof useSaved<CheckIn>>;
 }) {
+  const { learn } = of;
   const locale = useLocale();
   const go = useGo();
   const before = saved ? answersOf(saved) : NO_ANSWERS;
@@ -94,39 +91,65 @@ function CorrectForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `discard` is new each time
   }, [isOlder, isSame]);
 
+  function leave() {
+    discard();
+    go.back();
+  }
+  const throwAway = (
+    <Button
+      look={saved ? "quiet" : "second"}
+      label={t("en", "form.discard")}
+      disabled={form.busy}
+      onPress={leave}
+    />
+  );
+
   if (!saved) {
     return (
-      <>
+      <Screen head="compact">
         <Problem text={t("en", "journal.edit.gone")} />
-        <CheckInFields answers={answers} onChange={() => {}} problem={null} disabled />
-        <Button
-          look="second"
-          label={t("en", "form.discard")}
-          onPress={() => {
-            discard();
-            go.back();
-          }}
+        <CheckInFields
+          answers={answers}
+          onChange={() => {}}
+          noteName="answers"
+          problem={null}
+          disabled
         />
-      </>
+        {throwAway}
+      </Screen>
     );
   }
 
+  const isAsked = isOlder && !isSame;
   function onMine(now: CheckIn) {
     form.set({ since: now.updatedAt });
     void form.submit();
   }
+  const saving = {
+    ...form,
+    // Nothing to send if it says what is saved.
+    submit: async (how?: { quietly?: boolean }) => (isSame ? (leave(), true) : form.submit(how)),
+  };
 
   return (
-    <>
-      <Text>{t("en", "journal.edit.intro", { when: momentInWords(locale, saved.scoredAt) })}</Text>
-      <CheckInFields
-        answers={answers}
-        saved={before}
-        onChange={(some: Partial<Answers>) => form.set({ answers: { ...answers, ...some } })}
-        problem={form.problemOf("answers")}
-        disabled={form.busy}
-      />
-      {isOlder && !isSame ? (
+    <Screen
+      head="compact"
+      intro={t("en", "journal.edit.intro", { when: momentInWords(locale, saved.scoredAt) })}
+      foot={isAsked ? null : <SaveFoot form={saving} label={t("en", "action.save")} />}
+    >
+      <WhenLoaded of={of}>
+        {() => (
+          <CheckInFields
+            answers={answers}
+            saved={before}
+            onChange={(some: Partial<Answers>) => form.set({ answers: { ...answers, ...some } })}
+            noteName="answers"
+            problem={form.problemOf("answers")}
+            disabled={form.busy}
+          />
+        )}
+      </WhenLoaded>
+      {isAsked ? (
         <WhichOne
           question={t("en", "journal.edit.changed")}
           saved={saved}
@@ -135,29 +158,8 @@ function CorrectForm({
           onMine={() => onMine(saved)}
           onSaved={discard}
         />
-      ) : (
-        <>
-          <SaveButton
-            form={{
-              ...form,
-              // Nothing to send if it says what is saved.
-              submit: async () => (isSame ? (discard(), go.back(), true) : form.submit()),
-            }}
-            label={t("en", "action.save")}
-          />
-          {isSame ? null : (
-            <Button
-              look="second"
-              label={t("en", "form.discard")}
-              disabled={form.busy}
-              onPress={() => {
-                discard();
-                go.back();
-              }}
-            />
-          )}
-        </>
-      )}
-    </>
+      ) : null}
+      {isAsked || isSame ? null : throwAway}
+    </Screen>
   );
 }
