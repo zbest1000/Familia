@@ -44,6 +44,13 @@ const claimsOf = (href: string): string => {
 /** The page that a card opens, from its text. */
 const codeIn = (text: string): string => /http[^"]+\/e#[\w-]{43}/.exec(text)?.[0] ?? "";
 
+/** Without what is random or the time, which can have any digits and letters in it. */
+const withoutRandom = (text: string): string =>
+  text
+    .replace(/#[\w-]{43}/g, "#code")
+    .replace(/[0-9a-f]{32,}/g, "random")
+    .replace(/"iat":\d+/, "");
+
 test("a site without the settings says nothing of wallets", async ({ page }) => {
   await signUp(page, "wallet-none@example.com");
   await saveCard(page);
@@ -97,7 +104,7 @@ test.describe("with the settings", () => {
     const claims = claimsOf((await google.getAttribute("href")) ?? "");
     const code = codeIn(claims);
     expect(code.startsWith(`${NO_FAMILY_WEB}/e#`)).toBe(true);
-    expect(claims).not.toMatch(/Zoe|Penicillin|O-"|1985|wallet-both/);
+    expect(withoutRandom(claims)).not.toMatch(/Zoe|Penicillin|O-"|1985|wallet-both/);
 
     // The same code goes into the other one, with a name if they want it.
     await page.getByLabel("Also put my first name on it").check();
@@ -108,7 +115,7 @@ test.describe("with the settings", () => {
     const pass = readFileSync(await (await saved).path()).toString("latin1");
     expect(codeIn(pass)).toBe(code);
     expect(pass).toContain('"value":"Zoe"');
-    expect(pass).not.toMatch(/Penicillin|1985|wallet-both/);
+    expect(withoutRandom(pass)).not.toMatch(/Penicillin|1985|wallet-both/);
     await expect(page.getByText(en["wallet.apple.ready"])).toBeFocused();
     await look(page, "wallet-ready", (file) => info.outputPath(file));
 
@@ -145,7 +152,8 @@ test.describe("with the settings", () => {
     const google = page.getByRole("link", { name: "Go on to Google Wallet" });
     expect(codeIn(claimsOf((await google.getAttribute("href")) ?? ""))).toBe(code);
 
-    // Replaced elsewhere meanwhile: no card with a code that opens nothing.
+    // Replaced elsewhere meanwhile: no card with a code that opens nothing, and the page doesn't
+    // offer that code for printing any more either.
     await page.evaluate(
       async (headers) => {
         await fetch("/api/emergency/link", { method: "POST", headers });
@@ -153,8 +161,73 @@ test.describe("with the settings", () => {
       await fromPage(page),
     );
     await page.getByRole("button", { name: "Add to Apple Wallet" }).click();
-    await expect(page.getByText(en["wallet.codeChanged"])).toBeVisible();
+    const changed = page.getByText(en["wallet.codeChanged.onItsPage"]);
+    await expect(changed).toBeVisible();
     await expect(google).toHaveCount(0);
+    const link = page.getByLabel("The same as a link");
+    const picture = page.getByRole("img", { name: en["emergency.code.label"] });
+    const save = page.getByRole("button", { name: en["emergency.code.picture"] });
+    for (const old of [link, picture, save, page.getByText(en["wallet.title"])]) {
+      await expect(old).toHaveCount(0);
+    }
+
+    // The page makes the new one, shows it, and offers it for the wallet.
+    await settled(page);
+    await page.getByRole("button", { name: en["emergency.code.replace"] }).click();
+    await settled(page);
+    await page.getByRole("button", { name: en["emergency.code.replace"] }).click();
+    await expect(picture).toBeVisible();
+    await expect(changed).toHaveCount(0);
+    const next = await link.inputValue();
+    expect(next).not.toBe(code);
+    await page.getByRole("button", { name: "Add to Google Wallet" }).click();
+    expect(codeIn(claimsOf((await google.getAttribute("href")) ?? ""))).toBe(next);
+
+    // Switched off elsewhere: the page offers to turn it on again.
+    await page.evaluate(
+      async (headers) => {
+        await fetch("/api/emergency/link", { method: "DELETE", headers });
+      },
+      await fromPage(page),
+    );
+    await page.getByRole("button", { name: "Add to Apple Wallet" }).click();
+    await expect(changed).toBeVisible();
+    await expect(link).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Turn the code on" })).toBeVisible();
+  });
+
+  test("nothing else can be pressed while a new code and its card are made", async ({ page }) => {
+    await signUp(page, "wallet-busy@example.com");
+    await saveCard(page);
+    let made = 0;
+    let goOn = () => {};
+    const held = new Promise<void>((done) => (goOn = done));
+    await page.route("**/api/emergency/link", async (route) => {
+      if (route.request().method() === "POST") {
+        made += 1;
+        await held;
+      }
+      await route.continue();
+    });
+    await page.goto(PAGE);
+    // Both questions are open, and one is answered.
+    for (const wallet of ["Google", "Apple"]) {
+      await settled(page);
+      await page.getByRole("button", { name: `Add to ${wallet} Wallet` }).click();
+    }
+    await settled(page);
+    const turnOn = page.getByRole("button", { name: "Turn the code on" });
+    await expect(turnOn).toHaveCount(2);
+    await turnOn.first().click();
+    const name = page.getByLabel("Also put my first name on it");
+    await expect(name).toBeDisabled();
+    for (const one of await turnOn.all()) await expect(one).toBeDisabled();
+    goOn();
+    await expect(page.getByRole("link", { name: "Go on to Google Wallet" })).toBeVisible();
+    await expect(page.getByText(en["wallet.google.ready"])).toBeFocused();
+    await expect(name).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Add to Apple Wallet" })).toBeEnabled();
+    expect(made).toBe(1);
   });
 
   test("it all fits on a narrow phone with large text", async ({ page }) => {

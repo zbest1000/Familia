@@ -55,6 +55,7 @@ export default function EmergencyCodePage() {
     setUrl(url);
     setData((now) => now && { ...now, link: { createdAt } });
     setSaid(t("en", "emergency.code.turnedOn"));
+    setError(null);
     return true;
   }
 
@@ -71,6 +72,15 @@ export default function EmergencyCodePage() {
     }
     setBusy(false);
     refocus(isOn ? null : opener);
+  }
+
+  /** The code shown here opens nothing any more, so nobody should print it. */
+  function onCodeChanged() {
+    setUrl(null);
+    setSaid(null);
+    setError(t("en", "wallet.codeChanged.onItsPage"));
+    refocus();
+    void load();
   }
 
   return (
@@ -140,6 +150,7 @@ export default function EmergencyCodePage() {
                   setUrl(null);
                   setData({ ...data, link: null });
                   setSaid(t("en", "emergency.code.turnedOff"));
+                  setError(null);
                   refocus();
                 }}
               >
@@ -149,7 +160,7 @@ export default function EmergencyCodePage() {
           )}
         </Card>
       ) : null}
-      {url ? <WalletCards key={url} url={url} /> : null}
+      {url ? <WalletCards key={url} url={url} onCodeChanged={onCodeChanged} /> : null}
       {data ? (
         <section aria-labelledby="openings" className="mt-8">
           <Heading level={2} id="openings" className="!text-xl">

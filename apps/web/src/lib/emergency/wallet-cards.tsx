@@ -3,7 +3,7 @@
 import { t } from "@familia/copy";
 import { isCodeChanged } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
 import { AskFirst } from "@/lib/ask-first";
@@ -25,8 +25,18 @@ type Offered = { google: boolean; apple: boolean; isOn: boolean };
  *
  * `url`: the code, if it was just made on this page. Without it the wallet needs a new one,
  * because we can't show a code a second time.
+ *
+ * `onCodeChanged`: for a page that shows `url` itself. It is called when that code turns out to
+ * be replaced or switched off elsewhere. The page then has to take the code and this away, and
+ * to say so. Without it, this makes the new code.
  */
-export function WalletCards({ url: made = null }: { url?: string | null }) {
+export function WalletCards({
+  url: made = null,
+  onCodeChanged,
+}: {
+  url?: string | null;
+  onCodeChanged?: () => void;
+}) {
   const { withFreshAuth, freshAuthDialog } = useFreshAuth();
   const { area, refocus } = useRefocus<HTMLDivElement>();
   const [offered, setOffered] = useState<Offered | null>(null);
@@ -37,9 +47,12 @@ export function WalletCards({ url: made = null }: { url?: string | null }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** False once the page has another code, or none. */
+  const isShown = useRef(false);
 
   useEffect(() => {
     let isHere = true;
+    isShown.current = true;
     void (async () => {
       const wallets = await api.emergencyWallets();
       if (!wallets.google && !wallets.apple) return;
@@ -50,6 +63,7 @@ export function WalletCards({ url: made = null }: { url?: string | null }) {
     });
     return () => {
       isHere = false;
+      isShown.current = false;
     };
   }, []);
 
@@ -63,13 +77,19 @@ export function WalletCards({ url: made = null }: { url?: string | null }) {
         setGoogleLink((await api.googleWalletCard(input)).url);
         setSaid(t("en", "wallet.google.ready"));
       } else {
-        openPass(await api.appleWalletCard(input));
+        const pass = await api.appleWalletCard(input);
+        if (!isShown.current) return null;
+        openPass(pass);
         setSaid(t("en", "wallet.apple.ready"));
       }
       return null;
     } catch (err) {
       if (await isCodeChanged(err)) {
         // Replaced or switched off elsewhere. This one opens nothing any more.
+        if (onCodeChanged) {
+          if (isShown.current) onCodeChanged();
+          return null;
+        }
         const { link } = await api.emergencyLink().catch(() => ({ link: {} }));
         setOffered((now) => now && { ...now, isOn: link !== null });
         setUrl(null);
@@ -94,14 +114,19 @@ export function WalletCards({ url: made = null }: { url?: string | null }) {
 
   /** After the person agreed to a new code. */
   async function onNewCode(wallet: Wallet): Promise<void> {
+    setBusy(true);
     setSaid(null);
     setError(null);
-    const fresh = await withFreshAuth(() => api.turnOnEmergencyLink());
-    if (!fresh) return;
-    const { url: code } = fresh.result;
-    setUrl(code);
-    setError(await makeCard(wallet, code));
-    refocus();
+    try {
+      const fresh = await withFreshAuth(() => api.turnOnEmergencyLink());
+      if (!fresh) return;
+      const { url: code } = fresh.result;
+      setUrl(code);
+      setError(await makeCard(wallet, code));
+      refocus();
+    } finally {
+      setBusy(false);
+    }
   }
 
   const button = (wallet: Wallet) =>
@@ -123,6 +148,7 @@ export function WalletCards({ url: made = null }: { url?: string | null }) {
         yes={t("en", offered.isOn ? "wallet.replace.yes" : "wallet.turnOn.yes")}
         no={t("en", "wallet.no")}
         failed={t("en", "wallet.failed")}
+        disabled={busy}
         onYes={() => onNewCode(wallet)}
         more={
           <Text className="text-sm" emphasis="secondary">

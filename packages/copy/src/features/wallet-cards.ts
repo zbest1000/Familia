@@ -40,6 +40,8 @@ export const walletCards = {
     "Your card is ready. If your phone doesn't ask to add it, open the file that was downloaded.",
   "wallet.apple.fileName": "emergency-card.pkpass",
   "wallet.codeChanged": "Your code was changed meanwhile, so no card was made. Try again.",
+  "wallet.codeChanged.onItsPage":
+    "Your code was replaced or switched off meanwhile, so no card was made. The code that was here opens nothing any more. Don't use it, and make a new one below.",
   "wallet.failed": "We couldn't make the card. Try again.",
 
   // The activity log
