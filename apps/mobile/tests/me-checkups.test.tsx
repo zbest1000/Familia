@@ -162,6 +162,39 @@ describe("the checkups", () => {
     expect(words()).toBe(covered);
   });
 
+  it("don't tell the status of a sensitive one by where it stands", async () => {
+    const pages = new Set<string>();
+    for (const some of [
+      ...(["due", "overdue", "upcoming", "up_to_date", "not_applicable"] as const).map(
+        (status) => ({ status }),
+      ),
+      { isHidden: true },
+    ]) {
+      const secret = checkup({ id: "secret", name: "Secret test", isSensitive: true, ...some });
+      api.getCheckups.mockResolvedValue(all([BY_RULE, secret, checkup({})]));
+      await show(<CheckupsScreen />, DETAILS);
+      pages.add(words());
+      expect(words()).not.toMatch(/Secret|Hidden by you|Not suggested/);
+      expect(words()).toMatch(/Later\nEye test\n[^]*Sensitive checkup/);
+    }
+    expect(pages.size).toBe(1);
+  });
+
+  it("say where a sensitive one is after it was hidden", async () => {
+    const secret = checkup({ name: "Secret test", isSensitive: true });
+    api.getCheckups.mockResolvedValue(all([secret]));
+    await show(<CheckupsScreen />, DETAILS);
+    await press("Show this checkup");
+    await press("More: Secret test, Show");
+    api.changeCheckup.mockResolvedValue(all([{ ...secret, isHidden: true }]));
+    await press("Hide this checkup: Secret test");
+    expect(words()).toContain("You find it below, with your sensitive checkups.");
+    expect(words()).not.toMatch(/Secret|Hidden by you/);
+    await press("Show this checkup");
+    await press("More: Secret test, Show");
+    expect(button("Show it again: Secret test")).toBeTruthy();
+  });
+
   it("stand under due, later and not suggested, and none is red", async () => {
     const other = (id: string, some: Partial<Checkup>) =>
       checkup({ id, name: `Test ${id}`, ...some });
@@ -224,6 +257,52 @@ describe("the checkups", () => {
     expect(words()).toContain(t("en", "checkups.otherCountry"));
   });
 
+  it("don't say that nothing is due while something hidden is or may be", async () => {
+    const sexualHealth = { isOn: true, isSexuallyActive: null, hasHigherChance: null };
+    const theirs = { id: "s", name: "Made up test" };
+    const said = async (checkups: Checkup[], some: Partial<Checkups> = {}) => {
+      api.getCheckups.mockResolvedValue(all(checkups, some));
+      await show(<CheckupsScreen />, DETAILS);
+      expect(words()).not.toContain("Nothing on this list is due now.");
+      expect(words()).toContain(t("en", "phone.care.dueNone.others"));
+      expect(words()).not.toContain("Made up test");
+      return words();
+    };
+    const sexual = (status: Checkup["status"]) =>
+      said([checkup({ ...theirs, section: "sexual", status })], { sexualHealth });
+    // The same words whatever is in there, so they tell nothing.
+    expect(await sexual("due")).toBe(await sexual("up_to_date"));
+    await said([checkup({ ...theirs, isSensitive: true, status: "overdue" })]);
+    await said([checkup({ ...theirs, isHidden: true, status: "due" })]);
+  });
+
+  it.each(["not_reviewed", "other_country"] as const)(
+    "say that there are none, and offer to add one: %s",
+    async (suggestions) => {
+      const none = all([], { suggestions, hasUnreviewed: false });
+      api.getCheckups.mockResolvedValue(none);
+      await show(<CheckupsScreen />, DETAILS);
+      expect(words()).toContain("You haven't added a checkup yet.\nAdd a checkup\n");
+      expect(words()).not.toMatch(/^(Later|Due now|Add)$/m);
+      await press("Add a checkup");
+      expect(words()).not.toContain("You haven't added a checkup yet.");
+      await type("Name", "Skin check");
+      const { suggestions: _, ...rest } = all([checkup({ name: "Skin check" })]);
+      api.addCheckup.mockResolvedValue({ ...none, checkups: rest.checkups });
+      await press("Save");
+      expect(words()).toContain("The checkup was added.");
+      expect(words()).toMatch(/^Later\nSkin check$/m);
+      expect(button("Add a checkup")).toBeTruthy();
+    },
+  );
+
+  it("have no title above nothing", async () => {
+    api.getCheckups.mockResolvedValue(all([BY_RULE, checkup({ status: "not_applicable" })]));
+    await show(<CheckupsScreen />, DETAILS);
+    expect(words()).not.toMatch(/^Later$/m);
+    expect(words()).toContain("Not suggested for you (1)");
+  });
+
   it("have room for the largest text", async () => {
     await setPhone({ width: 360, fontScale: 2 });
     await show(<CheckupsScreen />, DETAILS);
@@ -244,10 +323,35 @@ describe("the checkups", () => {
     api.deleteCheckup.mockImplementation(offline);
     await press("Delete");
     expect(words()).toContain("We don't know if it was removed.");
+    const asked = api.getCheckups.mock.calls.length;
+    await press("Look again");
+    expect(api.getCheckups).toHaveBeenCalledTimes(asked + 1);
+    expect(words()).not.toContain("We don't know if it was removed.");
+    await press("Delete: Eye test");
+    // They know that this one didn't work, so there is nothing to look for.
+    api.deleteCheckup.mockImplementation(() => refuse(400, {}));
+    await press("Delete");
+    expect(() => button("Look again")).toThrow();
     api.deleteCheckup.mockResolvedValue(all([BY_RULE]));
     await press("Delete");
     expect(words()).toContain("The checkup was deleted.");
     expect(words()).not.toContain("Eye test");
+  });
+
+  it("can be looked at again if nobody knows whether a date was deleted", async () => {
+    const on = { value: "2020-03", precision: "month" as const };
+    const done = [{ id: "d", on, test: null }];
+    api.getCheckups.mockResolvedValue(all([checkup({ done })]));
+    await show(<CheckupsScreen />, DETAILS);
+    await press(EYES);
+    await press("More: Eye test, Show");
+    await press(t("en", "checkups.done.removeFor", { date: "March 2020", name: "Eye test" }));
+    api.deleteCheckupDate.mockImplementation(offline);
+    await press(t("en", "checkups.done.remove"));
+    expect(words()).toContain("We don't know if it was removed.");
+    api.getCheckups.mockResolvedValue(all([checkup({})]));
+    await press("Look again");
+    expect(words()).not.toContain("March 2020");
   });
 
   it("can be hidden, and say where it is then", async () => {
@@ -366,6 +470,20 @@ it("one of their own can be added, and only its name is needed", async () => {
   expect(words()).toContain("Skin check");
 });
 
+it("what was typed for a new one is covered when they leave, and kept", async () => {
+  await show(<CheckupsScreen />, DETAILS);
+  await press("Add a checkup");
+  await type("Name", "Secret test");
+  const typed = () =>
+    root().findAll(({ props }) => props.value === "Secret test" && props.onChangeText).length > 0;
+  expect(typed()).toBe(true);
+  await comeBack();
+  expect(typed()).toBe(false);
+  expect(words()).not.toContain("Add your own checkup");
+  await press("Add a checkup");
+  expect(field("Name").props.value).toBe("Secret test");
+});
+
 it("sexual health is not there until they turn it on", async () => {
   const theirs = checkup({ id: "s", name: "Made up test", section: "sexual", status: "due" });
   api.getCheckups.mockResolvedValue(all([theirs]));
@@ -467,11 +585,22 @@ describe("the health questions", () => {
       ({ type, props }) =>
         String(type) === "Pressable" && /^Remove.*Mother/.test(props.accessibilityLabel ?? ""),
     );
-    await press(remove?.props.accessibilityLabel);
+    const labels = {
+      change: t("en", "health.relatives.changeOne", { entry: "Mother: Breast cancer" }),
+      remove: remove?.props.accessibilityLabel as string,
+    };
+    await press(labels.remove);
     expect(api.deleteFamilyHistory).not.toHaveBeenCalled();
     api.deleteFamilyHistory.mockImplementation(offline);
     await press("Remove");
     expect(words()).toContain(t("en", "health.relatives.removeUnsure"));
+    const asked = api.getHealthProfile.mock.calls.length;
+    await press("Look again");
+    expect(api.getHealthProfile).toHaveBeenCalledTimes(asked + 1);
+    expect(words()).not.toContain(t("en", "health.relatives.removeUnsure"));
+    // It is still there, so they ask once more.
+    await press(labels.change);
+    await press(labels.remove);
     api.deleteFamilyHistory.mockResolvedValue(undefined);
     api.getHealthProfile.mockResolvedValue(profile());
     await press("Remove");

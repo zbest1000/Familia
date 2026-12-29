@@ -4,6 +4,11 @@ export const phoneCare = {
   // Checkups
   "phone.care.later": "Later",
   "phone.care.feelsWrong": "If something feels wrong, don't wait. Call your doctor.",
+  "phone.care.noCheckups": "You haven't added a checkup yet.",
+  "phone.care.dueNone.others":
+    "Nothing here is due now. This doesn't count what is sensitive or hidden below.",
+  "phone.care.hidden.sensitive":
+    "It is hidden now. You find it below, with your sensitive checkups.",
 
   // Reminders
   "phone.care.reminders.intro":

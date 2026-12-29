@@ -112,7 +112,7 @@ export function HealthScreen() {
   const loaded = useLoad(loadHealth, t("en", "health.loadFailed"));
   const whoSees = t("en", familyEnabled ? "health.onlyYou" : "health.onlyYou.noFamily");
   return (
-    <Screen intro={`${whoSees} ${t("en", "health.optional")}`}>
+    <Screen parts intro={`${whoSees} ${t("en", "health.optional")}`}>
       <WhenLoaded of={loaded}>
         {(health) => <Questions health={health} reload={loaded.reload} />}
       </WhenLoaded>
@@ -290,8 +290,10 @@ function Questions({ health, reload }: Pick<Shared, "health" | "reload">) {
 
   return (
     <>
-      <Text>{t("en", "health.intro", { count: countAnswered(health) })}</Text>
-      <Rows>{OPEN_ONES.map(line)}</Rows>
+      <View style={styles.gap}>
+        <Text>{t("en", "health.intro", { count: countAnswered(health) })}</Text>
+        <Rows>{OPEN_ONES.map(line)}</Rows>
+      </View>
       <Rows>{SENSITIVE_ONES.map(line)}</Rows>
     </>
   );
@@ -883,6 +885,11 @@ function Relatives({ health, reload, asked, setAsked }: Shared) {
     setSaid(text);
     if (text) await reload();
   }
+  // The list, without the form. What they typed in it is kept.
+  const onLook = () => {
+    setAsked(null);
+    void reload();
+  };
   const open = (which: string) => {
     setSaid(null);
     setAsked(`relative:${which}`);
@@ -896,7 +903,7 @@ function Relatives({ health, reload, asked, setAsked }: Shared) {
           {familyHistory.map((entry) => (
             <View key={entry.id} style={own.relative}>
               {asked === `relative:${entry.id}` ? (
-                <RelativeForm entry={entry} onDone={onDone} />
+                <RelativeForm entry={entry} onDone={onDone} onLook={onLook} />
               ) : (
                 <OneRelative entry={entry} onChange={() => open(entry.id)} />
               )}
@@ -905,7 +912,7 @@ function Relatives({ health, reload, asked, setAsked }: Shared) {
         </View>
       ) : null}
       {asked === "relative:new" ? (
-        <RelativeForm entry={null} onDone={onDone} />
+        <RelativeForm entry={null} onDone={onDone} onLook={onLook} />
       ) : (
         <Add
           label={t("en", "phone.ui.add")}
@@ -945,10 +952,13 @@ function RemoveRelative({
   entry,
   disabled,
   onRemoved,
+  onLook,
 }: {
   entry: FamilyHistoryEntry;
   disabled: boolean;
   onRemoved: () => void;
+  /** Nobody knows whether it was removed, and they want to see. */
+  onLook: () => void;
 }) {
   const { name } = relativeInWords(entry);
   return (
@@ -967,6 +977,9 @@ function RemoveRelative({
             mayHaveWorked(err) ? "health.relatives.removeUnsure" : "health.relatives.removeFailed",
           ),
         )
+      }
+      again={(err) =>
+        mayHaveWorked(err) ? { label: t("en", "record.lookAgain"), onPress: onLook } : undefined
       }
       onYes={async () => {
         try {
@@ -989,8 +1002,11 @@ type RelativeValues = {
 function RelativeForm({
   entry,
   onDone,
+  onLook,
 }: {
   entry: FamilyHistoryEntry | null;
+  /** To see whether it is still there. */
+  onLook: () => void;
   onDone: (said: string | null) => Promise<void>;
 }) {
   const age = entry?.ageAtDiagnosis ?? null;
@@ -1078,6 +1094,7 @@ function RelativeForm({
           <RemoveRelative
             entry={entry}
             disabled={busy}
+            onLook={onLook}
             onRemoved={() => {
               form.discard();
               void onDone(t("en", "health.relatives.removed"));
