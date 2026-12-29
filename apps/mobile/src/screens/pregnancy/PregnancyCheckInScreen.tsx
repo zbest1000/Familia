@@ -15,6 +15,7 @@ import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { useDrafts } from "../../lib/drafts";
+import { inOneLine } from "../../lib/one-line";
 import { whyNotSurelySaved, whyTooLong } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
 import {
@@ -40,7 +41,7 @@ import { useOnceSaved } from "../cycle/parts/use-once-saved";
 import { say } from "../cycle/parts/use-page";
 import { useStart } from "../cycle/parts/use-start";
 
-import { answersInWords, inShort, onOneLine } from "./CheckIns";
+import { answersInWords, inShort } from "./CheckIns";
 import { checkInDraft, savingCheckIn } from "./drafts";
 import { AboutMovement, IfSomethingWorriesYou } from "./Information";
 import { useIsMissing } from "./use-is-missing";
@@ -148,7 +149,7 @@ function SavedToday({ says, onCorrect }: { says: string[] | null; onCorrect: () 
         <Heading level={1}>{title}</Heading>
         {says?.length ? (
           <Text emphasis="secondary" accessibilityLabel={says.join(", ")}>
-            {onOneLine(says)}
+            {inOneLine(says)}
           </Text>
         ) : null}
       </View>

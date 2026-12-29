@@ -21,7 +21,7 @@ export const phoneBody = {
   "phone.body.unsaved.open": "Open it to save it.",
   "phone.body.daySaved": "{date} is saved.",
   "phone.body.deleteDay": "Delete what you added for this day?",
-  "phone.body.dayDeleted": "What you added for this day is deleted.",
+  "phone.body.dayDeleted": "What you added for {date} is deleted.",
   "phone.body.turnOff": "Turn off the calendar",
   "phone.body.pain": "Pain {pain} of 10",
   "phone.body.unit.days": "days",
@@ -35,6 +35,8 @@ export const phoneBody = {
   "phone.body.duePassed":
     "The estimated due date was {date}. We don't count the weeks any more. You can change the date or stop following this below.",
   "phone.body.basis.missing": "Choose the date that you know.",
+  // One that they left before it was saved. `phone.body.unsaved.open` stands below it.
+  "phone.body.checkIn.unsaved": "Your check-in isn't saved yet",
   // The line has 40 marks, and what it shows is said in one sentence.
   "phone.body.week": "Week {week}",
   "phone.body.weekSaid": "You are in week {week} of about 40.",

@@ -113,23 +113,26 @@ function Calendar({
           ))}
         </Rows>
       ) : null}
-      <EstimateLead estimate={estimate} />
-      <View style={styles.month}>
-        <Month
-          month={month}
-          onMonth={setMonth}
-          today={today}
-          days={days}
-          // The rule for the fertile days is a medical one that no doctor has reviewed.
-          estimate={estimate && { ...estimate, fertile: testersOnly ? estimate.fertile : null }}
-          unsaved={unsaved}
-          onOpen={open}
-        />
-        {estimate ? null : (
-          <Text variant="bodySmall" emphasis="secondary">
-            {t("en", "phone.body.none.how")}
-          </Text>
-        )}
+      {/* One part: on a small phone too, the week of today stands above the button. */}
+      <View style={styles.main}>
+        <EstimateLead estimate={estimate} />
+        <View style={styles.month}>
+          <Month
+            month={month}
+            onMonth={setMonth}
+            today={today}
+            days={days}
+            // The rule for the fertile days is a medical one that no doctor has reviewed.
+            estimate={estimate && { ...estimate, fertile: testersOnly ? estimate.fertile : null }}
+            unsaved={unsaved}
+            onOpen={open}
+          />
+          {estimate ? null : (
+            <Text variant="bodySmall" emphasis="secondary">
+              {t("en", "phone.body.none.how")}
+            </Text>
+          )}
+        </View>
       </View>
       <FertileDays estimate={estimate} />
       <Rows>
@@ -144,4 +147,4 @@ function Calendar({
   );
 }
 
-const styles = StyleSheet.create({ month: { gap: space.s5 } });
+const styles = StyleSheet.create({ main: { gap: space.s4 }, month: { gap: space.s5 } });

@@ -8,7 +8,8 @@ import {
 } from "@familia/domain";
 import { isConflict } from "@familia/sdk";
 import { space } from "@familia/tokens";
-import { useState } from "react";
+import { useIsFocused } from "@react-navigation/native";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
@@ -17,13 +18,14 @@ import { whyFailed } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
 import {
   Button,
-  Card,
   Fold,
   Lead,
   OneChoice,
   Part,
   Problem,
+  Row,
   Rows,
+  Said,
   SaveButton,
   SaveFoot,
   Screen,
@@ -31,6 +33,7 @@ import {
   Text,
   useLoad,
   WhenLoaded,
+  Whole,
 } from "../../ui";
 import { AskFirst } from "../cycle/parts/AskFirst";
 import { goneIsFine, useAsk } from "../cycle/parts/use-ask";
@@ -151,11 +154,13 @@ function All({
 function StartAnother({ form }: { form: StartForm }) {
   const hasDraft = useDrafts().all.has(dateDraft(null));
   return (
-    <Fold title={t("en", "phone.body.another")} mustOpen={hasDraft} holds={DATE_FIELDS}>
-      <Text>{t("en", "pregnancy.start.about")}</Text>
-      <DateQuestions form={form} />
-      <SaveButton form={form} label={t("en", "pregnancy.start.button")} />
-    </Fold>
+    <Whole>
+      <Fold title={t("en", "phone.body.another")} mustOpen={hasDraft} holds={DATE_FIELDS}>
+        <Text>{t("en", "pregnancy.start.about")}</Text>
+        <DateQuestions form={form} />
+        <SaveButton form={form} label={t("en", "pregnancy.start.button")} />
+      </Fold>
+    </Whole>
   );
 }
 
@@ -213,16 +218,18 @@ function Current({
     <>
       <View style={styles.now}>
         <Now {...{ dueDate, progress }} />
-        <Button label={t("en", "pregnancy.checkIn.title")} onPress={() => go.to("WeeksCheckIn")} />
         <LeftCheckIn pregnancyId={id} />
+        <Button label={t("en", "pregnancy.checkIn.title")} onPress={() => go.to("WeeksCheckIn")} />
       </View>
       <WarningSigns />
       <IfSomethingWorriesYou />
       <CommonlyOffered progress={progress} />
 
-      <Part title={t("en", "pregnancy.checkIns")}>
-        <CheckIns pregnancyId={id} />
-      </Part>
+      <Whole>
+        <Part title={t("en", "pregnancy.checkIns")}>
+          <CheckIns pregnancyId={id} />
+        </Part>
+      </Whole>
 
       <Part title={t("en", "pregnancy.settings")}>
         <HomeSwitch pregnancy={pregnancy} reload={reload} />
@@ -249,15 +256,20 @@ function ChangeDate({ pregnancy, onChange }: { pregnancy: Pregnancy; onChange: C
     onSaved: (said) => void onChange(said),
   });
   return (
-    <Fold title={t("en", "pregnancy.date.change")} mustOpen={hasDraft} holds={DATE_FIELDS}>
-      <DateQuestions form={form} before={before} />
-      {/* The page has its main button already. */}
-      <SaveButton form={form} label={t("en", "pregnancy.date.save")} look="second" />
-    </Fold>
+    <Whole>
+      <Fold title={t("en", "pregnancy.date.change")} mustOpen={hasDraft} holds={DATE_FIELDS}>
+        <DateQuestions form={form} before={before} />
+        {/* The page has its main button already. */}
+        <SaveButton form={form} label={t("en", "pregnancy.date.save")} look="second" />
+      </Fold>
+    </Whole>
   );
 }
 
-/** A check-in that they left before it was saved: that it isn't yet, and then how it ended. */
+/**
+ * A check-in that they left before it was saved: that it isn't yet, and then how it ended. It looks as
+ * a day of the calendar does then, and stands above the button that leads to the same form.
+ */
 function LeftCheckIn({ pregnancyId }: { pregnancyId: string }) {
   const go = useGo();
   const {
@@ -269,23 +281,30 @@ function LeftCheckIn({ pregnancyId }: { pregnancyId: string }) {
   const [isSaved, setIsSaved] = useState(false);
   useOnceSaved(busy, () => {
     setIsSaved(!problem);
-    say(problem?.message ?? t("en", "checkin.saved"));
+    // `Said` is read aloud by itself.
+    if (problem) say(problem.message);
   });
+  // Once they leave the page, it is no longer news.
+  const isHere = useIsFocused();
+  useEffect(() => {
+    if (!isHere) setIsSaved(false);
+  }, [isHere]);
 
   // Also one that they sent again as it was: nothing was typed then.
   if (values === undefined && !tried) {
-    return isSaved ? <Text strong>{t("en", "checkin.saved")}</Text> : null;
+    return <Said text={isSaved ? t("en", "checkin.saved") : null} />;
   }
   return (
-    <Card style={styles.card}>
-      <Text strong>{t("en", "cycle.day.unsaved")}</Text>
-      <Problem text={problem?.message ?? null} />
-      <Button
-        look="second"
-        label={t("en", "left.checkIn.page")}
-        onPress={() => go.to("WeeksCheckIn")}
-      />
-    </Card>
+    <View style={styles.left}>
+      <Rows>
+        <Row
+          title={t("en", "phone.body.checkIn.unsaved")}
+          note={t("en", "phone.body.unsaved.open")}
+          onPress={() => go.to("WeeksCheckIn")}
+        />
+      </Rows>
+      <Problem text={problem?.message ?? null} isUnsure={problem?.isUnsure ?? false} />
+    </View>
   );
 }
 
@@ -429,33 +448,35 @@ function Ended({
   }
 
   return (
-    <Part title={t("en", "phone.body.stopped", { date: endedAt ? dayOf(endedAt) : "" })}>
-      {canGoOn ? (
-        <>
-          <Button
-            look="second"
-            label={t("en", "phone.body.again")}
-            busy={busy}
-            onPress={() => void goOn()}
-          />
-          <Problem text={problem} />
-        </>
-      ) : null}
-      <Fold title={t("en", "pregnancy.ended.open")}>
-        {endReason ? (
-          <Text>
-            {t("en", "pregnancy.ended.reason", { reason: t("en", `pregnancy.end.${endReason}`) })}
-          </Text>
+    <Whole>
+      <Part title={t("en", "phone.body.stopped", { date: endedAt ? dayOf(endedAt) : "" })}>
+        {canGoOn ? (
+          <>
+            <Button
+              look="second"
+              label={t("en", "phone.body.again")}
+              busy={busy}
+              onPress={() => void goOn()}
+            />
+            <Problem text={problem} />
+          </>
         ) : null}
-        <CheckIns pregnancyId={id} isInFold />
-        <DeleteAll {...{ pregnancy, onChange, reload }} />
-      </Fold>
-    </Part>
+        <Fold title={t("en", "pregnancy.ended.open")}>
+          {endReason ? (
+            <Text>
+              {t("en", "pregnancy.ended.reason", { reason: t("en", `pregnancy.end.${endReason}`) })}
+            </Text>
+          ) : null}
+          <CheckIns pregnancyId={id} isInFold />
+          <DeleteAll {...{ pregnancy, onChange, reload }} />
+        </Fold>
+      </Part>
+    </Whole>
   );
 }
 
 const styles = StyleSheet.create({
   now: { gap: space.s5 },
   due: { gap: space.s1 },
-  card: { gap: space.s3 },
+  left: { gap: space.s3 },
 });

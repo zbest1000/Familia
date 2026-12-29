@@ -246,7 +246,7 @@ function Day({
                   }}
                   onDone={() => {
                     form.discard();
-                    sayNext(t("en", "phone.body.dayDeleted"));
+                    sayNext(t("en", "phone.body.dayDeleted", { date: nearDay }));
                     go.back();
                   }}
                 />

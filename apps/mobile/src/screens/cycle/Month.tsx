@@ -97,7 +97,7 @@ export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }
     ? null
     : { label: t("en", "phone.body.goToday"), onPress: () => goTo(thisMonth) };
   return (
-    <View style={styles.month}>
+    <View>
       <MonthHead
         title={titleOf(month)}
         before={{
@@ -109,7 +109,7 @@ export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }
         note={t("en", "phone.body.tapDay")}
       />
       {fitsWeek(width, fontScale) ? (
-        <>
+        <View style={styles.month}>
           <View style={styles.grid}>
             <Weekdays names={weekdayNames(start, inUtc({ weekday: "narrow" }))} />
             <Weeks>
@@ -125,9 +125,11 @@ export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }
               {t("en", "phone.body.tapDay")}
             </Text>
           ) : null}
-        </>
+        </View>
       ) : (
-        <DayList days={shown.filter(({ day }) => day <= today).reverse()} onOpen={onOpen} />
+        <View style={styles.month}>
+          <DayList days={shown.filter(({ day }) => day <= today).reverse()} onOpen={onOpen} />
+        </View>
       )}
     </View>
   );
@@ -226,9 +228,11 @@ function Legend({ days, isHere }: { days: readonly Shown[]; isHere: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  month: { gap: space.s4 },
+  // Close below the head, and what the signs mean close below the days: all of it should be seen
+  // at once, above the button.
+  month: { marginTop: space.s2, gap: space.s3 },
   // With 8 dp at each side, so that seven days are wide enough to press. `fitsWeek` counts it.
   grid: { marginHorizontal: -space.s2 },
-  legend: { flexDirection: "row", flexWrap: "wrap", columnGap: space.s5, rowGap: space.s2 },
+  legend: { flexDirection: "row", flexWrap: "wrap", columnGap: space.s5, rowGap: space.s1 },
   hint: { textAlign: "center" },
 });

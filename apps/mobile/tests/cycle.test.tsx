@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MainNavigator } from "../src/navigation/MainNavigator";
 import { unsavedDays } from "../src/screens/cycle/drafts";
-import { useRange } from "../src/screens/cycle/Estimates";
+import { EstimateLead, useRange } from "../src/screens/cycle/Estimates";
 import { hasNote, looksOf, marksOf, placeOf, weekStartIn } from "../src/screens/cycle/month-looks";
 import { fitsWeek, Meaning, MonthHead, Text, Week, Weeks } from "../src/ui";
 import { colors } from "../src/ui/looks";
@@ -17,6 +17,7 @@ import { colors } from "../src/ui/looks";
 import { button, close, press, pressablesWithoutNameOrRoom, root, show, words } from "./helpers";
 
 import type { CycleAnswers, CycleCalendar, CycleDay } from "@familia/domain";
+import type { ReactTestInstance } from "react-test-renderer";
 
 const { api, window } = vi.hoisted(() => ({
   api: {
@@ -478,6 +479,39 @@ describe("the month", () => {
     expect(weeks.size).toBeGreaterThan(1);
   });
 
+  it("stands close enough for the week of today to be above the button on a small phone", async () => {
+    Object.assign(window, { width: 360 });
+    // Today is in the fifth week.
+    vi.setSystemTime(new Date("2026-12-29T12:00:00"));
+    THREE_PERIODS.forEach(put);
+    await open();
+    const gapOf = (node: ReactTestInstance | null | undefined) =>
+      Number(flat(node?.props.style).gap ?? 0);
+    /** The nearest part of the page around it that has room between what is in it. */
+    const around = (node: ReactTestInstance | null): ReactTestInstance | null =>
+      !node || (typeof node.type === "string" && gapOf(node) > 0) ? node : around(node.parent);
+    const head = root().findByType(MonthHead);
+    const month = around(head.parent);
+    const all = around(month?.parent ?? null);
+    const lead = root().findByType(EstimateLead);
+    const inLead = lead.findAll((node) => typeof node.type === "string")[0];
+    const weeks = around(root().findByType(Weeks).parent);
+    const room = Number(
+      head
+        .findAll((node) => typeof node.type === "string")
+        .map((node) => flat(node.props.style).minHeight)
+        .find((high) => high !== undefined),
+    );
+    // The bars above it, the title with its line, and then the page, by the heights of its letters.
+    const clock = 24 + 56;
+    const title = 16 + 34 + 8 + 24 + 20;
+    const estimate = 24 + 4 + 42 + gapOf(inLead) + 2 * 24;
+    const top = clock + title + estimate + gapOf(all) + 48 + room - 8 - 4;
+    const days = top + Number(flat(weeks?.props.style).marginTop) + 18 + 4;
+    // A phone 808 high, without the button and the line for going back.
+    expect(days + 5 * 52).toBeLessThanOrEqual(808 - 101);
+  });
+
   it("explains only the signs of this month", async () => {
     THREE_PERIODS.forEach(put);
     await open({ testersOnly: true });
@@ -593,7 +627,9 @@ describe("one day", () => {
     await press("Delete this day");
     expect(words()).toContain("Delete what you added for this day?");
     await press("Delete this day");
-    expect(said).toHaveBeenLastCalledWith("What you added for this day is deleted.");
+    // On the page of a whole month "this day" would say nothing.
+    expect(said).toHaveBeenLastCalledWith("What you added for December 12 is deleted.");
+    expect(words()).toContain("What you added for December 12 is deleted.");
     expect(button("Saturday, December 12, 2026")).toBeTruthy();
   });
 
@@ -628,7 +664,7 @@ describe("one day", () => {
     // It is still there.
     await press("Look again");
     expect(words()).toContain("Delete what you added for this day?");
-    expect(said).not.toHaveBeenLastCalledWith("What you added for this day is deleted.");
+    expect(said).not.toHaveBeenLastCalledWith("What you added for December 20 is deleted.");
     // Closed while nobody knows: the page asks again, and says so if it gets no answer.
     api.getCycle.mockRejectedValueOnce(new Error("offline"));
     await press("Not now");
@@ -643,7 +679,7 @@ describe("one day", () => {
     there.days = [];
     await press("Look again");
     expect(api.deleteCycleDay).toHaveBeenCalledTimes(2);
-    expect(said).toHaveBeenLastCalledWith("What you added for this day is deleted.");
+    expect(said).toHaveBeenLastCalledWith("What you added for December 20 is deleted.");
     expect(words()).toContain("December 2026");
   });
 
@@ -742,6 +778,19 @@ describe("one day", () => {
     expect(isOn("Mood: Happy")).toBe(false);
     expect(isOn("Bleeding: Light")).toBe(true);
     expect(words()).not.toContain("Saved somewhere else");
+  });
+
+  it("does not say in red that nobody knows, also beside the question", async () => {
+    await clash();
+    await press("Save this day");
+    const unsure = "We don't know if this day was saved.";
+    api.saveCycleDay.mockRejectedValueOnce(new Error("offline"));
+    await press("Save this day");
+    expect(words()).toContain(unsure);
+    const [text] = root().findAll(
+      ({ type, props }) => String(type) === "Text" && String(props.children).startsWith(unsure),
+    );
+    expect(StyleSheet.flatten(text?.props.style)?.color).toBe(colors.text);
   });
 
   /** They chose "Happy", and what is there now was saved somewhere else meanwhile. */
@@ -866,6 +915,16 @@ describe("past cycles", () => {
     await openPast();
     expect(words()).toContain("No full cycle yet.");
     expect(words()).toContain("No period entered yet");
+    // The three values stand in the same place: below their names, because two have no room beside.
+    for (const value of ["Shown after two full cycles", "No period entered yet"]) {
+      const texts = root().findAll(
+        ({ type, props }) => String(type) === "Text" && props.children === value,
+      );
+      expect(texts.length).toBeGreaterThan(0);
+      for (const { props } of texts) {
+        expect(StyleSheet.flatten(props.style)?.textAlign).toBeUndefined();
+      }
+    }
     there.on = false;
     await back();
     expect(words()).toContain("Do you want a period calendar?");

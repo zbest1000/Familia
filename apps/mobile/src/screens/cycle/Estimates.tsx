@@ -84,7 +84,7 @@ export function EstimateLead({ estimate }: Pick<CycleSummary, "estimate">) {
   // One sentence for whoever hears it. For the eye, its day stands out.
   const [before, after] = said.split(date).map((part) => part.trim());
   return (
-    <View style={styles.few}>
+    <View style={styles.lead}>
       <View accessible accessibilityLabel={said} style={styles.lead}>
         {before ? <Text emphasis="secondary">{before}</Text> : null}
         {/* A long month would not fit on one line in the larger letters. */}

@@ -4,7 +4,7 @@
 import { t } from "@familia/copy";
 import { PREGNANCY_WARNING_SIGNS } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
-import { AccessibilityInfo, BackHandler } from "react-native";
+import { AccessibilityInfo, BackHandler, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,6 +14,7 @@ import { colors } from "../src/ui/looks";
 import {
   button,
   close,
+  keyboard,
   moved,
   press,
   pressablesWithoutNameOrRoom,
@@ -149,6 +150,9 @@ const line = () =>
     .findAll((node) => String(node.type) === "View" && node.props.accessibilityRole === "image")
     .map((node) => String(node.props.accessibilityLabel))
     .filter((label) => label.includes("week"));
+const texts = () => root().findAll((node) => String(node.type) === "Text");
+const colorOf = (text: string) =>
+  StyleSheet.flatten(texts().find(({ props }) => props.children === text)?.props.style)?.color;
 const WORRY = "If something worries you, call your doctor.";
 
 describe("following one", () => {
@@ -190,6 +194,24 @@ describe("following one", () => {
       "Where you are today\nWeek 12\n12 weeks and 3 days. First trimester\nEstimated due date: July 9, 2027",
     );
     expect(words()).toContain("This is an estimate, not an exact date.");
+  });
+
+  it("says what is wrong with the date at its boxes alone, with large text and the keyboard", async () => {
+    all = [];
+    await setPhone({ width: 360, fontScale: 2 });
+    await open();
+    await press("Which date do you know?: My due date");
+    await typeDate("Due date", ["2028", "7", "9"]);
+    await keyboard("there");
+    await press("Start");
+    const WRONG = "This due date is more than 40 weeks away. Check it.";
+    // Nothing between it and the button repeats it, or takes the room of the boxes.
+    expect(words().split(WRONG)).toHaveLength(2);
+    expect(words()).not.toContain("Look at:");
+    expect(moved.focused.at(-1)).toMatch(/^Due date/);
+    await keyboard("gone");
+    expect(words()).toContain("Look at: Due date\nStart");
+    expect(words()).toContain(WRONG);
   });
 
   it("shows the one that they follow already", async () => {
@@ -302,6 +324,9 @@ describe("ending and deleting it", () => {
     expect(words()).not.toContain("The baby's movement stops or slows down");
     await press("Check-ins and choices");
     expect(words()).toContain("You chose: The pregnancy ended");
+    // Its days are closed rows, as on the page of one that goes on.
+    expect(words()).not.toContain("Feeling: Good");
+    await press("December 27, 2026, Good");
     expect(words()).toContain("Feeling: Good");
     await press("Follow it again");
     expect(api.updatePregnancy).toHaveBeenLastCalledWith("p1", { end: null });
@@ -499,6 +524,8 @@ describe("what no doctor has reviewed", () => {
 });
 
 describe("the check-in", () => {
+  /** The row of one that they left before it was saved. */
+  const LEFT = "Your check-in isn't saved yet, Open it to save it.";
   const openCheckIn = async (me = {}) => {
     await open(me);
     await press("How are you today?");
@@ -597,8 +624,11 @@ describe("the check-in", () => {
     expect(words()).toContain("Saved somewhere else: Feeling: Good. Walked");
     await press("How do you feel?: Okay");
     await back();
-    expect(words()).toContain("Not saved yet");
-    await press("Go to your check-in");
+    // Above the button that leads to the same form.
+    expect(words()).toContain(
+      "Your check-in isn't saved yet\nOpen it to save it.\nHow are you today?",
+    );
+    await press(LEFT);
     expect(words()).toContain("This day's check-in was changed in another place");
     expect(words()).toContain("Saved somewhere else: Feeling: Good. Walked");
     // No other button that saves.
@@ -697,13 +727,15 @@ describe("the check-in", () => {
     await openCheckIn();
     const { saved } = await saveSlowly();
     await back();
-    expect(words()).toContain("Not saved yet\nGo to your check-in");
+    expect(words()).toContain(
+      "Your check-in isn't saved yet\nOpen it to save it.\nHow are you today?",
+    );
     expect(words()).toContain("There are no check-ins yet.");
     await saved();
     await vi.waitFor(() => expect(words()).toContain("December 28, 2026\nGood"));
     expect(words()).toContain("Your check-in is saved.");
     expect(said).toHaveBeenLastCalledWith("Your check-in is saved.");
-    expect(words()).not.toMatch(/Not saved yet|no check-ins yet/);
+    expect(words()).not.toMatch(/isn't saved yet|no check-ins yet/);
   });
 
   it("says that it is not saved also if they left before that", async () => {
@@ -712,24 +744,28 @@ describe("the check-in", () => {
     await back();
     await failed(new Error("offline"));
     const why = "We don't know if your check-in was saved. You can save it again.";
-    expect(words()).toContain(`Not saved yet\n${why}\nGo to your check-in`);
+    expect(words()).toContain(
+      `Your check-in isn't saved yet\nOpen it to save it.\n${why}\nHow are you today?`,
+    );
     expect(said).toHaveBeenLastCalledWith(why);
+    // Nobody knows, so it is no mistake, and not in red.
+    expect(colorOf(why)).toBe(colors.text);
     // Not what they answered: someone else may see the screen.
     expect(words()).not.toContain("Good");
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
-    await press("Go to your check-in");
+    await press(LEFT);
     expect(isOn("How do you feel?: Good")).toBe(true);
     await press("Save check-in");
     expect(words()).toContain("Your check-in is saved.");
     await press("Done");
-    expect(words()).not.toContain("Not saved yet");
+    expect(words()).not.toContain("isn't saved yet");
   });
 
   it("says that it is saved if they opened it again while it saved", async () => {
     await openCheckIn();
     const { saved } = await saveSlowly();
     await back();
-    await press("Go to your check-in");
+    await press(LEFT);
     expect(button("How do you feel?: Good").props.disabled).toBe(true);
     await saved();
     // No empty form: saving that one would be refused, because of their own check-in.
@@ -766,7 +802,7 @@ describe("the check-in", () => {
     await press("Delete these weeks and check-ins");
     await press("Delete these weeks and check-ins");
     expect(words()).toContain("The weeks and check-ins are deleted.");
-    expect(words()).not.toContain("Not saved yet");
+    expect(words()).not.toContain("isn't saved yet");
     expect(said).not.toHaveBeenCalledWith("Your check-in is saved.");
   });
 
@@ -852,6 +888,56 @@ describe("the list of check-ins", () => {
     expect(api.deletePregnancyCheckIn).toHaveBeenCalledWith("p1", "c-2026-12-27");
     expect(words()).toContain("The check-in is deleted.");
     expect(words()).not.toContain("Long day");
+  });
+
+  it("never begins a line with the dot between two things", async () => {
+    checkIns = [checkIn("2026-12-27", { feeling: "good", pain: 3, note: "Long day" })];
+    await open();
+    // The dot can't be parted from what stands before it.
+    expect(texts().map(({ props }) => props.children)).toContain(
+      "Good\u00a0\u00b7 Pain 3 of 10\u00a0\u00b7 With a note",
+    );
+  });
+
+  it("goes to the word that one is deleted, wherever they were in the list", async () => {
+    checkIns = [checkIn("2026-12-27", { feeling: "good" }), checkIn("2026-12-26", { pain: 2 })];
+    await open();
+    await press("December 26, 2026, Pain 2 of 10");
+    moved.y = 900;
+    moved.scrolledTo = [];
+    await press("Delete the check-in of December 26, 2026");
+    expect(moved.scrolledTo).toEqual([]);
+    await press("Delete");
+    expect(words()).toContain("Your check-ins\nThe check-in is deleted.");
+    expect(moved.scrolledTo.at(-1)).toBe(900 - 12);
+  });
+
+  it("is rows without a frame of their own once it ended", async () => {
+    all = [pregnancy({ endedAt: "2026-12-28T12:00:00.000Z" })];
+    checkIns = [
+      checkIn("2026-12-27", { feeling: "good", note: "Long day", tellDoctor: true }),
+      checkIn("2026-12-26", { pain: 2 }),
+    ];
+    await open();
+    await press("Check-ins and choices");
+    expect(words()).toContain(
+      "December 27, 2026\nGood \u00b7 With a note \u00b7 To tell my doctor\nDecember 26, 2026\nPain 2 of 10",
+    );
+    expect(words()).not.toMatch(/Long day|Tell my doctor\n/);
+    const frames = () =>
+      root().findAll(
+        ({ type, props }) =>
+          String(type) === "View" && StyleSheet.flatten(props.style)?.overflow === "hidden",
+      ).length;
+    const before = frames();
+    const DAY = "December 27, 2026, Good, With a note, To tell my doctor";
+    expect(button(DAY).props.accessibilityState).toEqual({ expanded: false });
+    await press(DAY);
+    expect(words()).toContain("Feeling: Good\nLong day\nTell my doctor");
+    await press("Check-ins and choices");
+    // The one frame is that of the fold itself.
+    expect(frames()).toBe(before);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
 
   it("shows the newest first and the rest with one tap", async () => {
