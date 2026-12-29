@@ -49,6 +49,15 @@ const FAMILY_API = [
   ["DELETE", `/api/blocks/${ID}`],
   ["GET", "/api/notices"],
   ["POST", `/api/notices/${ID}/seen`],
+  ["GET", "/api/sharing"],
+  ["PUT", "/api/sharing/family"],
+  ["PUT", "/api/sharing/person"],
+  ["POST", "/api/sharing/stop"],
+  ["GET", "/api/sharing/sensitive"],
+  ["POST", "/api/sharing/preview"],
+  ["GET", "/api/sharing/views"],
+  ["GET", "/api/sharing/with-me"],
+  ["POST", "/api/sharing/read"],
 ] as const;
 
 /** What the page gets from the site's own /api, in full. */
@@ -246,7 +255,7 @@ test.describe("off", () => {
         const unknown = await call(
           page,
           method,
-          path.replace(/family|families|blocks|notices/, "nothing"),
+          path.replace(/family|families|blocks|notices|sharing/, "nothing"),
         );
         expect(unknown[0]).toBe(404);
         expect(await call(page, method, path), `${method} ${path}`).toEqual(unknown);

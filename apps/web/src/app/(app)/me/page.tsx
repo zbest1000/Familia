@@ -23,13 +23,20 @@ const MY_ACCOUNT: LinkListItem[] = [
   { href: "/audit", name: "nav.activity", about: "me.activity.about" },
 ];
 
+/** Only with family features on. */
+const MY_SHARING: LinkListItem = {
+  href: "/family/sharing",
+  name: "sharing.title",
+  about: "sharing.about",
+};
+
 export default function MePage() {
-  const { signOut } = useSession();
+  const { signOut, familyEnabled } = useSession();
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
       <Heading level={1}>{t("en", "nav.me")}</Heading>
       <LinkList items={MY_HEALTH} />
-      <LinkList items={MY_ACCOUNT} />
+      <LinkList items={familyEnabled ? [MY_SHARING, ...MY_ACCOUNT] : MY_ACCOUNT} />
       <Heading level={2} className="mb-1 mt-8 !text-xl">
         {t("en", "support.title")}
       </Heading>

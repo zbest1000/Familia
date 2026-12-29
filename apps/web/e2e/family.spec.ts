@@ -163,7 +163,8 @@ test("two people whom an invite connected become a family once both agree", asyn
   expect(before).toContain("It shares no health records.");
   expect(before).not.toMatch(SHARING);
   // Nothing that says how old the other is, or what they said about each other.
-  expect((await page.locator("main").getByRole("listitem").innerText()).split(/\n+/)).toEqual([
+  const asked = page.locator("main").getByRole("listitem").filter({ hasText: "Grace" });
+  expect((await asked.innerText()).split(/\n+/)).toEqual([
     "Grace",
     "Name of the family: Family",
     "Agree",

@@ -121,6 +121,7 @@ const FORMS = {
   "lib/records/record-page.tsx": 1,
   "lib/scan-code.tsx": 1,
   "lib/session.tsx": 1,
+  "lib/sharing/kinds-form.tsx": 1, // for a family and for one person
 };
 
 test("a new form or dialog is added to the test below", () => {
@@ -576,6 +577,19 @@ for (const width of [375, 320]) {
     await button(/^Block /).click();
     await page.getByText("What a block can't hide").click();
     await check("the question before blocking");
+    await page.goto("/family/sharing");
+    await button(/^Choose for /)
+      .first()
+      .click();
+    await check("what to share with a family");
+    await button("Cancel").click();
+    await button(/^Choose for /)
+      .last()
+      .click();
+    await button("Show my sensitive records").click();
+    await expect(button("Hide them")).toBeVisible();
+    await expect(page.getByText("Loading…")).toHaveCount(0);
+    await check("what to share with one person");
     await other.goto(family.url);
     await settled(other);
     await button("Ask to join", other).click();
