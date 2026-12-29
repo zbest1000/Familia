@@ -19,6 +19,13 @@ const text = (key: string, values?: Record<string, string | number>) =>
 export const nameOf = ({ rule, name }: Checkup): string =>
   name ?? text(`checkups.rule.${rule}.name`);
 
+/**
+ * The address of a source, which goes on in the next line after a "/" or a "-", and not inside of a
+ * word. Only to look at: give the address itself to a screen reader.
+ */
+export const addressToRead = (address: string): string =>
+  address.replace(/[/-]/g, (sign) => `${sign}\u200b`);
+
 /** Our words about it are a suggestion too, and never stand without their source. */
 export const aboutOf = ({ rule, sources }: Checkup): string | null =>
   rule && sources.length > 0 ? text(`checkups.rule.${rule}.about`) : null;

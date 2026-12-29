@@ -20,6 +20,7 @@ import { useRef, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
+import { nameOf } from "../../lib/me/checkups";
 import { whyNotWhole, whyWrongText } from "../../lib/me/fields";
 import { useForm, type Form } from "../../lib/use-form";
 import {
@@ -33,6 +34,7 @@ import {
   Text,
   TextField,
   useBack,
+  Whole,
 } from "../../ui";
 
 import { FormTitle } from "./care-parts";
@@ -104,12 +106,14 @@ function useCheckupForm(
 }
 
 function Frame({
+  checkup,
   title,
   hint,
   form,
   onClose,
   children,
 }: {
+  checkup: Checkup;
   title: CopyKey;
   hint?: CopyKey;
   form: Form<Values>;
@@ -122,22 +126,24 @@ function Frame({
     return true;
   });
   return (
-    <View style={styles.form}>
-      <FormTitle>{t("en", title)}</FormTitle>
-      {hint ? (
-        <Text variant="bodySmall" emphasis="secondary">
-          {t("en", hint)}
-        </Text>
-      ) : null}
-      {children}
-      <SaveButton form={form} label={t("en", "action.save")} />
-      <Button
-        look="quiet"
-        label={t("en", "action.cancel")}
-        disabled={form.busy}
-        onPress={onClose}
-      />
-    </View>
+    <Whole>
+      <View style={styles.form}>
+        <FormTitle of={nameOf(checkup)}>{t("en", title)}</FormTitle>
+        {hint ? (
+          <Text variant="bodySmall" emphasis="secondary">
+            {t("en", hint)}
+          </Text>
+        ) : null}
+        {children}
+        <SaveButton form={form} label={t("en", "action.save")} />
+        <Button
+          look="quiet"
+          label={t("en", "action.cancel")}
+          disabled={form.busy}
+          onPress={onClose}
+        />
+      </View>
+    </Whole>
   );
 }
 
@@ -176,7 +182,7 @@ export function DoneForm({ checkup, ...props }: FormProps & { checkup: Checkup }
   });
   const { values, set, busy } = form;
   return (
-    <Frame title="checkups.done.title" form={form} onClose={onClose}>
+    <Frame checkup={checkup} title="checkups.done.title" form={form} onClose={onClose}>
       <DateField
         name="on"
         quick
@@ -280,6 +286,7 @@ export function NextForm({ checkup, ...props }: FormProps & { checkup: Checkup }
   });
   return (
     <Frame
+      checkup={checkup}
       title="checkups.change.title"
       {...(checkup.sources.length > 0 && { hint: "checkups.change.hint" as const })}
       form={form}

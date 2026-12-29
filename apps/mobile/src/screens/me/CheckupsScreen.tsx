@@ -9,6 +9,7 @@ import { StyleSheet, View } from "react-native";
 import { api } from "../../lib/api";
 import {
   aboutOf,
+  addressToRead,
   everyInWords,
   hearAdded,
   isUnanswered,
@@ -35,11 +36,13 @@ import {
   Text,
   useLargeText,
   WhenLoaded,
+  Whole,
   type TagLook,
   InRows,
 } from "../../ui";
+import { VERY_LARGE } from "../../ui/Row";
 
-import { AskQuietly, CareFold, Line, SaidHere, useHasDraft, useWhenLeft } from "./care-parts";
+import { AskQuietly, CareFold, Lines, SaidHere, useHasDraft, useWhenLeft } from "./care-parts";
 import { AddForm, DoneForm, NextForm, whyRefused } from "./CheckupForms";
 import { Folded, styles } from "./parts";
 
@@ -62,9 +65,13 @@ const INTRO = {
 /** Where on the screen something is said: at a checkup by its id, or at one of these. */
 type Place = string;
 const [TOP, SEXUAL] = ["#top", "#sexual"];
+type Asked = "isSexuallyActive" | "hasHigherChance";
+/** At a question about sexual health, which stands below all of those checkups. */
+const atQuestion = (name: Asked): Place => `${SEXUAL}:${name}`;
 /** Takes the list as it is after a change, what to say about it, and where. */
 type OnChanged = (checkups: Checkups, said: CopyKey, place: Place) => void;
-type Said = { text: string; place: Place } | null;
+/** `turn` is another one each time: two dates can be removed one after the other. */
+type Said = { text: string; place: Place; turn: number } | null;
 
 type Params = {
   /** The page where one is added, for the list with this name. Without it, a list. */
@@ -117,6 +124,7 @@ function ListPage() {
   /** The newer of the two: what was loaded, or the answer to a change here. */
   const [changed, setChanged] = useState<{ from: Checkups; to: Checkups } | null>(null);
   const [said, setSaid] = useState<Said>(null);
+  const turn = useRef(0);
   /** How many were added here. The list begins anew with each, at the new one. */
   const [added, setAdded] = useState(0);
   const { data, failed } = loaded;
@@ -130,7 +138,8 @@ function ListPage() {
   const canAdd = list ? !isEmpty(list) : !failed;
   const onChanged: OnChanged = (checkups, text, place) => {
     if (data) setChanged({ from: data, to: checkups });
-    setSaid({ text: t("en", text), place });
+    turn.current++;
+    setSaid({ text: t("en", text), place, turn: turn.current });
   };
   const hear = useRef((_: Checkups) => {});
   hear.current = (next) => {
@@ -231,7 +240,7 @@ function All({
     onChanged(next, text, place);
   };
   const saidAt = (place: Place) =>
-    said?.place === place ? <SaidHere key={said.text} text={said.text} /> : null;
+    said?.place === place ? <SaidHere key={said.turn} text={said.text} /> : null;
 
   /** `isSaid`: the title above them says their status. */
   const lines = (some: Checkup[], isSaid = false) =>
@@ -358,7 +367,7 @@ function All({
       <SexualHealth
         all={all}
         covered={lines(covered)}
-        said={saidAt(SEXUAL)}
+        saidAt={saidAt}
         isOpen={groups.includes(SEXUAL)}
         onOpen={(isOpen) => {
           onQuiet();
@@ -380,9 +389,6 @@ function All({
     </>
   );
 }
-
-const Lines = ({ children }: { children: ReactNode[] }) =>
-  children.map((one, at) => <Line key={at}>{one}</Line>);
 
 /** Its status, or the day that it is planned for. Nothing here is red: late is no danger. */
 function tagOf(
@@ -533,13 +539,21 @@ function Why({ checkup }: { checkup: Checkup }) {
         ))}
       </View>
       <View style={styles.line}>
-        {sources.map(({ organization, url, date }) => (
-          // Not a link: the app doesn't lead to other sites.
-          <Text key={url} variant="bodySmall" emphasis="secondary">
-            {t("en", "checkups.source", { organization, year: date.slice(0, 4) })}{" "}
-            {url.replace("https://", "")}
-          </Text>
-        ))}
+        {sources.map(({ organization, url, date }) => {
+          const source = t("en", "checkups.source", { organization, year: date.slice(0, 4) });
+          const address = url.replace("https://", "");
+          return (
+            // Not a link: the app doesn't lead to other sites.
+            <Text
+              key={url}
+              variant="bodySmall"
+              emphasis="secondary"
+              accessibilityLabel={`${source} ${address}`}
+            >
+              {source} {addressToRead(address)}
+            </Text>
+          );
+        })}
         {isReviewed ? null : (
           <Text variant="bodySmall" strong>
             {t("en", "checkups.notReviewed")}
@@ -571,7 +585,7 @@ function More({
 }) {
   const dates = useDates();
   const isLarge = useLargeText();
-  const { busy, problem, send } = useSend();
+  const { busy, problem, isUnsure, send } = useSend();
   const { id, isHidden, done, section } = checkup;
   const name = nameOf(checkup);
   const again = (err: unknown) =>
@@ -650,7 +664,7 @@ function More({
           />
         ) : null}
       </View>
-      <Problem text={problem} />
+      <Problem {...{ text: problem, isUnsure }} />
     </>
   );
 }
@@ -659,17 +673,19 @@ function More({
 function useSend() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [isUnsure, setUnsure] = useState(false);
   async function send(request: () => Promise<Checkups>, onSaved: (all: Checkups) => void) {
     setBusy(true);
     setProblem(null);
     try {
       onSaved(await request());
     } catch (err) {
+      setUnsure(mayHaveWorked(err));
       setProblem((await whyRefused(err)) ?? whyNotChanged(err));
     }
     setBusy(false);
   }
-  return { busy, problem, send };
+  return { busy, problem, isUnsure, send };
 }
 
 const ANSWERS = [
@@ -684,7 +700,7 @@ const ANSWERS = [
 function SexualHealth({
   all,
   covered,
-  said,
+  saidAt,
   isOpen,
   onOpen,
   onChanged,
@@ -693,22 +709,24 @@ function SexualHealth({
   all: Checkups;
   /** Others that are covered too, which stand in the same frame. */
   covered: ReactNode[];
-  said: ReactNode;
+  saidAt: (place: Place) => ReactNode;
   isOpen: boolean;
   onOpen: (isOpen: boolean) => void;
   onChanged: OnChanged;
   children: ReactNode[][];
 }) {
-  const { busy, problem, send } = useSend();
+  const isVeryLarge = useLargeText(VERY_LARGE);
+  const { busy, problem, isUnsure, send } = useSend();
   const { isOn, isSexuallyActive, hasHigherChance } = all.sexualHealth;
   const title = t("en", "checkups.sexual.title");
-  const choose = (changes: SexualHealthChanges, text: CopyKey) =>
+  const said = saidAt(SEXUAL);
+  const choose = (changes: SexualHealthChanges, text: CopyKey, place: Place = SEXUAL) =>
     void send(
       () => api.chooseCheckups(changes),
       (checkups) => {
         // They asked for it now, or don't want it any more.
         if (changes.isOn !== undefined) onOpen(changes.isOn);
-        onChanged(checkups, text, SEXUAL);
+        onChanged(checkups, text, place);
       },
     );
   const turn = (
@@ -725,24 +743,26 @@ function SexualHealth({
     return (
       <>
         {covered.length > 0 ? <Rows>{covered}</Rows> : null}
-        <Part title={title}>
-          {said}
-          <Text>{t("en", "checkups.sexual.offer")}</Text>
-          {turn}
-          <Problem text={problem} />
-        </Part>
+        {/* What is said is seen together with the title. */}
+        <Whole>
+          <Part title={title}>
+            {said}
+            <Text>{t("en", "checkups.sexual.offer")}</Text>
+            {turn}
+            <Problem {...{ text: problem, isUnsure }} />
+          </Part>
+        </Whole>
       </>
     );
   }
-  const question = (
-    name: "isSexuallyActive" | "hasHigherChance",
-    label: CopyKey,
-    answer: boolean | null,
-    hint?: CopyKey,
-  ) => {
-    const answered = (next: boolean | null) => choose({ [name]: next }, "checkups.sexual.saved");
+  const question = (name: Asked, label: CopyKey, answer: boolean | null, hint?: CopyKey) => {
+    const place = atQuestion(name);
+    const answered = (next: boolean | null) =>
+      choose({ [name]: next }, "checkups.sexual.saved", place);
+    const saved = saidAt(place);
     return (
-      <View>
+      // What was saved is seen together with its question, and not with the title of the card.
+      <Whole>
         <OneChoice<boolean>
           label={t("en", label)}
           hint={hint && t("en", hint)}
@@ -751,6 +771,7 @@ function SexualHealth({
           onChange={(next) => answered(next ?? null)}
           disabled={busy}
         />
+        {saved ? <View style={own.saved}>{saved}</View> : null}
         {answer === null ? null : (
           <Button
             look="quiet"
@@ -760,9 +781,11 @@ function SexualHealth({
             onPress={() => answered(null)}
           />
         )}
-      </View>
+      </Whole>
     );
   };
+  const block = [own.block, isVeryLarge && own.close];
+  const lines = children.flat();
   return (
     <Rows>
       {covered}
@@ -775,9 +798,9 @@ function SexualHealth({
         onOpen={onOpen}
         flush
       >
-        {said ? <View style={own.block}>{said}</View> : null}
-        <Lines>{children.flat()}</Lines>
-        <View style={own.block}>
+        {said ? <View style={block}>{said}</View> : null}
+        <Lines>{lines}</Lines>
+        <View style={[block, lines.length > 0 && own.under]}>
           {all.suggestions === "shown" ? (
             <>
               {question("isSexuallyActive", "checkups.sexual.active", isSexuallyActive)}
@@ -789,7 +812,7 @@ function SexualHealth({
               )}
             </>
           ) : null}
-          <Problem text={problem} />
+          <Problem {...{ text: problem, isUnsure }} />
           <View style={styles.line}>
             {turn}
             <Text variant="bodySmall" emphasis="secondary">
@@ -806,5 +829,9 @@ const own = StyleSheet.create({
   date: { borderBottomWidth: 1, borderBottomColor: colors.hairline, paddingVertical: space.s1 },
   beside: { flexDirection: "row", alignItems: "center", gap: space.s3 },
   words: { flex: 1 },
+  saved: { paddingTop: space.s3 },
   block: { gap: space.s5, padding: space.s4 },
+  // As the lines of `CareFold`.
+  close: { paddingHorizontal: space.s3 },
+  under: { borderTopWidth: 1, borderTopColor: colors.hairline },
 });

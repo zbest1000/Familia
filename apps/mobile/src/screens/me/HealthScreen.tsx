@@ -65,6 +65,7 @@ import {
   useFocus,
   useLargeText,
   WhenLoaded,
+  Whole,
   type Choice,
   cursor,
 } from "../../ui";
@@ -73,11 +74,12 @@ import {
   AskQuietly,
   CareFold,
   FormTitle,
+  SaidHere,
   useFirstQuestion,
   useHasDraft,
   useWhenLeft,
 } from "./care-parts";
-import { Known, Said, styles } from "./parts";
+import { Known, styles } from "./parts";
 
 /** How many records there are that "I have none" can't stand beside. */
 type Records = Record<"allergies" | "medications" | "conditions", number>;
@@ -287,7 +289,10 @@ function Questions({ health, reload }: Pick<Shared, "health" | "reload">) {
             {name === "relatives" ? <Relatives {...shared} /> : null}
             {part.questions.map((one, at) => (
               <View key={one} style={at > 0 || name === "relatives" ? own.next : undefined}>
-                <Question question={one} {...shared} />
+                {/* What was saved is seen together with its question. */}
+                <Whole>
+                  <Question question={one} {...shared} />
+                </Whole>
               </View>
             ))}
             {name === "basics" ? <Bmi answers={answers} /> : null}
@@ -405,7 +410,7 @@ function Question({ question, health, reload, asked, setAsked }: Shared & { ques
           }}
         />
       </View>
-      <Said text={note} />
+      {note ? <SaidHere text={note} /> : null}
       {ended ? <Ended statement={ended} reload={reload} /> : null}
     </View>
   );
@@ -1009,7 +1014,7 @@ function Relatives({ health, reload, asked, setAsked }: Shared) {
   return (
     <>
       <Text>{t("en", "health.relatives.hint")}</Text>
-      <Said text={said} />
+      {said ? <SaidHere text={said} /> : null}
       {familyHistory.length > 0 ? (
         <View>
           {familyHistory.map((entry) => (
@@ -1077,7 +1082,8 @@ function RemoveRelative({
     <AskQuietly
       open={t("en", "health.relatives.remove")}
       label={t("en", "health.relatives.removeOne", { entry: name })}
-      title={t("en", "health.relatives.removeSure")}
+      title={t("en", "phone.care.relative.remove")}
+      text={t("en", "record.removeAbout")}
       yes={t("en", "health.relatives.remove")}
       no={t("en", "record.removeNo")}
       disabled={disabled}
@@ -1169,52 +1175,57 @@ function RelativeForm({
     return true;
   });
   return (
-    <View style={own.form}>
-      <FormTitle>{t("en", entry ? "health.relatives.edit" : "health.relatives.add")}</FormTitle>
-      <OneChoice<Relative>
-        name="relative"
-        label={t("en", "health.relatives.who")}
-        choices={RELATIVES.map((value) => ({ value, label: t("en", `health.relative.${value}`) }))}
-        value={values.relative}
-        onChange={(relative) => set({ relative: relative ?? null })}
-        problem={form.problemOf("relative")}
-        disabled={busy}
-      />
-      <OneChoice<FamilyCondition>
-        name="condition"
-        label={t("en", "health.relatives.which")}
-        choices={CANCERS.map((value) => ({ value, label: t("en", `health.relative.${value}`) }))}
-        value={values.condition}
-        onChange={(condition) => set({ condition: condition ?? null })}
-        problem={form.problemOf("condition")}
-        disabled={busy}
-      />
-      <TypedField
-        name="age"
-        label="health.relatives.age"
-        hint="health.relatives.ageHint"
-        isNumber
-        value={values.age}
-        onChange={(next) => set({ age: next })}
-        problem={form.problemOf("age")}
-        disabled={busy}
-      />
-      <SaveButton form={form} label={t("en", "action.save")} />
-      <View style={styles.buttons}>
-        <Button look="quiet" label={t("en", "action.cancel")} disabled={busy} onPress={onClose} />
-        {entry ? (
-          <RemoveRelative
-            entry={entry}
-            disabled={busy}
-            onLook={onLook}
-            onRemoved={() => {
-              form.discard();
-              void onDone(t("en", "health.relatives.removed"));
-            }}
-          />
-        ) : null}
+    <Whole>
+      <View style={own.form}>
+        <FormTitle>{t("en", entry ? "health.relatives.edit" : "health.relatives.add")}</FormTitle>
+        <OneChoice<Relative>
+          name="relative"
+          label={t("en", "health.relatives.who")}
+          choices={RELATIVES.map((value) => ({
+            value,
+            label: t("en", `health.relative.${value}`),
+          }))}
+          value={values.relative}
+          onChange={(relative) => set({ relative: relative ?? null })}
+          problem={form.problemOf("relative")}
+          disabled={busy}
+        />
+        <OneChoice<FamilyCondition>
+          name="condition"
+          label={t("en", "health.relatives.which")}
+          choices={CANCERS.map((value) => ({ value, label: t("en", `health.relative.${value}`) }))}
+          value={values.condition}
+          onChange={(condition) => set({ condition: condition ?? null })}
+          problem={form.problemOf("condition")}
+          disabled={busy}
+        />
+        <TypedField
+          name="age"
+          label="health.relatives.age"
+          hint="health.relatives.ageHint"
+          isNumber
+          value={values.age}
+          onChange={(next) => set({ age: next })}
+          problem={form.problemOf("age")}
+          disabled={busy}
+        />
+        <SaveButton form={form} label={t("en", "action.save")} />
+        <View style={styles.buttons}>
+          <Button look="quiet" label={t("en", "action.cancel")} disabled={busy} onPress={onClose} />
+          {entry ? (
+            <RemoveRelative
+              entry={entry}
+              disabled={busy}
+              onLook={onLook}
+              onRemoved={() => {
+                form.discard();
+                void onDone(t("en", "health.relatives.removed"));
+              }}
+            />
+          ) : null}
+        </View>
       </View>
-    </View>
+    </Whole>
   );
 }
 

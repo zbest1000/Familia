@@ -574,6 +574,13 @@ describe("what was brought in", () => {
       expect(words()).toContain(line);
     }
     expect(words()).not.toMatch(/normal|good|bad|healthy|too (low|high)/i);
+    // In one box with the first day, and not alone between two parts of the page.
+    const from = root().find(
+      ({ type, props }) => String(type) === "Text" && props.children === "From Health Connect",
+    );
+    let box = from.parent;
+    while (box && String(box.type) !== "View") box = box.parent;
+    expect(box?.findAll(({ props }) => props.title === "14 May 2026")).not.toEqual([]);
   });
 
   it("says at each day where it is from, if that is not the same", async () => {

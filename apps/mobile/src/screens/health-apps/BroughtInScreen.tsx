@@ -1,5 +1,7 @@
 import { t } from "@familia/copy";
+import { space } from "@familia/tokens";
 import { useState } from "react";
+import { View } from "react-native";
 
 import { api } from "../../lib/api";
 import { useLocale } from "../../lib/signed-in";
@@ -58,21 +60,23 @@ export function BroughtInScreen() {
                   </Facts>
                 </Part>
               ) : null}
-              {/* Said once, if it is the same for all days. */}
-              {one && others.length === 0 ? (
-                <Text variant="bodySmall" emphasis="secondary">
-                  {from(one)}
-                </Text>
-              ) : null}
-              {byDay(days).map(({ day, app, numbers }) => (
-                <Part key={`${day} ${app}`} title={dayInWords(locale, day)}>
-                  <Facts>
-                    {numbersInWords(locale, numbers).map((line) => (
-                      <Fact key={line.name} {...line} />
-                    ))}
-                  </Facts>
-                  {others.length > 0 ? <Closing>{from(app)}</Closing> : null}
-                </Part>
+              {byDay(days).map(({ day, app, numbers }, at) => (
+                <View key={`${day} ${app}`} style={{ gap: space.s2 }}>
+                  {/* Said once, right above the first of them, if it is the same for all days. */}
+                  {at === 0 && one && others.length === 0 ? (
+                    <Text variant="bodySmall" emphasis="secondary">
+                      {from(one)}
+                    </Text>
+                  ) : null}
+                  <Part title={dayInWords(locale, day)}>
+                    <Facts>
+                      {numbersInWords(locale, numbers).map((line) => (
+                        <Fact key={line.name} {...line} />
+                      ))}
+                    </Facts>
+                    {others.length > 0 ? <Closing>{from(app)}</Closing> : null}
+                  </Part>
+                </View>
               ))}
               {sync ? (
                 <DeleteAll

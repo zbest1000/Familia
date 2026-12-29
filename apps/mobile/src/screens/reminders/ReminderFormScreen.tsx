@@ -15,6 +15,7 @@ import { api } from "../../lib/api";
 import { keepTime } from "../../lib/one-line";
 import {
   readValues,
+  saysTheSame,
   timeToShow,
   typedClock,
   valuesOf,
@@ -276,7 +277,10 @@ function Delete({
   );
 }
 
-/** A typed time. It says how it was understood, as 8:00 is not in the evening. */
+/**
+ * A typed time. It says how it was understood, as 8:00 is not in the evening, unless that is what
+ * they typed. Then the example stays there, so that nothing moves.
+ */
 function TimeField({
   value,
   problem,
@@ -292,7 +296,9 @@ function TimeField({
 }) {
   const locale = useLocale();
   const known = typedClock(value);
-  const said = known && t("en", "reminders.phone.time.said", { time: clockInWords(locale, known) });
+  const time = known && clockInWords(locale, known);
+  const said =
+    time && !saysTheSame(value, time) ? t("en", "reminders.phone.time.said", { time }) : null;
   return (
     <TextField
       {...field}

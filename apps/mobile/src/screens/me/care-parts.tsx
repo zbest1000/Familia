@@ -30,7 +30,10 @@ import {
   useLargeText,
   useMove,
   usePage,
+  Whole,
 } from "../../ui";
+import { useSignScale } from "../../ui/phone";
+import { VERY_LARGE } from "../../ui/Row";
 
 /** As the arrow of `Fold`. */
 const ARROW = "M6 9l6 6 6-6";
@@ -55,7 +58,10 @@ function useComing(isDue: boolean, label: string, focus: () => void) {
   return box;
 }
 
-/** One line of a list that opens in place. Put it in `Rows`. Whoever shows it knows if it is open. */
+/**
+ * One line of a list that opens in place. Put it in `Rows`. Whoever shows it knows if it is open. What
+ * is said in it is seen together with its name.
+ */
 export function CareFold({
   title,
   note,
@@ -87,85 +93,129 @@ export function CareFold({
   children: ReactNode;
 }) {
   const isLarge = useLargeText();
+  // As in `Fold`.
+  const isVeryLarge = useLargeText(VERY_LARGE);
+  const scale = useSignScale();
+  const arrow = 24 * (isVeryLarge ? scale : 1);
   const turn = useMove(isOpen, motion.default.duration);
   const box = useComing(isOpen && comes, title, FROM_HERE);
   const shown = isOpen ? undefined : note;
   const isBeside = !isOpen && beside !== undefined;
   return (
     <View ref={box} collapsable={false}>
-      <View style={isBeside && !isLarge ? styles.two : undefined}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={label ?? [title, shown, tag?.text].filter(Boolean).join(", ")}
-          accessibilityState={{ expanded: isOpen }}
-          onPress={() => onOpen(!isOpen)}
-          android_ripple={{ color: colors.hairline }}
-          style={({ pressed }) => [
-            styles.head,
-            isBeside && !isLarge && styles.first,
-            pressed && styles.pressed,
-          ]}
-        >
-          {kind ? <KindIcon kind={kind} /> : null}
-          <View style={styles.words}>
-            <Text strong>{title}</Text>
-            {tag && isLarge ? <Tag {...tag} /> : null}
-            {shown ? (
-              <Text
-                variant="bodySmall"
-                emphasis="secondary"
-                {...(!isLarge && !kind && { numberOfLines: 2 })}
-              >
-                {shown}
-              </Text>
+      <Whole>
+        <View style={isBeside && !isLarge ? styles.two : undefined}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={label ?? [title, shown, tag?.text].filter(Boolean).join(", ")}
+            accessibilityState={{ expanded: isOpen }}
+            onPress={() => onOpen(!isOpen)}
+            android_ripple={{ color: colors.hairline }}
+            style={({ pressed }) => [
+              styles.head,
+              isVeryLarge && styles.close,
+              isBeside && !isLarge && styles.first,
+              pressed && styles.pressed,
+            ]}
+          >
+            {kind ? <KindIcon kind={kind} size={isVeryLarge ? 36 : 44} /> : null}
+            <View style={styles.words}>
+              <Text strong>{title}</Text>
+              {tag && isLarge ? <Tag {...tag} /> : null}
+              {shown ? (
+                <Text
+                  variant="bodySmall"
+                  emphasis="secondary"
+                  {...(!isLarge && !kind && { numberOfLines: 2 })}
+                >
+                  {shown}
+                </Text>
+              ) : null}
+            </View>
+            {/* In the middle, as the arrow, however many lines the name has. */}
+            {tag && !isLarge ? (
+              <View style={styles.tag}>
+                <Tag {...tag} />
+              </View>
             ) : null}
-          </View>
-          {/* In the middle, as the arrow, however many lines the name has. */}
-          {tag && !isLarge ? (
-            <View style={styles.tag}>
-              <Tag {...tag} />
+            {isBeside ? null : (
+              <Animated.View
+                style={{
+                  // Most of it is empty.
+                  marginHorizontal: isVeryLarge ? -arrow / 6 : 0,
+                  transform: [
+                    {
+                      rotate: turn.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: ["0deg", "180deg"],
+                      }),
+                    },
+                  ],
+                }}
+              >
+                <Icon lines={ARROW} color={colors.textFaint} size={arrow} />
+              </Animated.View>
+            )}
+          </Pressable>
+          {isBeside ? (
+            <View
+              style={[isLarge ? styles.belowHead : styles.beside, isVeryLarge && styles.closeSides]}
+            >
+              {beside}
             </View>
           ) : null}
-          {isBeside ? null : (
-            <Animated.View
-              style={{
-                transform: [
-                  {
-                    rotate: turn.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: ["0deg", "180deg"],
-                    }),
-                  },
-                ],
-              }}
-            >
-              <Icon lines={ARROW} color={colors.textFaint} />
-            </Animated.View>
-          )}
-        </Pressable>
-        {isBeside ? <View style={isLarge ? styles.belowHead : styles.beside}>{beside}</View> : null}
-      </View>
-      {isOpen ? (
-        <Animated.View style={[flush ? styles.flush : styles.inside, { opacity: turn }]}>
-          {children}
-        </Animated.View>
-      ) : null}
+        </View>
+        {isOpen ? (
+          <Animated.View
+            style={[
+              flush ? styles.flush : styles.inside,
+              !flush && isVeryLarge && styles.closeSides,
+              { opacity: turn },
+            ]}
+          >
+            {children}
+          </Animated.View>
+        ) : null}
+      </Whole>
     </View>
   );
 }
 
-/** Lines in a `CareFold` that is `flush`. */
-export function Line({ children }: { children: ReactNode }) {
-  return <View style={styles.under}>{children}</View>;
-}
+/** Lines in a `CareFold` that is `flush`. The frame, or what follows, has the line below the last. */
+export const Lines = ({ children }: { children: ReactNode[] }) =>
+  children.map((one, at) => (
+    <View key={at} style={at > 0 ? styles.line : undefined}>
+      {one}
+    </View>
+  ));
 
-/** The title of a form that opens in place. The page goes to it, and a screen reader begins there. */
-export function FormTitle({ children }: { children: string }) {
+/**
+ * The title of a form that opens in place. The page goes to it, and a screen reader begins there. Put
+ * a `Whole` around the form, so that the title is also seen with a field that is wrong. `of` is what
+ * the form is about, if its name may be out of sight.
+ */
+export function FormTitle({ of, children }: { of?: string; children: string }) {
   const heading = useRef<RNText>(null);
   const box = useComing(true, children, () => readFrom(heading));
   return (
-    <View ref={box} collapsable={false}>
-      <Text ref={heading} variant="h3" accessibilityRole="header">
+    <View ref={box} collapsable={false} style={styles.title}>
+      {of ? (
+        // The heading says it too.
+        <Text
+          variant="bodySmall"
+          emphasis="secondary"
+          accessible={false}
+          importantForAccessibility="no"
+        >
+          {of}
+        </Text>
+      ) : null}
+      <Text
+        ref={heading}
+        variant="h3"
+        accessibilityRole="header"
+        {...(of && { accessibilityLabel: `${children}: ${of}` })}
+      >
         {children}
       </Text>
     </View>
@@ -183,7 +233,10 @@ export function useFirstQuestion(name: string, label: string): void {
   }, []);
 }
 
-/** What became of something, where they can see it: what they changed may be in another place now. */
+/**
+ * What became of something, where they can see it: what they changed may be in another place now. The
+ * page goes to the name of the `Whole` that it is in. Give it a `key` that is another one each time.
+ */
 export function SaidHere({ text }: { text: string }) {
   const box = useComing(true, text, FROM_HERE);
   return (
@@ -310,10 +363,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.s4,
     paddingVertical: space.s3,
   },
+  close: { gap: space.s2, paddingHorizontal: space.s3 },
+  closeSides: { paddingHorizontal: space.s3 },
   pressed: { backgroundColor: colors.soft },
   words: { flex: 1, gap: 2 },
   tag: { maxWidth: "45%" },
   inside: { gap: space.s4, paddingHorizontal: space.s4, paddingBottom: space.s5 },
   flush: { borderTopWidth: 1, borderTopColor: colors.hairline, backgroundColor: colors.page },
-  under: { borderBottomWidth: 1, borderBottomColor: colors.hairline },
+  line: { borderTopWidth: 1, borderTopColor: colors.hairline },
+  title: { gap: 2 },
 });

@@ -12,6 +12,7 @@ import {
   clockToType,
   readValues,
   timeToShow,
+  saysTheSame,
   typedClock,
   valuesOf,
 } from "../src/lib/reminders/form";
@@ -205,6 +206,15 @@ describe("a typed time", () => {
     }
   });
 });
+
+it.each([
+  ["8:30 PM", "8:30 pm", true],
+  [" 8:30pm", "8:30 PM", true],
+  ["8:30 p.m.", "8:30 PM", true],
+  ["20:30", "8:30 PM", false],
+  ["8 PM", "8:00 PM", false],
+  ["8:00", "8:00 AM", false],
+])("%s and %s say the same: %s", (typed, said, is) => expect(saysTheSame(typed, said)).toBe(is));
 
 describe("the form", () => {
   const start = valuesOf("en-US", null);
