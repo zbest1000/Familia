@@ -13,29 +13,38 @@ import {
   type DateParts,
 } from "@familia/domain";
 import { accountProblem } from "@familia/sdk";
-import { Text } from "@familia/ui-mobile";
-import { useEffect, useState } from "react";
+import { space } from "@familia/tokens";
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
 
 import { askAgain } from "../../lib/account";
 import { api } from "../../lib/api";
+import { countryName } from "../../lib/me/countries";
 import { useDates } from "../../lib/me/dates";
 import { whyWrongText } from "../../lib/me/fields";
 import { changedIn } from "../../lib/me/versions";
 import { useMe } from "../../lib/signed-in";
-import { useForm } from "../../lib/use-form";
 import { whyNotSurelySaved } from "../../lib/why-failed";
 import {
   Button,
+  Checkbox,
   DateField,
-  ManyChoices,
+  Fact,
+  Facts,
+  Foot,
   OneChoice,
-  SaveButton,
+  Part,
+  Said,
+  SaveFoot,
   Screen,
+  Text,
   TextField,
+  useForm,
   wholeDay,
+  type Form,
 } from "../../ui";
 
-import { CountryField, Part, Said } from "./parts";
+import { CountryField } from "./parts";
 
 import type { AccountChanges } from "@familia/sdk";
 
@@ -134,8 +143,8 @@ export function checkProfile(changed: Partial<ProfileValues>, stored: ProfileVal
 
 export function ProfileScreen() {
   const me = useMe();
-  const dates = useDates();
   const stored = profileValuesOf(me);
+  const [isOpen, setOpen] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   // Only what they changed, so that a draft never brings back something older.
   const form = useForm<Partial<ProfileValues>>({
@@ -147,7 +156,10 @@ export function ProfileScreen() {
       // The other screens show the name and use the country and the units.
       await askAgain();
     },
-    onSaved: () => setSaid(t("en", "state.saved")),
+    onSaved: () => {
+      setOpen(false);
+      setSaid(t("en", "state.saved"));
+    },
     explain: async (err) =>
       (await accountProblem(err)) === "adults_only"
         ? t("en", "profile.adultsOnly")
@@ -156,13 +168,104 @@ export function ProfileScreen() {
             unsure: t("en", "profile.unsure"),
           }),
   });
+  // What they typed before they looked at another page is there again.
+  const isForm = isOpen || form.isChanged;
+  const isSame = Object.keys(changedIn({ ...stored, ...form.values }, stored)).length === 0;
+
+  if (!isForm) {
+    return (
+      <Screen
+        resetOn="facts"
+        action={
+          <Button
+            look="second"
+            compact
+            label={t("en", "phone.acct.profile.change")}
+            accessibilityLabel={t("en", "phone.acct.profile.changeAll")}
+            onPress={() => {
+              setSaid(null);
+              setOpen(true);
+            }}
+          />
+        }
+      >
+        <Said text={said} />
+        <Known me={me} />
+      </Screen>
+    );
+  }
+  return (
+    <Screen head="compact" resetOn="form" foot={<Save form={form} isSame={isSame} />}>
+      <Fields form={form} stored={stored} />
+      <Button
+        look="quiet"
+        label={t("en", form.isChanged ? "form.discard" : "action.cancel")}
+        disabled={form.busy}
+        onPress={() => {
+          form.discard();
+          setOpen(false);
+        }}
+      />
+    </Screen>
+  );
+}
+
+/** What is saved now. What they never said is there too, so that they know they can. */
+function Known({ me }: { me: Ready }) {
+  const dates = useDates();
+  const day = me.dateOfBirth.slice(0, 10);
+  const none = t("en", "profile.notAnswered");
+  const sex = SEXES.find(([value]) => value === me.sexAtBirth)?.[1];
+  const declined = me.genderDeclined ? t("en", "profile.ratherNotSay") : null;
+  return (
+    <View style={styles.known}>
+      <Facts>
+        <Fact name={t("en", "signup.firstName")} value={me.firstName} />
+        <Fact name={t("en", "signup.lastName")} value={me.lastName} />
+        <Fact name={t("en", "phone.signin.email")} value={me.email} />
+        <Fact
+          name={t("en", "signup.birthDate")}
+          value={dates.date(day)}
+          about={t("en", "phone.acct.profile.age", { age: ageOn(day, todayHere()) })}
+        />
+        <Fact name={t("en", "details.country")} value={countryName(me.country)} />
+        <Fact
+          name={t("en", "profile.units")}
+          value={t("en", `profile.units.${me.preferredUnits}`)}
+        />
+      </Facts>
+      <Part title={t("en", "profile.optionalTitle")}>
+        <Facts>
+          <Fact name={t("en", "profile.sexAtBirth")} value={sex ? t("en", sex) : none} />
+          <Fact name={t("en", "profile.gender")} value={declined ?? me.genderIdentity ?? none} />
+        </Facts>
+      </Part>
+    </View>
+  );
+}
+
+type ProfileForm = Form<Partial<ProfileValues>>;
+
+function Save({ form, isSame }: { form: ProfileForm; isSame: boolean }) {
+  const label = t("en", "action.save");
+  if (!isSame) return <SaveFoot form={form} label={label} />;
+  // Nothing went wrong, so it is not in red.
+  return (
+    <Foot>
+      {form.problem ? (
+        <Text variant="bodySmall" emphasis="secondary">
+          {form.problem}
+        </Text>
+      ) : null}
+      <Button label={label} busy={form.busy} onPress={() => void form.submit()} />
+    </Foot>
+  );
+}
+
+function Fields({ form, stored }: { form: ProfileForm; stored: ProfileValues }) {
   const { busy } = form;
   const values = { ...stored, ...form.values };
   const day = dayOf(values.dateOfBirth);
-  const isTyping = Object.keys(form.values).length > 0;
-  useEffect(() => {
-    if (isTyping) setSaid(null);
-  }, [isTyping]);
 
   /** With the units that are usual there, unless they chose others here. */
   function setCountry(country: CountryCode) {
@@ -173,8 +276,10 @@ export function ProfileScreen() {
   }
 
   return (
-    <Screen>
+    <>
       <TextField
+        name="firstName"
+        next="lastName"
         label={t("en", "signup.firstName")}
         value={values.firstName}
         onChange={(firstName) => form.set({ firstName })}
@@ -184,6 +289,7 @@ export function ProfileScreen() {
         autoCapitalize="words"
       />
       <TextField
+        name="lastName"
         label={`${t("en", "signup.lastName")} ${t("en", "signup.optional")}`}
         value={values.lastName}
         onChange={(lastName) => form.set({ lastName })}
@@ -192,19 +298,22 @@ export function ProfileScreen() {
         autoComplete="family-name"
         autoCapitalize="words"
       />
-      <DateField
-        label={t("en", "signup.birthDate")}
-        value={values.dateOfBirth}
-        onChange={(dateOfBirth) => form.set({ dateOfBirth })}
-        problem={form.problemOf("dateOfBirth")}
-        needsDay
-        disabled={busy}
-      />
-      {day ? (
-        <Text variant="bodySmall">
-          {t("en", "details.dateAndAge", { date: dates.date(day), age: ageOn(day, todayHere()) })}
-        </Text>
-      ) : null}
+      <View style={styles.near}>
+        <DateField
+          name="dateOfBirth"
+          label={t("en", "signup.birthDate")}
+          value={values.dateOfBirth}
+          onChange={(dateOfBirth) => form.set({ dateOfBirth })}
+          problem={form.problemOf("dateOfBirth")}
+          needsDay
+          disabled={busy}
+        />
+        {day ? (
+          <Text variant="bodySmall" emphasis="secondary">
+            {t("en", "phone.acct.profile.age", { age: ageOn(day, todayHere()) })}
+          </Text>
+        ) : null}
+      </View>
       <CountryField
         label={t("en", "details.country")}
         hint="details.countryHint"
@@ -225,48 +334,46 @@ export function ProfileScreen() {
         disabled={busy}
       />
       <Part title={t("en", "profile.optionalTitle")}>
-        <Text variant="bodySmall">{t("en", "profile.optionalUse")}</Text>
-        <OneChoice
-          label={t("en", "profile.sexAtBirth")}
-          choices={SEXES.map(([value, label]) => ({ value, label: t("en", label) }))}
-          value={values.sexAtBirth}
-          onChange={(sex) => form.set({ sexAtBirth: sex ?? null })}
-          disabled={busy}
-        />
-        <TextField
-          label={t("en", "profile.gender")}
-          hint={t("en", "profile.genderHint")}
-          value={values.genderIdentity}
-          onChange={(genderIdentity) =>
-            form.set({ genderIdentity, ...(genderIdentity && { genderDeclined: false }) })
-          }
-          problem={form.problemOf("genderIdentity")}
-          disabled={busy}
-        />
-        <ManyChoices
-          label={t("en", "profile.gender")}
-          hidesLabel
-          choices={[{ value: "declined", label: t("en", "profile.ratherNotSayGender") }]}
-          values={values.genderDeclined ? ["declined"] : []}
-          onChange={(on) =>
-            form.set({
-              genderDeclined: on.length > 0,
-              ...(on.length > 0 && { genderIdentity: "" }),
-            })
-          }
-          disabled={busy}
-        />
+        <View style={styles.questions}>
+          <Text variant="bodySmall" emphasis="secondary">
+            {t("en", "profile.optionalUse")}
+          </Text>
+          <OneChoice
+            label={t("en", "profile.sexAtBirth")}
+            choices={SEXES.map(([value, label]) => ({ value, label: t("en", label) }))}
+            value={values.sexAtBirth}
+            onChange={(sex) => form.set({ sexAtBirth: sex ?? null })}
+            disabled={busy}
+          />
+          <View style={styles.near}>
+            <TextField
+              name="genderIdentity"
+              label={t("en", "profile.gender")}
+              hint={t("en", "profile.genderHint")}
+              value={values.genderIdentity}
+              onChange={(genderIdentity) =>
+                form.set({ genderIdentity, ...(genderIdentity && { genderDeclined: false }) })
+              }
+              problem={form.problemOf("genderIdentity")}
+              disabled={busy}
+            />
+            <Checkbox
+              label={t("en", "profile.ratherNotSayGender")}
+              isOn={values.genderDeclined}
+              onChange={(genderDeclined) =>
+                form.set({ genderDeclined, ...(genderDeclined && { genderIdentity: "" }) })
+              }
+              disabled={busy}
+            />
+          </View>
+        </View>
       </Part>
-      <Said text={said} />
-      <SaveButton form={form} label={t("en", "action.save")} />
-      {isTyping ? (
-        <Button
-          look="quiet"
-          label={t("en", "form.discard")}
-          disabled={busy}
-          onPress={form.discard}
-        />
-      ) : null}
-    </Screen>
+    </>
   );
 }
+
+const styles = StyleSheet.create({
+  known: { gap: space.s7 },
+  near: { gap: space.s2 },
+  questions: { gap: space.s6 },
+});

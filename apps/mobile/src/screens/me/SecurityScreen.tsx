@@ -6,25 +6,32 @@ import {
   type SecondStepSetup,
   type SecondStepStatus,
 } from "@familia/sdk";
-import { Card, Text } from "@familia/ui-mobile";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Linking, Share, View } from "react-native";
+import { space } from "@familia/tokens";
+import { useCallback, useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { Linking, Share, StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { useDates } from "../../lib/me/dates";
 import { useFreshAuth } from "../../lib/me/fresh-auth";
 import {
+  AskSheet,
   Button,
-  Heading,
+  Checkbox,
+  colors,
+  corners,
+  Fact,
+  Facts,
+  Lead,
   Loading,
-  ManyChoices,
+  Part,
   Problem,
+  Said,
   Screen,
+  Text,
   TextField,
   useBack,
 } from "../../ui";
 
-import { Said, styles } from "./parts";
 import { QrCode } from "./QrCode";
 
 // The secret and the recovery codes live only in this screen's memory, and are gone when it
@@ -168,113 +175,155 @@ export function SecurityScreen() {
   }
 
   const view = { load, onInUse, onLeave };
-  let content: ReactNode = <Loading />;
-  if (freshAuth) {
-    content = freshAuth;
-  } else if (newCodes) {
-    content = <ReplaceCodes {...view} codes={newCodes} />;
-  } else if (setup) {
-    content = <SetUp {...view} setup={setup} />;
-  } else if (status?.on) {
-    content = (
-      <TurnedOn status={status} busy={busy} onNewCodes={onNewCodes} onTurnOff={onTurnOff} />
-    );
-  } else if (status) {
-    content = <TurnedOff busy={busy} onSetUp={onSetUp} />;
-  } else if (unsure) {
-    content = (
-      <Card style={styles.gap}>
-        <Problem text={t("en", unsureText(unsure))} />
-        <Button
-          label={t("en", "action.checkAgain")}
-          busy={busy}
-          busyLabel={t("en", "action.checking")}
-          onPress={() => void onCheckAgain()}
-        />
-        <Said text={stillNone ? t("en", "action.stillNoAnswer") : null} />
-      </Card>
-    );
-  }
+  const { head, content } = ((): { head: Head; content: ReactNode } => {
+    const plain: Head = { title: t("en", "secondStep.title") };
+    if (freshAuth) return { head: { ...plain, resetOn: "code" }, content: freshAuth };
+    if (newCodes) {
+      return {
+        head: { title: t("en", "secondStep.codesTitle"), resetOn: "codes" },
+        content: <ReplaceCodes {...view} codes={newCodes} />,
+      };
+    }
+    if (setup) {
+      return {
+        head: { title: t("en", "secondStep.setUp"), resetOn: "setup" },
+        content: <SetUp {...view} setup={setup} />,
+      };
+    }
+    const said = <Said text={message && t("en", message)} />;
+    if (status?.on) {
+      const acts = { busy, onNewCodes, onTurnOff };
+      return {
+        head: { head: "own", resetOn: "on" },
+        content: <TurnedOn {...acts} status={status} said={said} />,
+      };
+    }
+    if (status) {
+      return {
+        head: { head: "own", resetOn: "off" },
+        content: <TurnedOff busy={busy} onSetUp={onSetUp} said={said} />,
+      };
+    }
+    if (!unsure) return { head: plain, content: <Loading /> };
+    return {
+      head: { ...plain, resetOn: "unsure" },
+      content: (
+        <View style={styles.part}>
+          <Text>{t("en", unsureText(unsure))}</Text>
+          <Button
+            label={t("en", "action.checkAgain")}
+            busy={busy}
+            busyLabel={t("en", "action.checking")}
+            onPress={() => void onCheckAgain()}
+          />
+          <Said text={stillNone ? t("en", "action.stillNoAnswer") : null} />
+        </View>
+      ),
+    };
+  })();
   return (
-    <Screen title={t("en", "secondStep.title")} intro={t("en", "secondStep.intro")}>
-      <Said text={message && t("en", message)} />
+    <Screen {...head} parts>
       {content}
     </Screen>
   );
 }
 
-function TurnedOff({ busy, onSetUp }: { busy: boolean; onSetUp: () => Promise<void> }) {
+type Head = Pick<ComponentProps<typeof Screen>, "title" | "head" | "resetOn">;
+
+function TurnedOff({
+  busy,
+  said,
+  onSetUp,
+}: {
+  busy: boolean;
+  said: ReactNode;
+  onSetUp: () => Promise<void>;
+}) {
   return (
-    <Card style={styles.gap}>
-      <Text style={styles.strong}>{t("en", "secondStep.off")}</Text>
-      <Text>{t("en", "secondStep.need")}</Text>
-      <Heading level={3}>{t("en", "secondStep.lossTitle")}</Heading>
-      <Text>{t("en", "secondStep.loss")}</Text>
-      <Text>{t("en", "secondStep.othersOut")}</Text>
-      <Text>{t("en", "secondStep.undoNote")}</Text>
+    <>
+      <View style={styles.part}>
+        <Lead name={t("en", "phone.acct.step.off")} />
+        {said}
+        <Text>{t("en", "secondStep.intro")}</Text>
+        <Text>{t("en", "secondStep.need")}</Text>
+      </View>
+      <Part title={t("en", "secondStep.lossTitle")}>
+        <Text>{t("en", "secondStep.loss")}</Text>
+        <Text>{t("en", "secondStep.othersOut")}</Text>
+        <Text>{t("en", "secondStep.undoNote")}</Text>
+      </Part>
       <Button label={t("en", "secondStep.setUp")} busy={busy} onPress={() => void onSetUp()} />
-    </Card>
+    </>
   );
 }
 
 function TurnedOn({
   status,
   busy,
+  said,
   onNewCodes,
   onTurnOff,
 }: {
   status: SecondStepStatus;
   busy: boolean;
+  said: ReactNode;
   onNewCodes: () => Promise<void>;
   onTurnOff: () => Promise<void>;
 }) {
   const [asking, setAsking] = useState(false);
   const { day } = useDates();
+  const { turnedOnAt, recoveryCodesLeft } = status;
   return (
-    <Card style={styles.gap}>
-      <Text style={styles.strong}>
-        {status.turnedOnAt
-          ? t("en", "secondStep.on", { date: day(status.turnedOnAt) })
-          : t("en", "secondStep.onNoDate")}
-      </Text>
-      <Text>{t("en", "secondStep.codesLeft", { count: status.recoveryCodesLeft })}</Text>
-      {status.recoveryCodesLeft <= FEW_CODES ? <Text>{t("en", "secondStep.fewCodes")}</Text> : null}
-      <Text>{t("en", "secondStep.newPhone")}</Text>
-      <Button
-        look="second"
-        label={t("en", "secondStep.newCodes")}
-        disabled={busy}
-        onPress={() => void onNewCodes()}
-      />
-      {asking ? (
-        <View style={styles.apart}>
-          <Text style={styles.strong}>{t("en", "secondStep.turnOffConfirm")}</Text>
-          <View style={styles.buttons}>
-            <Button
-              label={t("en", "secondStep.turnOffYes")}
-              busy={busy}
-              onPress={() => void onTurnOff()}
-            />
-            <Button
-              look="second"
-              label={t("en", "secondStep.keepOn")}
-              disabled={busy}
-              onPress={() => setAsking(false)}
-            />
-          </View>
-        </View>
-      ) : (
+    <>
+      <View style={styles.part}>
+        <Lead
+          name={t("en", "phone.acct.step.on")}
+          below={
+            turnedOnAt ? t("en", "phone.acct.step.since", { date: day(turnedOnAt) }) : undefined
+          }
+        />
+        {said}
+      </View>
+      <View style={styles.part}>
+        <Facts>
+          <Fact
+            name={t("en", "phone.acct.step.codesLeft")}
+            value={t("en", "phone.acct.step.codesLeft.value", { count: recoveryCodesLeft })}
+            about={recoveryCodesLeft <= FEW_CODES ? t("en", "secondStep.fewCodes") : null}
+          />
+        </Facts>
         <Button
           look="second"
+          label={t("en", "secondStep.newCodes")}
+          disabled={busy}
+          onPress={() => void onNewCodes()}
+        />
+      </View>
+      <View>
+        <Text emphasis="secondary">{t("en", "secondStep.newPhone")}</Text>
+        <Button
+          look="quiet"
           label={t("en", "secondStep.turnOff")}
           disabled={busy}
-          onPress={() => {
-            setAsking(true);
-            AccessibilityInfo.announceForAccessibility(t("en", "secondStep.turnOffConfirm"));
-          }}
+          onPress={() => setAsking(true)}
         />
-      )}
-    </Card>
+      </View>
+      <AskSheet
+        isOpen={asking}
+        title={t("en", "phone.acct.step.turnOff.title")}
+        text={t("en", "secondStep.turnOffConfirm")}
+        yes={t("en", "secondStep.turnOffYes")}
+        no={t("en", "secondStep.keepOn")}
+        // They can set it up again.
+        look="main"
+        onYes={() => {
+          // It may ask for a code first, and that can't stand behind this.
+          setAsking(false);
+          void onTurnOff();
+        }}
+        onNo={() => setAsking(false)}
+      />
+    </>
   );
 }
 
@@ -347,44 +396,56 @@ function SetUp({ setup, ...view }: ViewProps & { setup: SecondStepSetup }) {
   }
 
   return (
-    <Card style={{ gap: 16 }}>
+    <>
       {error === "secondStep.noAnswer" ? null : <Text>{t("en", "secondStep.nothingYet")}</Text>}
-      <Heading>{t("en", "secondStep.scanTitle")}</Heading>
-      <Text>{t("en", "secondStep.scan")}</Text>
-      <Button
-        look="second"
-        role="link"
-        label={t("en", "secondStep.openApp")}
-        onPress={() => void onOpenApp()}
-      />
-      <Problem text={notOpened ? t("en", "phone.key.notOpened") : null} />
-      <Text>{t("en", "secondStep.typeKey")}</Text>
-      <Text selectable style={styles.strong}>
-        {inFours(setup.secret)}
-      </Text>
-      <Text variant="bodySmall">{t("en", "phone.key.press")}</Text>
-      <QrCode text={setup.uri} label={t("en", "secondStep.qrLabel")} />
-      <Heading>{t("en", "secondStep.saveTitle")}</Heading>
-      <SaveCodes codes={setup.recoveryCodes} saved={saved} onSaved={setSaved} />
-      <Heading>{t("en", "secondStep.codeTitle")}</Heading>
-      <TextField
-        label={t("en", "secondStep.codeLabel")}
-        value={code}
-        onChange={setCode}
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        disabled={busy}
-      />
-      {saved ? null : <Text variant="bodySmall">{t("en", "secondStep.saveFirst")}</Text>}
-      <Problem text={error && t("en", error)} />
-      <Button
-        label={t("en", "secondStep.turnOn")}
-        busy={busy}
-        disabled={!saved || !isAppCode}
-        onPress={() => void onConfirm()}
-      />
-      <Button look="quiet" label={t("en", "action.cancel")} disabled={busy} onPress={onCancel} />
-    </Card>
+      <Part title={t("en", "secondStep.scanTitle")}>
+        <Text>{t("en", "secondStep.scan")}</Text>
+        <Button
+          look="second"
+          role="link"
+          label={t("en", "secondStep.openApp")}
+          onPress={() => void onOpenApp()}
+        />
+        <Problem text={notOpened ? t("en", "phone.key.notOpened") : null} />
+        <QrCode text={setup.uri} label={t("en", "secondStep.qrLabel")} />
+        <Text>{t("en", "secondStep.typeKey")}</Text>
+        <Facts>
+          <Fact
+            copies
+            name={t("en", "phone.acct.step.key")}
+            value={inFours(setup.secret)}
+            about={t("en", "phone.key.press")}
+          />
+        </Facts>
+      </Part>
+      <Part title={t("en", "secondStep.saveTitle")}>
+        <SaveCodes codes={setup.recoveryCodes} saved={saved} onSaved={setSaved} />
+      </Part>
+      <Part title={t("en", "secondStep.codeTitle")}>
+        <TextField
+          big
+          label={t("en", "secondStep.codeLabel")}
+          value={code}
+          onChange={setCode}
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          disabled={busy}
+        />
+        {saved ? null : (
+          <Text variant="bodySmall" emphasis="secondary">
+            {t("en", "secondStep.saveFirst")}
+          </Text>
+        )}
+        <Problem text={error && t("en", error)} />
+        <Button
+          label={t("en", "secondStep.turnOn")}
+          busy={busy}
+          disabled={!saved || !isAppCode}
+          onPress={() => void onConfirm()}
+        />
+        <Button look="quiet" label={t("en", "action.cancel")} disabled={busy} onPress={onCancel} />
+      </Part>
+    </>
   );
 }
 
@@ -422,8 +483,7 @@ function ReplaceCodes({ codes, ...view }: ViewProps & { codes: Codes }) {
   }
 
   return (
-    <Card style={{ gap: 16 }}>
-      <Heading>{t("en", "secondStep.codesTitle")}</Heading>
+    <View style={styles.part}>
       {error === "secondStep.noAnswerCodes" ? null : (
         <Text>{t("en", "secondStep.oldCodesWork")}</Text>
       )}
@@ -441,7 +501,7 @@ function ReplaceCodes({ codes, ...view }: ViewProps & { codes: Codes }) {
         disabled={busy}
         onPress={onKeep}
       />
-    </Card>
+    </View>
   );
 }
 
@@ -470,19 +530,27 @@ function SaveCodes({
   return (
     <>
       <Text>{t("en", "secondStep.codesIntro")}</Text>
-      <Text selectable style={styles.strong}>
-        {codes.join("\n")}
-      </Text>
-      <Text variant="bodySmall">{t("en", "phone.codes.shareMeans")}</Text>
+      <View style={styles.codes}>
+        <Text selectable variant="value">
+          {codes.join("\n")}
+        </Text>
+      </View>
       <Button look="second" label={t("en", "phone.codes.share")} onPress={() => void onShare()} />
+      <Text variant="bodySmall" emphasis="secondary">
+        {t("en", "phone.codes.shareMeans")}
+      </Text>
       <Problem text={problem} />
-      <ManyChoices
-        label={t("en", "secondStep.saveTitle")}
-        hidesLabel
-        choices={[{ value: "yes", label: t("en", "secondStep.savedThese") }]}
-        values={saved ? ["yes"] : []}
-        onChange={(on) => onSaved(on.length > 0)}
+      <Checkbox
+        label={t("en", "secondStep.savedThese")}
+        accessibilityLabel={`${t("en", "secondStep.saveTitle")}: ${t("en", "secondStep.savedThese")}`}
+        isOn={saved}
+        onChange={onSaved}
       />
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  part: { gap: space.s4 },
+  codes: { padding: space.s4, borderRadius: corners.answer, backgroundColor: colors.soft },
+});
