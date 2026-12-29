@@ -12,6 +12,7 @@ The phone app: React Native through Expo (SDK 57), TypeScript and React Navigati
 - An access token that is too old is renewed by `src/lib/api.ts`, which then sends the request again. A screen never has to.
 - Never show what a sensitive record says (`isSensitive` in `@familia/domain`): someone else may see the screen.
 - Tokens for signing in are kept with `expo-secure-store`. If some of them can't be removed after signing out, the next start does not use them, and removes them before it shows anything. Colors and spacing come from `@familia/tokens`.
+- The daily things are on the phone too: past check-ins with a summary, today's doses and past ones, and measurements with a chart (`src/features/daily.ts`). Dose times, refills and the height for the BMI are still set on the website.
 
 ## Local
 

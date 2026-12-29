@@ -2,3 +2,4 @@
 // Each is a `Feature` (types.ts) from its own file. README.md of the app says how.
 
 export { checkIn } from "./check-in";
+export { addMeasurement, doses, measurements, pastCheckIns } from "./daily";

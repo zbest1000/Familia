@@ -1,4 +1,4 @@
-import { CheckInScreen } from "../screens/CheckInScreen";
+import { CheckInScreen } from "../screens/check-ins/CheckInScreen";
 
 import type { Feature } from "./types";
 
@@ -9,4 +9,6 @@ export const checkIn: Feature = {
   about: "add.checkIn.about",
   route: "CheckIn",
   screen: CheckInScreen,
+  // So that the screen always has some.
+  params: {},
 };
