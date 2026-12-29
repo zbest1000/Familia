@@ -20,6 +20,7 @@ import { mobileRecords } from "./features/mobile-records.js";
 import { mobileDaily } from "./features/mobile-daily.js";
 import { mobileCycle } from "./features/mobile-cycle.js";
 import { mobileMe } from "./features/mobile-me.js";
+import { mobileHealth } from "./features/mobile-health.js";
 import { mobileShell } from "./features/mobile-shell.js";
 import { pregnancy } from "./features/pregnancy.js";
 import { reminders } from "./features/reminders.js";
@@ -258,7 +259,7 @@ export const en = {
   "permission.camera": `${APP_NAME} uses your camera to scan medical documents like lab reports.`,
   "permission.faceId": `${APP_NAME} uses Face ID to unlock the app and protect your health data.`,
   "permission.photos": `${APP_NAME} uses your photo library to upload medical document images.`,
-  "permission.healthRead": `${APP_NAME} reads health data from Apple Health to give you a complete picture of your health.`,
+  "permission.healthRead": `${APP_NAME} reads the kinds you turn on, such as steps, sleep and weight, to show them to you. It changes nothing in Apple Health.`,
   "permission.healthWrite": `${APP_NAME} does not write to Apple Health.`,
 
   // Signing in
@@ -2065,4 +2066,5 @@ export const en = {
   ...mobileDaily,
   ...mobileCycle,
   ...mobileMe,
+  ...mobileHealth,
 } as const;

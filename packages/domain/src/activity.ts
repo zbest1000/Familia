@@ -195,6 +195,7 @@ const BY_KIND = {
   "record.read doctor_notes": "doctorNotesViewed",
   "record.read doctor_choices": "doctorChoicesViewed",
   "emergency.profile_updated wallet": "emergencyInWallet",
+  "record.deleted wearable_import": "importedNumbersDeleted",
 } as const;
 
 export type Activity =

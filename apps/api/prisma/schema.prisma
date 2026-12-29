@@ -894,7 +894,11 @@ model WearableSample {
   unit        String?
   capturedAt  DateTime
   recordedAt  DateTime @default(now())
+  /// The person's day, if this is one number for all of it. Sent again, it takes the place of
+  /// the one before.
+  day         DateTime? @db.Date
 
+  @@unique([userId, source, metric, day])
   @@index([userId, metric, capturedAt])
   @@index([userId, capturedAt])
 }

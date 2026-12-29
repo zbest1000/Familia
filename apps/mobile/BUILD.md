@@ -1,8 +1,14 @@
 # FAMILIA mobile — build & ship
 
 The Expo app builds to iOS (TestFlight + App Store) and Android (Play Console)
-via [EAS Build](https://docs.expo.dev/build/introduction/). Local dev uses
-Expo Go or a development build; everything past that goes through EAS.
+via [EAS Build](https://docs.expo.dev/build/introduction/). Everything for other
+people goes through EAS.
+
+**The app no longer runs in Expo Go.** It reads Apple Health and Health Connect,
+and Expo Go has no code for them. On your own computer use `pnpm android` or
+`pnpm ios` in this folder. The first time it builds the app and installs it, which
+needs Android Studio, or Xcode on a Mac. After that `pnpm start` is enough, until
+a package with native code or `app.json` changes.
 
 `app.config.js` takes the app's name from `@familia/copy`, so run
 `pnpm --filter "@familia/mobile^..." build` before any `eas` or `expo` command.
@@ -20,6 +26,9 @@ late: EAS reads `app.config.js` before it. It works in a clean copy, but
 - Enroll in the **Apple Developer Program** ($99/year).
 - In [App Store Connect](https://appstoreconnect.apple.com/), create a new
   app with bundle id `com.familia.app` (matches `app.json:ios.bundleIdentifier`).
+- Under Certificates, Identifiers & Profiles, turn on **HealthKit** for this bundle
+  id. `eas build` can do it for you when it makes the profile. Without it the iPhone
+  build can't be signed.
 - Note your **Apple Team ID** (visible on the Membership page) and the
   **App Store Connect App ID** (the numeric `ascAppId` from the app's URL).
 
@@ -131,8 +140,8 @@ for each phone from it, and nobody can install it directly.
 
 Before the app can be public on Google Play, Google also asks for a privacy
 policy at a web address, answers about data safety, and a declaration for health
-apps. For Health Connect it asks for a reason for each kind of data. Google may
-ask a new personal account to test the app with a group of people first. The
+apps. For Health Connect it asks for a reason for each of the six kinds in
+`app.json`: see [Health Connect](#health-connect). Google may ask a new personal account to test the app with a group of people first. The
 Play Console says what applies.
 
 ### An app for testers, made by Expo (the easy way)
@@ -201,7 +210,7 @@ Install it with `adb install -r <file>`, or drop it on the emulator.
   things out. For testers and for Google Play use Expo's build, or sign it with
   your own key.
 - Only a development build can use an address without https.
-- While you work on the code, `pnpm start` and then `a` is faster.
+- While you work on the code, `pnpm android` and later `pnpm start` are faster.
 
 ### What the app does on Android
 
@@ -209,10 +218,25 @@ Install it with `adb install -r <file>`, or drop it on the emulator.
   phone. `Screen` (`src/ui`) keeps the content clear of them, and of the keyboard.
 - The Back button goes back a screen, then to Home, and then out of the app.
 - It is not part of the person's Google backup, because it is about their health.
-- Permissions: only the ones that something uses, and those for reading from Health
-  Connect, which are declared for later. Nothing asks for them yet. Take them out
-  of `app.json` if a version goes to Google Play before that is built, because
-  Google refuses health permissions that an app doesn't use.
+- It needs Android 8 or newer, because Health Connect does.
+- Permissions: only the ones that something uses.
+
+### Health Connect
+
+The app reads steps, sleep, heart rate, blood oxygen, weight and blood pressure from
+Health Connect, each only after the person turned it on. It writes nothing, and reads
+nothing in the background.
+
+- Android 14 and newer have Health Connect. On older phones the person gets it from
+  Google Play, and the app shows the way there.
+- `plugins/with-health-connect.js` puts a small screen in the Android project that
+  opens `/legal/health_data` of the website. Health Connect opens it if someone asks
+  in its question how the app uses the data. Google checks this.
+- The declaration in the Play Console must name the same six kinds as
+  `android.permissions` in `app.json`. Google refuses permissions that no screen uses,
+  so take one out if its kind is ever taken out of the app.
+- To try it in an emulator, use Android 14 or newer. It has no data at first: add some
+  with Google's "Health Connect Toolbox".
 
 ## API base URL per environment
 
@@ -243,10 +267,9 @@ Replace `api-staging` / `api` hostnames with whatever the K8s Ingress
   1024×1024 with what matters in the middle two thirds; `splash.png`, square.
 - **Development client**: the `development` profile needs the package
   `expo-dev-client`, which is not installed. Use `pnpm start` or a local build.
-- **HealthKit entitlements**: the `NSHealthShareUsageDescription` strings
-  are present, but the actual HealthKit entitlement requires adding
-  `react-native-health` (or similar) and configuring the iOS entitlement
-  via an EAS dev-client build. Sprint 2.
+- **Apple Health on a real iPhone**: the entitlement and the texts come from the plugin
+  `@kingstinct/react-native-healthkit` in `app.json`. No iPhone build has been made yet,
+  because that needs a Mac or EAS.
 - **Push notifications**: APNs key + EAS push token registration. Sprint 2.
 - **Privacy nutrition labels** (App Store): fill out in App Store Connect
   before first submission. Lift the data categories from `docs/08_TRUST_AND_SAFETY.md`.

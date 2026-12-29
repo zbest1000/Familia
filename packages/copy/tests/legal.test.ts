@@ -190,6 +190,19 @@ describe("the texts", () => {
     expect(health).toMatch(/don't want us to keep genetic data, leave that question out/);
   });
 
+  it("say what comes from a phone's health app, and how to stop it and delete it", () => {
+    // Health Connect opens this text when someone asks why the app reads their data.
+    const health = text("health_data");
+    expect(health).toMatch(/Apple Health on an iPhone, or from Health Connect on an Android phone/);
+    expect(health).toMatch(
+      /six kinds: steps, sleep, heart rate, blood oxygen, weight and blood pressure/,
+    );
+    expect(health).toMatch(/only after you turn it on.*never write anything back/);
+    expect(health).toMatch(/keep these numbers with your account.*only to show them to you/);
+    expect(health).toContain(`under ${t("en", "healthApps.title")}. We then stop reading it`);
+    expect(health).toMatch(/delete everything that was brought in\. This can't be undone/);
+  });
+
   it("say that answers about relatives are about other people, and to leave out their names", () => {
     const health = text("health_data");
     expect(health).toMatch(/parent, sibling or child had breast, ovarian or colorectal cancer/);

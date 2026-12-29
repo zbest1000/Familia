@@ -1401,6 +1401,8 @@ const QUERY_AND_BODY_ROUTES: Record<
   "POST /vault/documents": NO_ID,
   "GET /wearables/summary": NO_ID,
   "POST /wearables/samples": NO_ID,
+  "POST /wearables/measurements": NO_ID, // an ID of the health app, and never looked up
+  "DELETE /wearables/imported": NO_ID,
   "PATCH /cycle/settings": NO_ID,
   "POST /cycle/days": NO_ID,
   "DELETE /cycle/days": NO_ID,

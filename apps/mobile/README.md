@@ -5,6 +5,7 @@ The phone app: React Native through Expo (SDK 57), TypeScript and React Navigati
 - Runs on Android and on iPhone from this one code base.
 - Works: signing in, with the second step for people who turned it on on the website; the five places of the website (Home, Records, Add, Family, Me); a check-in; conditions, medications, allergies, vaccines and visits (list, detail, add, change, remove); and documents (list, open, upload from the camera, the photos or the files). The fields and rules of a record come from `@familia/records`, which the website uses too. Home only counts records, so it names nothing. Records, Add and Me list every area that the website has. An area without a screen on the phone opens its page on the website, and its row says so. Not built: the other areas, turning the second step on or off, Apple Health and Health Connect.
 - Works: signing in, with the second step for people who turned it on on the website; the five places of the website (Home, Records, Add, Family, Me); a check-in; and, from `src/features/me.ts`, the Me area with the profile, the health answers, checkups, the emergency card and the second sign-in step, and the care team, insurance, lab results and the timeline under Records. Privacy choices, devices and the activity log can only be read, and lab results and photos of insurance cards are added on the website. Home only counts records, so it names nothing. Records, Add and Me list every area that the website has. An area without a screen on the phone opens its page on the website, and its row says so. Not built: the other areas, Apple Health and Health Connect.
+- Works: signing in, with the second step for people who turned it on on the website; the five places of the website (Home, Records, Add, Family, Me); and a check-in. Home only counts records, so it names nothing. Records, Add and Me list every area that the website has. An area without a screen on the phone opens its page on the website, and its row says so. Bringing in numbers from Apple Health and Health Connect also works (see [below](#health-apps)). Not built: the other areas, and turning the second step on or off.
 - Accounts are made and finished on the website. "New here? Create an account" opens its sign-up in the browser. Someone whose account is not ready, or not any more, gets a screen that says what to do in place of the five places (`src/lib/account.ts`). The app asks for the state of the account when it starts, when it comes back to the front, and when the API answers `account_not_ready`.
 - Family shows only if the API says `familyEnabled` (`GET /users/me`).
 - The app's name and the texts of the permission questions come from `@familia/copy`, through `app.config.js`. Everything else is in `app.json`. Build the packages before you run any `expo` or `eas` command.
@@ -25,11 +26,23 @@ The phone app: React Native through Expo (SDK 57), TypeScript and React Navigati
 
 ```bash
 pnpm --filter "@familia/mobile^..." build
-pnpm start
-# Then press i (iOS sim) or a (Android emulator)
+pnpm android # or: pnpm ios
 ```
 
+That makes the app and installs it on the emulator or on a phone at the cable, which needs Android Studio, or Xcode on a Mac. After that `pnpm start` is enough, until a package with native code or `app.json` changes. **The app does not run in Expo Go**: it reads the health app of the phone, for which Expo Go has no code.
+
 To make an app that can be installed, see [BUILD.md](BUILD.md).
+
+## Health apps
+
+Me has "Health apps and devices". There a person turns on, one by one, what the app may read from Apple Health (iPhone) or Health Connect (Android). It only reads.
+
+- `src/lib/health-source.ts` is the one interface for both. `native-health.ios.ts` uses `@kingstinct/react-native-healthkit`, and `native-health.android.ts` uses `react-native-health-connect`. Everything else gets `null` (`native-health.ts`). Import a library for a phone only in the file for that phone: the other phone can't load it.
+- `src/lib/health-sync.ts` sends what is new to the API when the app opens or comes back to the front, at most every 15 minutes, and never in the background. What is on, and how far each kind was read, is in `expo-secure-store` for each person. The numbers are not kept on the phone.
+- Steps, sleep, heart rate and blood oxygen become one number for each day (`src/lib/health-days.ts`), or the lowest and the highest. The API replaces a day that is sent again, so the last days are always read again: a watch may be late. A day without data is left out, and is not 0. Weights and blood pressures go to the measurements, once each, by the ID that the health app gave them.
+- Apple does not say if a person refused. The screen explains that, and never claims that a kind is allowed.
+- `plugins/with-health-connect.js` adds what Health Connect needs in the Android project. It asks for Android 8 or newer, and Health Connect can open `/legal/health_data` of the website from its own question.
+- In a test, use `vi.mock("../src/lib/native-health", () => import("./health-source"))`. `tests/health-source.ts` is a health app without a phone.
 
 ## Add a feature
 

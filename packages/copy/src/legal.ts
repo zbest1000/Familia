@@ -74,6 +74,8 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
     version: "2026-12-28-2",
     draft: true,
     // What is new is only about people from 13 to 17 and whoever confirms them.
+    // New: the numbers from a phone's health app. Each kind comes in only after the person turns
+    // it on. Whether that is enough, or everyone has to agree again, is a question for the lawyer.
     asksAgain: false,
     title: "Keeping your health data",
     body: [
@@ -83,6 +85,10 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "They ask whether a parent, sibling or child had breast, ovarian or colorectal cancer, and how old they were. These answers are about other people, so please don't write their names. We don't tell them, we don't connect it with anyone's account, and nobody in your families can see it.",
       "If you say that you have none, that you don't know, or that you'd rather not say, we keep that too, with the date. If you skip a question, we keep no answer to it. We only keep which questions we have shown you, so that you can go on later.",
       "You can change an answer or take it back in the app. We then don't keep what it was before. Our log says that your health answers were changed, and when, but not which one or what it said.",
+      "The phone app can bring in numbers from Apple Health on an iPhone, or from Health Connect on an Android phone. There are six kinds: steps, sleep, heart rate, blood oxygen, weight and blood pressure. We read a kind only after you turn it on and your phone lets us. We never write anything back.",
+      "The first time, the last 30 days come in, and after that what is new when you open the app. We keep the steps and the hours of sleep of each day, and the lowest and highest heart rate and blood oxygen. Each weight and blood pressure goes to your measurements.",
+      "We keep these numbers with your account, as we keep your records, and use them only to show them to you.",
+      "You can turn off a kind in the phone app at any time, under Health apps and devices. We then stop reading it, and keep what came in before. There you can also delete everything that was brought in. This can't be undone. Our log still says that it was deleted, and when, but not what the numbers were.",
       "We use your records and your answers to show them to you, and to make a summary for your doctor when you ask for one. You choose what goes into it. Your check-ins and documents are never in it.",
       "Some of what we keep, you can't see in the app yet: the text from your documents.",
       "You can delete a condition, medication, allergy, vaccine, visit or check-in in the app. This can't be undone. Our log still says that a record was deleted, and when, but not what it said. You can't delete a document yet.",

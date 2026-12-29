@@ -68,6 +68,11 @@ it.each(["production", undefined])("NODE_ENV %s needs to know what it is for", (
   expect(settings().webBaseUrl).toBe("http://localhost:3001");
 });
 
+it("reads Apple Health only while the app is open", () => {
+  const plugin = expo.plugins.find(([name]) => name === "@kingstinct/react-native-healthkit");
+  expect(plugin[1]).toEqual({ background: false });
+});
+
 describe("on Android", () => {
   const { android } = expo;
 
@@ -78,6 +83,14 @@ describe("on Android", () => {
       "android.permission.CAMERA",
     ]);
     expect(android.permissions).toHaveLength(5);
+  it("asks for nothing that the app doesn't use, and only reads health data", () => {
+    // One for each kind of src/lib/health-source.ts. Google Play wants a reason for each of them.
+    // Unlocking adds its own (expo-local-authentication).
+    expect(android.permissions).toEqual(
+      ["HEART_RATE", "STEPS", "SLEEP", "OXYGEN_SATURATION", "WEIGHT", "BLOOD_PRESSURE"].map(
+        (kind) => `android.permission.health.READ_${kind}`,
+      ),
+    );
     expect(android.blockedPermissions).toEqual([
       "android.permission.READ_EXTERNAL_STORAGE",
       "android.permission.WRITE_EXTERNAL_STORAGE",
