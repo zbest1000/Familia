@@ -17,6 +17,9 @@ export const phoneNum = {
   "phone.num.fromApp": "From a health app",
   "phone.num.pressure.hint":
     "In mmHg. The upper number is the first and higher one, also called systolic. The lower one is also called diastolic.",
+  "phone.num.pressure.names":
+    "The upper number is also called systolic, and the lower one diastolic.",
+  "phone.num.heartRate.hint": "How many times your heart beats in a minute while you rest.",
 
   // Lab results
   "phone.num.sensitive": "Sensitive results",

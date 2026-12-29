@@ -27,34 +27,24 @@ export function testValue({ value, unit }: { value: string | null; unit: string 
   return words ? `${words} ${unit?.trim() ?? ""}`.trim() : null;
 }
 
-/** A mark such as "H" or "LL". Alone on a line it would look like a part of the unit. */
-const SHORT = 3;
-
 /**
- * A result for a row of a list, exactly as the report has it. `value` is a number with its unit and
- * the lab's own mark after it: on the next line, unless it is short, so that both have room beside
- * the name. A result in words is no number, and stands in the `notes`.
+ * A result for a row of a list, exactly as the report has it. `value` is a number with its unit. A
+ * result in words is no number, and stands in the `notes`. So does the lab's own mark, with its
+ * name: beside the unit, "L" for low would look like liters, and "H" like a part of it.
  */
-export function resultInRow(one: LabResult): {
-  value: string | undefined;
-  notes: string[];
-  /** `value` for who hears it: a mark such as "H" alone says nothing. */
-  said: string | undefined;
-} {
+export function resultInRow(one: LabResult): { value: string | undefined; notes: string[] } {
   const words = testValue(one);
-  const mark = one.flag?.trim() ?? "";
-  const named = mark && `${t("en", "field.testFlag")}: ${mark}`;
+  const isNumber = words !== null && quantityOf(one.value, one.source) !== null;
+  const mark = one.flag?.trim();
   // What a list says of nearly every one would only stand in the way.
   const marks = marksOf("results", one).filter((says) => says !== t("en", "record.reportedByYou"));
-  const others = marks.length > 0 ? [marks.join(" · ")] : [];
-  if (!words || !quantityOf(one.value, one.source)) {
-    const says = [words, named].filter(Boolean).join(" · ");
-    return { value: undefined, said: undefined, notes: [...(says ? [says] : []), ...others] };
-  }
   return {
-    value: [words, mark].filter(Boolean).join(mark.length > SHORT ? "\n" : " · "),
-    said: [words, named].filter(Boolean).join(", "),
-    notes: others,
+    value: isNumber ? words : undefined,
+    notes: [
+      ...(words && !isNumber ? [words] : []),
+      ...(mark ? [`${t("en", "field.testFlag")}: ${mark}`] : []),
+      ...(marks.length > 0 ? [marks.join(" · ")] : []),
+    ],
   };
 }
 

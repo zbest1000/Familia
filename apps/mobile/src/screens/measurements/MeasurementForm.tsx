@@ -142,10 +142,12 @@ export function MeasurementForm({
   return (
     <Screen
       head="compact"
-      // The kind of a saved one stays: a weight can't become a blood pressure. The field of a weight
-      // says it already.
+      // The kind of a saved one stays: a weight can't become a blood pressure. The fields of the
+      // others say it already.
       intro={
-        saved && fields.kind !== "weight" ? t("en", `measurements.kind.${fields.kind}`) : undefined
+        saved && fields.kind === "blood_pressure"
+          ? t("en", `measurements.kind.${fields.kind}`)
+          : undefined
       }
       // What needs an answer stands in the page, with the button that answers it.
       foot={isElsewhere ? null : <SaveFoot form={saving} label={label} />}

@@ -69,19 +69,27 @@ function ReadingFields({ fields, set, problemOf, disabled }: Props) {
     disabled,
   });
   if (fields.kind === "heart_rate") {
+    const unit = t("en", "phone.num.unit.heart_rate");
     return (
-      <TextField
-        {...shared("perMinute")}
-        hint={t("en", "measurements.perMinute.hint")}
-        inputMode="numeric"
-      />
+      <View style={styles.together}>
+        <TextField
+          {...shared("perMinute")}
+          label={t("en", "measurements.kind.heart_rate")}
+          // It names the unit too, for who hears the page.
+          hint={t("en", "phone.num.heartRate.hint")}
+          inputMode="numeric"
+          unit={isLarge ? undefined : unit}
+        />
+        {/* Beside large numbers there is no room for so many words. */}
+        {isLarge ? <Text emphasis="secondary">{unit}</Text> : null}
+      </View>
     );
   }
   if (fields.kind === "blood_pressure") {
     return (
       <View style={styles.together}>
         <Text variant="bodySmall" emphasis="secondary">
-          {t("en", "phone.num.pressure.hint")}
+          {t("en", "phone.num.pressure.names")}
         </Text>
         <View style={isLarge ? styles.below : styles.beside}>
           <View style={!isLarge && styles.half}>
@@ -91,6 +99,7 @@ function ReadingFields({ fields, set, problemOf, disabled }: Props) {
             <TextField {...shared("diastolic")} inputMode="numeric" />
           </View>
         </View>
+        <Text emphasis="secondary">{t("en", "phone.num.unit.blood_pressure")}</Text>
       </View>
     );
   }

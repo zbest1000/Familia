@@ -1,16 +1,18 @@
 import { t } from "@familia/copy";
 import { isSensitive, trendOf, type LabResult, type LabTrend } from "@familia/domain";
+import { useNavigation } from "@react-navigation/native";
 import { useState } from "react";
+import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { useDates } from "../../lib/me/dates";
 import { resultInRow, testValue } from "../../lib/me/records";
 import { useLoad } from "../../lib/use-load";
-import { useGo } from "../../navigation/go";
 import { recordRoutes } from "../../records/routes";
 import { Button, LineChart, LoadFailed, Part, Row, Rows, Text } from "../../ui";
 
 import type { Listed } from "@familia/sdk";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 type Result = Listed<LabResult>;
 
@@ -94,12 +96,19 @@ function Newest({ id, results }: { id: string; results: Result[] }) {
 
 /** All results of the test as the reports say them, also those that can't be drawn. */
 function Table({ id, results }: { id: string; results: Result[] }) {
-  const go = useGo();
+  const navigation = useNavigation<NativeStackNavigationProp<Record<string, object | undefined>>>();
   const dates = useDates();
+  // One more screen, so that Back leads to this one again. `navigate` would put the other result in
+  // its place. After the first press this screen is not the one in front any more, so pressing twice
+  // opens only one.
+  const open = (other: string) => {
+    if (!navigation.isFocused()) return;
+    navigation.push(recordRoutes("results").one, { kind: "results", id: other });
+  };
   return (
     <Rows>
       {results.map((one) => {
-        const { value, said, notes } = resultInRow(one);
+        const { value, notes } = resultInRow(one);
         const isOpened = one.id === id;
         const day = one.takenOn ? dates.date(one.takenOn.value) : t("en", "trend.noDate");
         const all = [
@@ -114,15 +123,17 @@ function Table({ id, results }: { id: string; results: Result[] }) {
             title={day}
             note={all}
             value={value}
-            accessibilityLabel={[day, ...all, said].filter(Boolean).join(", ")}
-            onPress={
-              isOpened
-                ? undefined
-                : () => go.to(recordRoutes("results").one, { kind: "results", id: one.id })
-            }
+            // It can't be pressed, and has no arrow. Its number is below the others all the same.
+            {...(isOpened
+              ? { beside: <View style={styles.noArrow} /> }
+              : { onPress: () => open(one.id) })}
           />
         );
       })}
     </Rows>
   );
 }
+
+// With an arrow, the value ends 52 from the edge of the row. `Row` has 40 of that around what is
+// beside it.
+const styles = StyleSheet.create({ noArrow: { width: 12 } });

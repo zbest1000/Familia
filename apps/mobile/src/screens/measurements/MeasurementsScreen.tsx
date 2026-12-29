@@ -6,7 +6,7 @@ import {
   type TypedHeight,
 } from "@familia/domain";
 import { space } from "@familia/tokens";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
@@ -75,9 +75,7 @@ export function MeasurementsScreen() {
               <Button label={add} onPress={onAdd} />
             </Empty>
           ) : (
-            // Another one for each kind, so that it starts again as a chart and with the newest.
             <OfKind
-              key={kind}
               kind={kind}
               entries={all.filter(({ reading }) => reading.kind === kind)}
               height={height}
@@ -104,6 +102,8 @@ function OfKind({
   const inWords = useDayInWords();
   const [newest] = entries;
   const typed = height === "failed" ? null : height;
+  // What has the kind as its key starts again with each, as a chart and with the newest. The line of
+  // kinds stays the same one: it keeps its place, and a screen reader stays on what they pressed.
   return (
     <>
       <View style={styles.top}>
@@ -114,19 +114,19 @@ function OfKind({
           onChange={onKind}
         />
         {newest ? (
-          <>
+          <Fragment key={kind}>
             <Lead
               above={t("en", "phone.num.newest")}
               {...valueAndUnit(newest.reading)}
               below={inWords(newest.measuredOn)}
             />
             <Chart kind={kind} entries={entries} height={typed} />
-          </>
+          </Fragment>
         ) : (
           <Empty text={t("en", `measurements.none.${kind}`)} />
         )}
       </View>
-      {newest ? <Values kind={kind} entries={entries} height={height} /> : null}
+      {newest ? <Values key={kind} kind={kind} entries={entries} height={height} /> : null}
     </>
   );
 }

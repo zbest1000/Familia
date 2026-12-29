@@ -4,7 +4,7 @@ import { t } from "@familia/copy";
 import { addDays, partsOfDate, todayHere, type Measurement } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
 import { Alert, StyleSheet } from "react-native";
-import { act } from "react-test-renderer";
+import { act, type ReactTestInstance } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AddMeasurementScreen } from "../src/screens/measurements/AddMeasurementScreen";
@@ -116,6 +116,34 @@ describe("the measurements", () => {
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
     await press("1 April, 121 over 79 mmHg");
     expect(goTo).toHaveBeenCalledWith("ChangeMeasurement", { id: "three" });
+  });
+
+  it("keep the line of kinds where it is when another one is pressed", async () => {
+    api.listMeasurements.mockResolvedValue(three);
+    await show(<MeasurementsScreen />);
+    const line = () =>
+      root().find(({ type, props }) => String(type) === "ScrollView" && props.horizontal);
+    const [before, pressed] = [line(), button("What do you want to see?: Resting heart rate")];
+    await press("What do you want to see?: Resting heart rate");
+    // The same ones, so it is scrolled as before, and a screen reader is still on what they pressed.
+    expect(line()).toBe(before);
+    expect(button("What do you want to see?: Resting heart rate")).toBe(pressed);
+    expect(pressed.props.accessibilityState).toEqual({ checked: true });
+  });
+
+  it("begin with the chart and with the newest again for another kind", async () => {
+    const many = (reading: Measurement["reading"]) =>
+      Array.from({ length: 34 }, (_, i) =>
+        measured({ id: `${reading.kind}${i}`, reading, measuredOn: addDays("2026-05-14", -i) }),
+      );
+    api.listMeasurements.mockResolvedValue([...many(kg(70)), ...many(pressure)]);
+    await show(<MeasurementsScreen />);
+    await press("Show older ones");
+    expect(() => button("Show older ones")).toThrow();
+    await press("Show it as a table");
+    await press("What do you want to see?: Blood pressure");
+    expect(button("Show it as a table")).toBeTruthy();
+    expect(button("Show older ones")).toBeTruthy();
   });
 
   it("have no chart of a single one", async () => {
@@ -242,6 +270,62 @@ describe("the measurements", () => {
   });
 });
 
+describe("the numbers beside the chart", () => {
+  type Box = { height: number; lineHeight: number; fontSize: number; gap: number };
+  const styleOf = (node: ReactTestInstance | undefined) =>
+    StyleSheet.flatten(node?.props.style) as unknown as Box;
+  const partsOf = (node: ReactTestInstance | undefined) =>
+    node?.findAll(({ type, parent }) => String(type) === "View" && hostAbove(parent) === node) ??
+    [];
+  const hostAbove = (node: ReactTestInstance | null): ReactTestInstance | null =>
+    !node || typeof node.type === "string" ? node : hostAbove(node.parent);
+  const textIn = (node: ReactTestInstance | undefined) =>
+    styleOf(node?.findAll(({ type }) => String(type) === "Text")[0]);
+
+  it.each([0.85, 1, 2, 3.1])("stand beside their lines with text of size %s", async (fontScale) => {
+    api.listMeasurements.mockResolvedValue([
+      measured({ reading: pressure }),
+      measured({ id: "two", reading: { ...pressure, systolic: 130 }, measuredOn: "2026-05-01" }),
+    ]);
+    await show(<MeasurementsScreen />);
+    await setPhone({ width: 390, fontScale });
+    const chart = root().find(
+      ({ type, props }) => String(type) === "View" && props.accessibilityRole === "image",
+    );
+    const [names, middle, dates] = partsOf(chart);
+    const [column, drawing] = partsOf(middle);
+    const lines = (drawing?.findAll(({ type }) => String(type) === "Path") ?? []).flatMap(
+      ({ props }) => /^M0 ([\d.]+)H/.exec(String(props.d))?.[1] ?? [],
+    );
+    const boxes = partsOf(column);
+    expect(lines).toHaveLength(3);
+    expect(boxes).toHaveLength(3);
+    const { height } = styleOf(column);
+    expect(height).toBe(styleOf(drawing).height);
+
+    // Each number is in the middle of its box, and the boxes are spread from the top to the bottom.
+    expect(styleOf(column)).toMatchObject({ justifyContent: "space-between" });
+    const centers = boxes.map((box, i) => {
+      const { height: high } = styleOf(box);
+      expect(styleOf(box)).toMatchObject({ justifyContent: "center", overflow: "visible" });
+      return high / 2 + (i * (height - high)) / 2;
+    });
+    const ofLines = lines.map(Number).sort((a, b) => a - b);
+    centers.forEach((center, i) => expect(center).toBeCloseTo(ofLines.at(i) ?? NaN, 0));
+
+    // Letters are at most as high as their size, and in the middle of a line. The phone makes both
+    // larger with the text.
+    const halfOf = (text: Box) => (text.fontSize * fontScale) / 2;
+    const roomIn = (text: Box) => ((text.lineHeight - text.fontSize) * fontScale) / 2;
+    const [first = NaN, second = NaN, last = NaN] = centers;
+    const half = halfOf(textIn(boxes[0]));
+    expect(2 * half).toBeLessThan(Math.min(second - first, last - second));
+    const { gap } = styleOf(chart);
+    expect(first - half).toBeGreaterThan(-gap - roomIn(textIn(names)));
+    expect(last + half).toBeLessThan(height + gap + roomIn(textIn(dates)));
+  });
+});
+
 describe("adding one", () => {
   type Params = Parameters<typeof AddMeasurementScreen>[0]["route"]["params"];
   const Add = (params: Params) => <AddMeasurementScreen route={{ params }} />;
@@ -301,6 +385,8 @@ describe("adding one", () => {
             view.findAll(({ type }) => String(type) === "TextInput").length === 2,
         ).length;
     expect(rowOf()).toBe(1);
+    // Once for both.
+    expect(words().match(/mmHg/g)).toHaveLength(1);
     await setPhone({ width: 360, fontScale: 2 });
     expect(rowOf()).toBe(0);
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
@@ -309,7 +395,10 @@ describe("adding one", () => {
   it("goes back to the list if they came from there", async () => {
     await show(<Add fromList />);
     await press("What did you measure?: Resting heart rate");
-    await type("Beats a minute", "61");
+    // The unit stands beside the number, and who hears the page knows it from the hint.
+    expect(words()).toMatch(/\nbeats a minute\n/);
+    expect(field("Resting heart rate").props.accessibilityHint).toContain("beats in a minute");
+    await type("Resting heart rate", "61");
     await press("Save");
     expect(api.addMeasurement.mock.lastCall?.[0].reading).toEqual({
       ...{ kind: "heart_rate", perMinute: 61 },

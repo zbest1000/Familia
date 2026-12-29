@@ -96,7 +96,7 @@ function Groups({ results }: { results: Result[] }) {
       {groups.map((group) => {
         const [one] = group;
         if (!one) return null;
-        const { value, said, notes } = resultInRow(one);
+        const { value, notes } = resultInRow(one);
         const when = [
           one.takenOn && dates.date(one.takenOn.value),
           group.length > 1 && t("en", "phone.num.count", { count: group.length }),
@@ -111,7 +111,6 @@ function Groups({ results }: { results: Result[] }) {
             title={one.name}
             note={all}
             value={value}
-            accessibilityLabel={[one.name, ...all, said].filter(Boolean).join(", ")}
             onPress={() => open(one.id)}
           />
         );

@@ -1,6 +1,10 @@
 // Lab results.
 
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+
 import { t } from "@familia/copy";
+import { Fragment, type ComponentType, type ReactNode } from "react";
 import { Linking } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,6 +28,7 @@ import { at, haveNothing, on, result, SECRET } from "./me-records";
 import { alone } from "./navigation";
 
 import type { LabResult } from "@familia/domain";
+import type * as ReactNavigation from "@react-navigation/native";
 
 vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
 vi.mock("../src/lib/api", async () => (await import("./me-records")).asModule);
@@ -56,13 +61,62 @@ async function draw(): Promise<{ x: number; y: number }[]> {
 }
 const JUDGES = /\b(good|bad|high|low|normal|healthy|better|worse)\b/i;
 
+/**
+ * A stack with the rules of the real React Navigation, not those of `navigation.tsx`, which stands in
+ * for it everywhere else. It shows only the screen in front.
+ */
+async function realStack(screens: Record<string, ComponentType<never>>, first: object) {
+  const from = createRequire(import.meta.url).resolve("@react-navigation/native/package.json");
+  const core = createRequire(from).resolve("@react-navigation/core");
+  const { BaseNavigationContainer, createNavigatorFactory, useNavigationBuilder, ...real } =
+    (await import(/* @vite-ignore */ pathToFileURL(core).href)) as typeof ReactNavigation;
+  const ref = real.createNavigationContainerRef<Record<string, object | undefined>>();
+  function InFront(given: { children: ReactNode }) {
+    const { state, descriptors, NavigationContent } = useNavigationBuilder(
+      real.StackRouter,
+      given as never,
+    );
+    const { key = "" } = state.routes[state.index] ?? {};
+    return (
+      <NavigationContent>
+        <Fragment key={key}>{Reflect.get(descriptors, key)?.render()}</Fragment>
+      </NavigationContent>
+    );
+  }
+  const Stack = createNavigatorFactory(InFront)() as unknown as {
+    Navigator: ComponentType<{ children: ReactNode }>;
+    Screen: ComponentType<{ name: string; component: ComponentType; initialParams: object }>;
+  };
+  return {
+    stack: (
+      <BaseNavigationContainer ref={ref}>
+        <Stack.Navigator>
+          {Object.entries(screens).map(([name, screen]) => (
+            <Stack.Screen
+              key={name}
+              name={name}
+              component={screen as ComponentType}
+              initialParams={first}
+            />
+          ))}
+        </Stack.Navigator>
+      </BaseNavigationContainer>
+    ),
+    ways: {
+      push: (name: string, params: object) => ref.dispatch(real.StackActions.push(name, params)),
+      goBack: () => ref.goBack(),
+      canGoBack: () => ref.canGoBack(),
+    },
+  };
+}
+
 const EARLIER = result("e", { value: "4.9", takenOn: { value: "2025-01-02", precision: "day" } });
 
 describe("lab results", () => {
   it("names nothing of a sensitive one in the list", async () => {
     on("listLabResults").mockResolvedValue([result("r"), SECRET]);
     await show(<ResultsScreen />, DETAILS);
-    expect(words()).toContain("Cholesterol\n2 January 2026\n5.1 mmol/L · H");
+    expect(words()).toContain("Cholesterol\n2 January 2026\nThe lab's mark: H\n5.1 mmol/L\n");
     expect(words()).toContain("Sensitive lab result");
     expect(words()).not.toMatch(/Secret test|777/);
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
@@ -99,7 +153,8 @@ describe("lab results", () => {
   });
 
   it("leads from the newest to each older one, also to one that can't be drawn", async () => {
-    const goTo = vi.spyOn(alone, "navigate");
+    const push = vi.fn();
+    Object.assign(alone, { push });
     const under = result("u", {
       ...{ value: "<4", flag: null, takenOn: { value: "2024-01-02", precision: "day" } },
     });
@@ -113,15 +168,51 @@ describe("lab results", () => {
     expect(words()).toContain("You're looking at this one.");
     expect(row("2 January 2025")).toMatch(/^no row/);
     await press(row("2 January 2024"));
-    expect(goTo).toHaveBeenLastCalledWith("Result", { kind: "results", id: "u" });
+    expect(push).toHaveBeenCalledExactlyOnceWith("Result", { kind: "results", id: "u" });
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+
+  it("leads back from an older one to the one they came from", async () => {
+    const all = [result("r"), EARLIER];
+    on("listLabResults").mockResolvedValue(all);
+    on("getLabResult").mockImplementation(async (id: string) => all.find((one) => one.id === id));
+    const { stack, ways } = await realStack({ Result: ResultScreen }, { id: "r" });
+    Object.assign(alone, { push: ways.push });
+    await show(stack, DETAILS);
+    expect(words()).toContain("5.1 mmol/L");
+    expect(words()).not.toContain("4.9 mmol/L");
+    await press("Show as a table");
+    await press(row("2 January 2025"));
+    expect(words()).toMatch(/Result\n4\.9 mmol\/L/);
+    expect(words()).toContain("Newest: 5.1 mmol/L, 2 January 2026");
+    await act(async () => ways.goBack());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+    expect(words()).toMatch(/Result\n5\.1 mmol\/L/);
+    expect(ways.canGoBack()).toBe(false);
+  });
+
+  it("opens only one other if they press twice", async () => {
+    const push = vi.fn();
+    Object.assign(alone, { push });
+    on("listLabResults").mockResolvedValue([result("r"), EARLIER]);
+    on("getLabResult").mockResolvedValue(result("r"));
+    await show(<ResultScreen {...at("r")} />, DETAILS);
+    await press("Show as a table");
+    // The other one is in front already.
+    vi.spyOn(alone, "isFocused").mockReturnValueOnce(false);
+    await press(row("2 January 2025"));
+    expect(push).not.toHaveBeenCalled();
+    await press(row("2 January 2025"));
+    expect(push).toHaveBeenCalledOnce();
   });
 
   it("has the results of a chart as one row, with the newest", async () => {
     const goTo = vi.spyOn(alone, "navigate");
     on("listLabResults").mockResolvedValue([EARLIER, result("r", { flag: "High" })]);
     await show(<ResultsScreen />, DETAILS);
-    expect(words()).toContain("Cholesterol\n2 January 2026 · 2 results\n5.1 mmol/L\nHigh");
+    expect(words()).toContain(
+      "Cholesterol\n2 January 2026 · 2 results\nThe lab's mark: High\n5.1 mmol/L\n",
+    );
     expect(words()).not.toContain("4.9");
     await press(row("Cholesterol"));
     expect(goTo).toHaveBeenLastCalledWith("Result", { kind: "results", id: "r" });
@@ -167,7 +258,7 @@ describe("lab results", () => {
     on("getLabResult").mockResolvedValue(result("r"));
     await show(<ResultsScreen />, DETAILS);
     await setPhone({ width: 360, fontScale: 2 });
-    expect(words()).toContain("5.1 mmol/L · H");
+    expect(words()).toContain("The lab's mark: H\n5.1 mmol/L\n");
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
     await show(<ResultScreen {...at("r")} />, DETAILS);
     await setPhone({ width: 360, fontScale: 2 });
