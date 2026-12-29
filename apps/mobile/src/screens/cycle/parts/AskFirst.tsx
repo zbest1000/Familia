@@ -13,6 +13,7 @@ export function AskFirst({
   no,
   ...asking
 }: Asking & {
+  reload: () => Promise<void>;
   open: string;
   /** What a screen reader says for the button, if there are several alike. */
   label?: string;

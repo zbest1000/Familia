@@ -5,6 +5,7 @@ import { StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { useLocale, useMe } from "../../lib/signed-in";
 import {
+  Button,
   colors,
   fitsWeek,
   Heading,
@@ -40,6 +41,8 @@ type Shown = { day: string; name: string; marks: string[]; looks: Look[]; hasDot
 
 /** A month never has more, and each one has room for all of them: so nothing moves. */
 const WEEKS = 6;
+/** What `MonthHead` keeps free below the name of the month. */
+const ROOM = 48;
 
 /**
  * A month in weeks. If the text of the phone is so large that seven days don't fit beside each
@@ -78,10 +81,13 @@ export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }
   const thisMonth = today.slice(0, 7);
   const isHere = month === thisMonth;
   const hint = (
-    <Text variant="bodySmall" emphasis="secondary">
-      {t("en", "phone.body.tapDay")}
+    <Text variant="bodySmall" emphasis="secondary" style={styles.hint}>
+      {t("en", "phone.cycle.tapDay")}
     </Text>
   );
+  // As high as the higher of the two that stand here, in every month: "Go to today" with its room
+  // and its line, or two lines of the hint.
+  const roomHigh = Math.max(ROOM, 24 * fontScale + 17, isLarge ? 0 : 2 * 21 * fontScale);
   const start = weekStartIn(country);
   const weeks = weeksOfMonth(month, start).map((week) => week.map((day) => day && shownAs(day)));
   const shown = weeks.flat().filter((day): day is Shown => !!day);
@@ -96,12 +102,21 @@ export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }
             onPress: () => goTo(shiftMonth(month, -1)),
           }}
           after={{ label: t("en", "cycle.month.after"), onPress: () => goTo(shiftMonth(month, 1)) }}
-          today={
-            isHere ? null : { label: t("en", "phone.body.goToday"), onPress: () => goTo(thisMonth) }
-          }
+          // Its room would grow with large text only while the button is there.
+          today={null}
         />
-        {/* In the room of "Go to today", which this month doesn't need. */}
-        {isHere && !isLarge ? <View style={styles.hint}>{hint}</View> : null}
+        <View style={[styles.room, { minHeight: roomHigh }]}>
+          {isHere ? (
+            !isLarge && hint
+          ) : (
+            <Button
+              look="quiet"
+              label={t("en", "phone.body.goToday")}
+              onPress={() => goTo(thisMonth)}
+              style={styles.center}
+            />
+          )}
+        </View>
       </View>
       {fitsWeek(width, fontScale) ? (
         <>
@@ -152,6 +167,7 @@ function Days({
             place={placeOf(at > 0 && isPeriod(days[at - 1]), isPeriod(days[at + 1]))}
             hasDot={one.hasDot}
             isToday={one.day === today}
+            isToCome={one.day > today}
             onPress={one.day > today ? undefined : () => onOpen(one.day)}
           />
         ) : (
@@ -222,8 +238,10 @@ const styles = StyleSheet.create({
   nothing: { flex: 1 },
   legend: { flexDirection: "row", flexWrap: "wrap", columnGap: space.s5, rowGap: space.s2 },
   sign: { maxWidth: "100%" },
-  // As high as that room, which `MonthHead` always keeps.
-  hint: { height: 48, marginTop: -48, alignItems: "center", justifyContent: "center" },
+  // Over the room that `MonthHead` always keeps.
+  room: { marginTop: -ROOM, alignItems: "center", justifyContent: "center" },
+  center: { alignSelf: "center" },
+  hint: { textAlign: "center" },
   meaning: { flexDirection: "row", alignItems: "center", gap: space.s2 },
   ringPlace: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
   ring: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.sunRing },

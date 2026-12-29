@@ -32,6 +32,8 @@ type Props = {
   place: Place;
   hasDot: boolean;
   isToday: boolean;
+  /** Nobody knows yet how it will be, so its number is softer. */
+  isToCome: boolean;
   /** Without one, as for a day to come, it is only read. */
   onPress?: (() => void) | undefined;
 };
@@ -65,7 +67,8 @@ function Drawn({
   place,
   hasDot,
   isToday,
-}: Pick<Props, "day" | "looks" | "place" | "hasDot" | "isToday">) {
+  isToCome,
+}: Pick<Props, "day" | "looks" | "place" | "hasDot" | "isToday" | "isToCome">) {
   const { sun } = useDaySize();
   const isPeriod = looks.includes("period");
   const isFertile = looks.includes("fertile");
@@ -75,6 +78,7 @@ function Drawn({
       variant="value"
       style={StyleSheet.flatten([
         styles.number,
+        isToCome && styles.toCome,
         isPeriod && !isToday && styles.onPeriod,
         isToday && styles.today,
       ])}
@@ -122,6 +126,7 @@ const styles = StyleSheet.create({
     paddingBottom: 2,
   },
   number: { textAlign: "center" },
+  toCome: { color: colors.textSoft },
   onPeriod: { color: colors.onAct },
   today: { fontFamily: FONTS.semibold },
   dot: { width: 5, height: 5, borderRadius: 3, marginTop: 1 },

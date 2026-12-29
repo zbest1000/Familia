@@ -11,7 +11,6 @@ import {
 } from "@familia/domain";
 import { changedSince, isCycleOff, isNotFound } from "@familia/sdk";
 import { space } from "@familia/tokens";
-import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
@@ -37,6 +36,7 @@ import { AskFirst } from "./parts/AskFirst";
 import { Clash } from "./parts/Clash";
 import { goneIsFine } from "./parts/use-ask";
 import { say } from "./parts/use-page";
+import { useStart } from "./parts/use-start";
 import { useCycle } from "./use-cycle";
 
 import type { ScreenProps } from "../../features/types";
@@ -49,7 +49,7 @@ export function CycleDayScreen({ route }: ScreenProps<{ date: string }>) {
   const hasDraft = useDrafts().all.get(draftName(date))?.values !== undefined;
   if (calendar.data?.on) {
     const saved = calendar.data.days.find((day) => day.date === date);
-    return <Day {...{ date, saved, calendar }} />;
+    return <Day {...{ date, saved, calendar }} loaded={calendar.data} />;
   }
   return (
     <Screen head="own">
@@ -92,19 +92,20 @@ const inShort = ({ bleeding, body, mood, pain }: CycleAnswers): string =>
  */
 function Day({
   date,
-  saved,
+  saved: found,
   calendar,
+  loaded,
 }: {
   date: string;
   saved: CycleDay | undefined;
   calendar: Loaded<CycleCalendar>;
+  loaded: CycleCalendar;
 }) {
   const go = useGo();
   const { reload } = calendar;
   const { change } = useDrafts();
   const name = draftName(date);
-  /** What was saved for the day somewhere else meanwhile. */
-  const [theirs, setTheirs] = useState<CycleDay | null>(null);
+  const [saved, take] = useStart(loaded, found);
 
   const form = useForm<DayDraft>({
     name,
@@ -113,7 +114,9 @@ function Day({
       isEmptyCycleDay(answers)
         ? { field: null, message: t("en", saved ? "phone.body.cleared" : "cycle.day.nothing") }
         : null,
-    save: ({ seen, ...answers }) => api.saveCycleDay({ ...answers, date, ifUpdatedAt: seen }),
+    save: ({ seen, theirs: there, ...answers }) =>
+      // With the card on the screen, they have seen that one and replace it on purpose.
+      api.saveCycleDay({ ...answers, date, ifUpdatedAt: there?.updatedAt ?? seen }),
     explain,
     onSaved: () => {
       say(t("en", "cycle.day.saved"));
@@ -121,16 +124,17 @@ function Day({
     },
   });
   const { values, busy } = form;
+  const { theirs } = values;
 
-  /** Keeps what they chose, and takes over which version they have seen now. */
-  const keepAs = (seen: string | null) => change(name, { values: { ...values, seen } });
+  /** Keeps what they chose, with what else is new. */
+  const keepWith = (some: Pick<DayDraft, "theirs"> & Partial<DayDraft>) =>
+    change(name, { values: { ...values, ...some } });
 
   /** What to say about a save that failed, after getting what the API has now. */
   async function explain(err: unknown): Promise<string> {
     const now = (await changedSince(err)) as CycleDay | null;
     if (now) {
-      keepAs(now.updatedAt);
-      setTheirs(now);
+      keepWith({ theirs: now });
       await reload();
       return t("en", "cycle.day.changed");
     }
@@ -139,7 +143,7 @@ function Day({
       return t("en", "cycle.day.turnedOff");
     }
     if (isNotFound(err)) {
-      keepAs(null);
+      keepWith({ seen: null, theirs: null });
       await reload();
       return t("en", "cycle.day.gone");
     }
@@ -150,9 +154,10 @@ function Day({
   }
 
   function set(some: Partial<CycleAnswers>) {
-    const next = { ...answersOf({ ...values, ...some }), seen: values.seen };
-    // As it was: then there is nothing to keep.
-    if (values.seen === (saved?.updatedAt ?? null) && !isUnsaved(next, saved)) form.discard();
+    const next = { ...values, ...answersOf({ ...values, ...some }) };
+    // As it was: then there is nothing to keep. Not while the card asks: only they answer that.
+    if (!theirs && values.seen === (saved?.updatedAt ?? null) && !isUnsaved(next, saved))
+      form.discard();
     else form.set(next);
   }
 
@@ -172,13 +177,11 @@ function Day({
                 <Clash
                   text={t("en", "cycle.day.changed")}
                   theirs={inShort(theirs)}
-                  problem={form.problem}
-                  busy={busy}
+                  form={form}
                   save={t("en", "cycle.day.save")}
-                  onSave={() => void form.submit()}
                   onTheirs={() => {
+                    take(theirs);
                     form.discard();
-                    setTheirs(null);
                   }}
                 />
               ) : null}
@@ -231,6 +234,7 @@ function Day({
                   yes={t("en", "cycle.day.delete")}
                   no={t("en", "cycle.delete.no")}
                   failed={t("en", "cycle.delete.failed")}
+                  reload={reload}
                   send={() => api.deleteCycleDay(saved.id).catch(goneIsFine)}
                   isDone={async () => {
                     const { days } = await api.getCycle();

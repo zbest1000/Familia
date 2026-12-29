@@ -9,10 +9,12 @@ import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MainNavigator } from "../src/navigation/MainNavigator";
+import { colors } from "../src/ui/looks";
 
 import {
   button,
   close,
+  moved,
   press,
   pressablesWithoutNameOrRoom,
   root,
@@ -213,6 +215,16 @@ describe("following one", () => {
   it("can change the date, and stops counting long after it", async () => {
     await open();
     await press("Change the date");
+    // One dark button on the page, and that is the check-in.
+    const groundOf = (label: string) => {
+      const { style } = button(label).props;
+      return Object.assign({}, ...style({ pressed: false }).flat(9)).backgroundColor;
+    };
+    expect(groundOf("How are you today?")).toBe(colors.act);
+    expect(groundOf("Save the date")).toBe(colors.page);
+    await typeIn("Due date: Month", "");
+    await press("Save the date");
+    expect(moved.focused.at(-1)).toMatch(/^Due date/);
     await typeDate("Due date", ["2027", "3", "8"]);
     await press("Save the date");
     expect(api.updatePregnancy).toHaveBeenCalledWith("p1", {
@@ -263,6 +275,21 @@ describe("ending and deleting it", () => {
     await press("Continue it");
     expect(api.updatePregnancy).toHaveBeenLastCalledWith("p1", { end: null });
     expect(words()).toContain("12 weeks and 3 days");
+  });
+
+  it("is not shown any more if it was deleted, although they closed the question", async () => {
+    await open();
+    await press("Delete all of it");
+    api.deletePregnancy.mockImplementationOnce(async () => {
+      all = [];
+      throw new Error("offline");
+    });
+    await press("Delete all of it");
+    expect(words()).toContain("We don't know if it was deleted.");
+    // Back closes it, as "Keep it" does.
+    await back();
+    expect(words()).toContain("Give one date.");
+    expect(words()).not.toContain("12 weeks");
   });
 
   it("deletes all of it only after a second question", async () => {
@@ -437,6 +464,64 @@ describe("the check-in", () => {
     });
   });
 
+  /** They answered "Bad", and this is refused because of `theirs`. */
+  async function clash(theirs: PregnancyCheckIn) {
+    await openCheckIn();
+    await press("How do you feel?: Bad");
+    api.savePregnancyCheckIn.mockRejectedValueOnce(
+      await refusal(409, { error: "changed_since", current: theirs }),
+    );
+    await press("Save check-in");
+  }
+  const THEIRS = checkIn("2026-12-28", { feeling: "good", note: "Walked", updatedAt: "v9" });
+
+  it("still asks which one is right after they left and came back", async () => {
+    await clash(THEIRS);
+    checkIns = [THEIRS];
+    // Also if nothing of theirs is left in it meanwhile.
+    await press("How do you feel?: Bad");
+    expect(words()).toContain("Saved somewhere else: Feeling: Good. Walked");
+    await press("How do you feel?: Okay");
+    await back();
+    expect(words()).toContain("Not saved yet");
+    await press("Go to your check-in");
+    expect(words()).toContain("This day's check-in was changed in another place");
+    expect(words()).toContain("Saved somewhere else: Feeling: Good. Walked");
+    // No other button that saves.
+    expect(words().split("Save check-in")).toHaveLength(2);
+    expect(isOn("How do you feel?: Okay")).toBe(true);
+    await press("Save check-in");
+    expect(api.savePregnancyCheckIn).toHaveBeenLastCalledWith("p1", {
+      ...{ day: "2026-12-28", feeling: "okay", pains: [], pain: null, movement: null },
+      ...{ note: null, tellDoctor: false, ifUpdatedAt: "v9" },
+    });
+  });
+
+  it("takes what they were shown, also if nothing can be loaded", async () => {
+    await clash(THEIRS);
+    api.listPregnancies.mockRejectedValue(new Error("offline"));
+    await press("Use what was saved");
+    expect(isOn("How do you feel?: Good")).toBe(true);
+    expect(words()).not.toContain("Saved somewhere else");
+    await press("How do you feel?: Okay");
+    await press("Save check-in");
+    expect(api.savePregnancyCheckIn.mock.lastCall?.[1]).toMatchObject({
+      ...{ feeling: "okay", note: "Walked", ifUpdatedAt: "v9" },
+    });
+  });
+
+  it("goes to the field that is wrong also from the question at the top", async () => {
+    await clash(THEIRS);
+    await typeIn("Anything else (optional)", "a".repeat(5000));
+    const sent = api.savePregnancyCheckIn.mock.calls.length;
+    await press("Save check-in");
+    expect(api.savePregnancyCheckIn).toHaveBeenCalledTimes(sent);
+    // Beside the button, with the name of the field.
+    const [card] = words().split("How do you feel?");
+    expect(card).toMatch(/Anything else: .*5000/);
+    expect(moved.focused.at(-1)).toBe("Anything else (optional)");
+  });
+
   it("can take what was saved somewhere else instead", async () => {
     await openCheckIn();
     await press("How do you feel?: Bad");
@@ -600,6 +685,16 @@ describe("the check-in", () => {
 });
 
 describe("the list of check-ins", () => {
+  const ONLY = "Show only what I want to tell my doctor";
+
+  it("shows all of the choice at 200 %, and nothing that moves sideways", async () => {
+    checkIns = [checkIn("2026-12-27", { feeling: "good" }), checkIn("2026-12-26", { pain: 2 })];
+    await setPhone({ width: 360, fontScale: 2 });
+    await open();
+    expect(button(ONLY).props.accessibilityRole).toBe("checkbox");
+    expect(root().findAll((node) => node.props.horizontal === true)).toEqual([]);
+  });
+
   it("says what they answered, and can mark and delete one", async () => {
     checkIns = [
       checkIn("2026-12-27", {
@@ -612,12 +707,14 @@ describe("the list of check-ins", () => {
     expect(words()).toContain(
       "December 27, 2026\nDelete\nFeeling: Not so good\nPain in: Back, Legs\nPain: 0 out of 10\nBaby's movement: Yes, less than usual\nLong day",
     );
-    await press("Your check-ins: To tell my doctor");
+    await press(ONLY);
     expect(words()).toContain("You haven't marked any check-in for your doctor.");
-    await press("Your check-ins: All");
+    await press(ONLY);
+    expect(words()).toContain("Long day");
     await press("Tell my doctor: December 27, 2026");
     expect(api.markPregnancyCheckIn).toHaveBeenCalledWith("p1", "c-2026-12-27", true);
-    await press("Your check-ins: To tell my doctor");
+    await press(ONLY);
+    expect(isOn(ONLY)).toBe(true);
     expect(words()).toContain("Long day");
     expect(words()).not.toContain("December 26, 2026");
     await press("Delete the check-in of December 27, 2026");

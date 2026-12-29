@@ -25,6 +25,7 @@ export const phoneBody = {
   "phone.body.weekOver": "You are in week {week}. The line ends at week 40.",
   "phone.body.checkIns.all": "All",
   "phone.body.checkIns.marked": "To tell my doctor",
+  "phone.body.checkIns.only": "Show only what I want to tell my doctor",
   "phone.body.end.unsure": "We don't know if it was ended. Look again to see.",
   "phone.body.end.notYet":
     "It had not ended when we looked just now, but it may still end. Look again in a moment, or end it again.",

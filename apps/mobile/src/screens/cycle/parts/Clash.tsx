@@ -4,6 +4,10 @@ import { StyleSheet } from "react-native";
 
 import { Button, Card, Problem, Text } from "../../../ui";
 
+import { useSave } from "./use-save";
+
+import type { Form } from "../../../lib/use-form";
+
 /**
  * What they fill in was changed somewhere else meanwhile, and only they know which one is right.
  * It stands at the top of the page, and there is no `SaveFoot` until it is answered.
@@ -11,21 +15,19 @@ import { Button, Card, Problem, Text } from "../../../ui";
 export function Clash({
   text,
   theirs,
-  problem,
-  busy,
-  save,
-  onSave,
+  form,
+  save: label,
   onTheirs,
 }: {
   text: string;
   /** What is saved now, in words. */
   theirs: string;
-  problem: string | null;
-  busy: boolean;
+  form: Pick<Form<object>, "busy" | "problem" | "wrong" | "submit">;
   save: string;
-  onSave: () => void;
   onTheirs: () => void;
 }) {
+  const { busy } = form;
+  const { problem, save } = useSave(form);
   return (
     <Card style={styles.card}>
       <Text>{text}</Text>
@@ -34,7 +36,7 @@ export function Clash({
       </Text>
       {/* Only something new, such as that saving failed again. */}
       <Problem text={problem === text ? null : problem} />
-      <Button label={save} busy={busy} onPress={onSave} />
+      <Button label={label} busy={busy} onPress={() => void save()} />
       <Button
         look="second"
         label={t("en", "form.clash.theirs")}

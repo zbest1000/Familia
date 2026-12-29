@@ -35,6 +35,7 @@ import {
 import { Clash } from "../cycle/parts/Clash";
 import { useOnceSaved } from "../cycle/parts/use-once-saved";
 import { say } from "../cycle/parts/use-page";
+import { useStart } from "../cycle/parts/use-start";
 
 import { answersInWords } from "./CheckIns";
 import { checkInDraft, savingCheckIn } from "./drafts";
@@ -51,8 +52,16 @@ type Answers = {
   note: string;
   tellDoctor: boolean;
 };
-/** With the day it is for: a form that is open at midnight stays about the day it began. */
-type Draft = Answers & { day: string; ifUpdatedAt: string | null };
+/**
+ * With the day it is for: a form that is open at midnight stays about the day it began. And with
+ * what was saved for it somewhere else meanwhile, until they say which one is right: so they are
+ * still asked if they leave and come back.
+ */
+type Draft = Answers & {
+  day: string;
+  ifUpdatedAt: string | null;
+  theirs: PregnancyCheckIn | null;
+};
 
 const isNothing = ({ feeling, pains, pain, movement, note }: Answers) =>
   [feeling, pain, movement].every((answer) => answer === null) &&
@@ -68,6 +77,7 @@ const draftOf = (day: string, saved?: PregnancyCheckIn): Draft => ({
   tellDoctor: saved?.tellDoctor ?? false,
   day,
   ifUpdatedAt: saved?.updatedAt ?? null,
+  theirs: null,
 });
 
 type Today = { pregnancy: Pregnancy; today: Draft };
@@ -134,7 +144,7 @@ function useEarlierSave(onSaved: () => void) {
 
 function CheckInForm({
   pregnancy,
-  today,
+  today: found,
   loaded,
   onSaved,
 }: Today & { loaded: Loaded<unknown>; onSaved: () => void }) {
@@ -142,8 +152,7 @@ function CheckInForm({
   const { change } = useDrafts();
   const name = checkInDraft(pregnancy.id);
   const noteLabel = t("en", "pregnancy.checkIn.note");
-  /** What was saved for the day somewhere else meanwhile. */
-  const [theirs, setTheirs] = useState<PregnancyCheckIn | null>(null);
+  const [today, take] = useStart(found, found);
 
   const form = useForm<Draft>({
     name,
@@ -153,18 +162,23 @@ function CheckInForm({
       const tooLong = whyTooLong(noteLabel, answers.note, "checkInNote");
       return tooLong ? { field: "note", message: tooLong } : null;
     },
-    save: ({ note, ...rest }) =>
-      api.savePregnancyCheckIn(pregnancy.id, { ...rest, note: note.trim() || null }),
+    save: ({ note, theirs: there, ifUpdatedAt, ...rest }) =>
+      api.savePregnancyCheckIn(pregnancy.id, {
+        ...rest,
+        note: note.trim() || null,
+        // With the card on the screen, they have seen that one and replace it on purpose.
+        ifUpdatedAt: there?.updatedAt ?? ifUpdatedAt,
+      }),
     explain,
     onSaved,
   });
   const { values, busy } = form;
+  const { theirs } = values;
 
   async function explain(err: unknown): Promise<string> {
     const now = (await changedSince(err)) as PregnancyCheckIn | null;
     if (now) {
-      change(name, { values: { ...values, ifUpdatedAt: now.updatedAt } });
-      setTheirs(now);
+      change(name, { values: { ...values, theirs: now } });
       return t("en", "pregnancy.checkIn.changedSince");
     }
     if (isConflict(err) || isNotFound(err)) return t("en", "pregnancy.checkIn.ended");
@@ -177,18 +191,14 @@ function CheckInForm({
   function set(some: Partial<Answers>) {
     const next = { ...values, ...some };
     const isNew = isNothing(next) && !next.tellDoctor && next.ifUpdatedAt === null;
-    // As it was: then there is nothing to keep, and tomorrow begins with tomorrow.
-    if (isNew || JSON.stringify(next) === JSON.stringify(today)) form.discard();
+    // As it was: then there is nothing to keep, and tomorrow begins with tomorrow. Not while the
+    // card asks which one to keep: only they answer that.
+    if (theirs) form.set(some);
+    else if (isNew || JSON.stringify(next) === JSON.stringify(today)) form.discard();
     else form.set(some);
   }
 
   const asksMovement = values.movement !== null || asksAboutMovement(pregnancy.dueDate, values.day);
-  async function takeTheirs() {
-    // What is saved now is what the form begins with again.
-    await loaded.reload();
-    form.discard();
-    setTheirs(null);
-  }
 
   return (
     <Screen
@@ -205,11 +215,12 @@ function CheckInForm({
               <Clash
                 text={t("en", "pregnancy.checkIn.changedSince")}
                 theirs={[...answersInWords(theirs), theirs.note].filter(Boolean).join(". ")}
-                problem={form.problem}
-                busy={busy}
+                form={form}
                 save={t("en", "pregnancy.checkIn.save")}
-                onSave={() => void form.submit()}
-                onTheirs={() => void takeTheirs()}
+                onTheirs={() => {
+                  take(draftOf(theirs.day, theirs));
+                  form.discard();
+                }}
               />
             ) : null}
             {/* Not while it saves: what is saved is always what is on the screen. */}

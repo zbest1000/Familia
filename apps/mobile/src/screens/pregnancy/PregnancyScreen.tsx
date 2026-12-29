@@ -74,7 +74,7 @@ function All({ all, onChange, reload }: { all: Pregnancy[]; onChange: Change; re
         <Current key={current.id} pregnancy={current} onChange={onChange} reload={reload} />
       ) : null}
       {ended.map((one) => (
-        <Ended key={one.id} pregnancy={one} canGoOn={!current} onChange={onChange} />
+        <Ended key={one.id} pregnancy={one} canGoOn={!current} {...{ onChange, reload }} />
       ))}
       {!current && ended.length > 0 ? (
         <WarningSigns closed isOver={last === "birth" || last === "loss"} />
@@ -188,7 +188,7 @@ function Current({
           </Fold>
           <End pregnancy={pregnancy} onChange={onChange} />
         </Rows>
-        <DeleteAll pregnancy={pregnancy} onChange={onChange} />
+        <DeleteAll {...{ pregnancy, onChange, reload }} />
       </Part>
     </>
   );
@@ -302,7 +302,15 @@ function End({ pregnancy: { id, ...rest }, onChange }: { pregnancy: Pregnancy; o
   );
 }
 
-function DeleteAll({ pregnancy, onChange }: { pregnancy: Pregnancy; onChange: Change }) {
+function DeleteAll({
+  pregnancy,
+  onChange,
+  reload,
+}: {
+  pregnancy: Pregnancy;
+  onChange: Change;
+  reload: Reload;
+}) {
   const forgetUnsaved = useForgetUnsaved(pregnancy);
   const { id } = pregnancy;
   return (
@@ -316,6 +324,7 @@ function DeleteAll({ pregnancy, onChange }: { pregnancy: Pregnancy; onChange: Ch
       failed={t("en", "pregnancy.deleteFailed")}
       send={() => api.deletePregnancy(id).catch(goneIsFine)}
       isDone={async () => (await api.listPregnancies()).every((one) => one.id !== id)}
+      reload={reload}
       onDone={async () => {
         await onChange(t("en", "pregnancy.delete.done"));
         // After it, as for an end.
@@ -330,10 +339,12 @@ function Ended({
   pregnancy,
   canGoOn,
   onChange,
+  reload,
 }: {
   pregnancy: Pregnancy;
   canGoOn: boolean;
   onChange: Change;
+  reload: Reload;
 }) {
   const { id, endedAt, endReason } = pregnancy;
   const { dayOf } = useDateInWords();
@@ -370,7 +381,7 @@ function Ended({
           />
         ) : null}
         <Problem text={problem} />
-        <DeleteAll pregnancy={pregnancy} onChange={onChange} />
+        <DeleteAll {...{ pregnancy, onChange, reload }} />
       </Fold>
     </Part>
   );

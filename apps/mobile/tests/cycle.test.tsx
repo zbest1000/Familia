@@ -11,6 +11,7 @@ import { MainNavigator } from "../src/navigation/MainNavigator";
 import { unsavedDays } from "../src/screens/cycle/drafts";
 import { hasNote, looksOf, marksOf, placeOf, weekStartIn } from "../src/screens/cycle/month-looks";
 import { fitsWeek } from "../src/ui";
+import { colors } from "../src/ui/looks";
 
 import { button, close, press, pressablesWithoutNameOrRoom, root, show, words } from "./helpers";
 
@@ -288,6 +289,81 @@ describe("the month", () => {
     expect(estimated.backgroundColor).toBeUndefined();
   });
 
+  /** The disc of today with its number, inside of the day with this name. */
+  const sunIn = (label: string) =>
+    root()
+      .findAll((node) => typeof node.type === "string" && node.props.accessibilityLabel === label)
+      .flatMap((cell) => cell.findAll((node) => typeof node.type === "string"))
+      .map((node) => flat(node.props.style))
+      .find(({ backgroundColor }) => backgroundColor === colors.sun);
+
+  it("draws both edges of a day that is estimated for both", async () => {
+    // Cycles of 60 and 21 days: so unequal that both estimates meet.
+    for (const date of ["2026-09-20", "2026-11-19", "2026-12-10"]) {
+      put(day(date, { bleeding: "medium" }));
+    }
+    await open({ testersOnly: true });
+    await press("Month after");
+    const both = labels().filter((label) => /estimated period, estimated day you may/.test(label));
+    expect(both).not.toEqual([]);
+    const label = String(both[0]);
+    expect(drawn(label)).toMatchObject({ borderStyle: "dashed", borderWidth: 1.5 });
+    const [cell] = root().findAll(
+      (node) => typeof node.type === "string" && node.props.accessibilityLabel === label,
+    );
+    const within = cell
+      ?.findAll((node) => typeof node.type === "string")
+      .map((node) => flat(node.props.style))
+      .find(({ position }) => position === "absolute");
+    // A solid edge, clear of the dashed one on every side.
+    expect(within).toMatchObject({ borderWidth: 1, top: 2, bottom: 2, left: 2, right: 2 });
+    expect(within?.borderStyle).toBeUndefined();
+  });
+
+  it("draws today as a disc with a ring, dark on a plain day and white on a period", async () => {
+    await open();
+    const plain = "Sunday, December 20, 2026, today";
+    expect(sunIn(plain)).toMatchObject({ borderWidth: 2, borderColor: colors.sunRing });
+    expect(sunIn("Saturday, December 19, 2026")).toBeUndefined();
+    put(day("2026-12-20", { bleeding: "medium" }));
+    await open();
+    const onPeriod = `${plain}, period`;
+    expect(sunIn(onPeriod)).toMatchObject({ borderWidth: 2, borderColor: colors.page });
+    // Behind it the day is still solid, without an edge.
+    expect(drawn(onPeriod).borderWidth).toBeUndefined();
+    expect(drawn(onPeriod).backgroundColor).toBeTruthy();
+  });
+
+  it("says that days to come can't be chosen, and draws them softer", async () => {
+    await open();
+    expect(words()).toContain("Days to come can't be chosen.");
+    const numberOf = (label: string) => {
+      const [cell] = root().findAll(
+        (node) => typeof node.type === "string" && node.props.accessibilityLabel === label,
+      );
+      return flat(cell?.findAllByType("Text" as never)[0]?.props.style).color;
+    };
+    expect(numberOf("Monday, December 21, 2026")).toBe(colors.textSoft);
+    expect(numberOf("Saturday, December 19, 2026")).not.toBe(colors.textSoft);
+    expect(numberOf("Sunday, December 20, 2026, today")).not.toBe(colors.textSoft);
+  });
+
+  it.each([1, 1.29, 2])("has the same room for the way back in each month (%s)", async (scale) => {
+    Object.assign(window, { width: 360, fontScale: scale });
+    await open();
+    const room = () =>
+      root()
+        .findAll((node) => typeof node.type === "string")
+        .map((node) => flat(node.props.style))
+        .find(({ marginTop }) => marginTop === -48)?.minHeight;
+    const here = room();
+    // The words of the button, the room above and below them, and the line under them.
+    expect(here).toBeGreaterThanOrEqual(Math.max(48, 24 * scale + 17));
+    await press("Month before");
+    expect(button("Go to today")).toBeTruthy();
+    expect(room()).toBe(here);
+  });
+
   it("is always six weeks high, so that nothing moves from month to month", async () => {
     await open();
     /** How high all of it is that stands between the letters of the week and the signs. */
@@ -442,12 +518,38 @@ describe("one day", () => {
     await press("Look again");
     expect(words()).toContain("Delete what you wrote for this day?");
     expect(said).not.toHaveBeenLastCalledWith("What you wrote for this day is deleted.");
+    // Closed while nobody knows: the page asks again, and says so if it gets no answer.
+    api.getCycle.mockRejectedValueOnce(new Error("offline"));
+    await press("Keep it");
+    expect(words()).toContain("We couldn't load your calendar.");
+    expect(words()).toContain("This may be out of date.");
+    await press("Try again");
+    expect(words()).not.toContain("This may be out of date.");
+    await press("Delete this day");
+    api.deleteCycleDay.mockRejectedValueOnce(new Error("offline"));
+    await press("Delete this day");
     // Now it is not, so nothing is sent again.
     there.days = [];
     await press("Look again");
-    expect(api.deleteCycleDay).toHaveBeenCalledTimes(1);
+    expect(api.deleteCycleDay).toHaveBeenCalledTimes(2);
     expect(said).toHaveBeenLastCalledWith("What you wrote for this day is deleted.");
     expect(words()).toContain("December 2026");
+  });
+
+  it("is not shown any more if it was deleted, although they closed the question", async () => {
+    put(day("2026-12-20", { bleeding: "light" }));
+    await open();
+    await press("Write something for today");
+    await press("Delete this day");
+    api.deleteCycleDay.mockImplementationOnce(async () => {
+      there.days = [];
+      throw new Error("offline");
+    });
+    await press("Delete this day");
+    expect(words()).toContain("We don't know if it was deleted.");
+    await press("Keep it");
+    expect(isOn("Bleeding: Light")).toBe(false);
+    expect(() => button("Delete this day")).toThrow();
   });
 
   it("says that nothing is chosen where they press Save, and how to delete the day", async () => {
@@ -513,6 +615,49 @@ describe("one day", () => {
     expect(isOn("Mood: Happy")).toBe(false);
     expect(isOn("Bleeding: Light")).toBe(true);
     expect(words()).not.toContain("Saved somewhere else");
+  });
+
+  /** They chose "Happy", and what is there now was saved somewhere else meanwhile. */
+  async function clash() {
+    await open();
+    await press("Write something for today");
+    await press("Mood: Happy");
+    const theirs = put(day("2026-12-20", { bleeding: "light" }));
+    const refused = await refusal(409, { error: "changed_since", current: theirs });
+    api.saveCycleDay.mockRejectedValueOnce(refused);
+    return { theirs, refused };
+  }
+
+  it("still asks which one is right after they left and came back", async () => {
+    const { theirs } = await clash();
+    await press("Save this day");
+    // Also if what they choose meanwhile is the same as what is there, or nothing.
+    await press("Mood: Happy");
+    await press("Bleeding: Light");
+    expect(words()).toContain("Saved somewhere else: Light");
+    await press("Bleeding: Heavy");
+    await back();
+    expect(words()).toContain("Not saved yet\nDecember 20, 2026");
+    await press("Write something for today");
+    expect(words()).toContain("This day was changed somewhere else.");
+    expect(words()).toContain("Saved somewhere else: Light");
+    // No other button that saves.
+    expect(words().split("Save this day")).toHaveLength(2);
+    expect(isOn("Bleeding: Heavy")).toBe(true);
+    await press("Save this day");
+    expect(api.saveCycleDay).toHaveBeenLastCalledWith({
+      ...{ date: "2026-12-20", bleeding: "heavy", body: [], mood: [], pain: null },
+      ifUpdatedAt: theirs.updatedAt,
+    });
+  });
+
+  it("takes what they were shown, also if it can't be loaded", async () => {
+    await clash();
+    api.getCycle.mockRejectedValue(new Error("offline"));
+    await press("Save this day");
+    await press("Use what was saved");
+    expect(isOn("Bleeding: Light")).toBe(true);
+    expect(isOn("Mood: Happy")).toBe(false);
   });
 
   it("is saved as a new one if it was deleted somewhere else", async () => {

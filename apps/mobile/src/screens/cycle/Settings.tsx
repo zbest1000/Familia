@@ -40,7 +40,7 @@ function useChange(onChanged: () => Promise<void>) {
   return { busy, problem, change };
 }
 
-function DeleteAll({ onDeleteAll }: Pick<Props, "onDeleteAll">) {
+function DeleteAll({ onChanged, onDeleteAll }: Pick<Props, "onChanged" | "onDeleteAll">) {
   return (
     <AskFirst
       look="quiet"
@@ -53,6 +53,7 @@ function DeleteAll({ onDeleteAll }: Pick<Props, "onDeleteAll">) {
       send={() => api.deleteAllCycleDays()}
       isDone={async () => !(await api.getCycle()).hasDays}
       onDone={onDeleteAll}
+      reload={onChanged}
     />
   );
 }
@@ -72,7 +73,7 @@ export function TurnOn({ calendar, onChanged, onDeleteAll }: Props) {
         busy={busy !== null}
         onPress={() => void change({ on: true })}
       />
-      {calendar.hasDays ? <DeleteAll onDeleteAll={onDeleteAll} /> : null}
+      {calendar.hasDays ? <DeleteAll {...{ onChanged, onDeleteAll }} /> : null}
     </View>
   );
 }
@@ -103,7 +104,7 @@ export function Settings({ calendar, onChanged, onDeleteAll }: Props) {
           {t("en", "cycle.turnOff.about")}
         </Text>
       </View>
-      {calendar.hasDays ? <DeleteAll onDeleteAll={onDeleteAll} /> : null}
+      {calendar.hasDays ? <DeleteAll {...{ onChanged, onDeleteAll }} /> : null}
     </View>
   );
 }

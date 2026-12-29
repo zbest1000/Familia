@@ -13,6 +13,8 @@ export type Asking = {
   isDone: () => Promise<boolean>;
   /** What the screen does once it is done. */
   onDone: () => Promise<void> | void;
+  /** Loads the page again. For when they close the sheet and nobody knows whether it is done. */
+  reload?: () => Promise<void>;
   /** What to say if it was refused. */
   failed: string;
   /** What to say if nobody knows, and if it was not done yet when they looked again. */
@@ -33,6 +35,7 @@ export function useAsk({
   send,
   isDone,
   onDone,
+  reload,
   failed,
   unsure = t("en", "journal.delete.unsure"),
   notYet = t("en", "journal.delete.notYet"),
@@ -70,7 +73,12 @@ export function useAsk({
     busy,
     problem,
     open: () => ask(true),
-    close: () => ask(false),
+    close: () => {
+      ask(false);
+      // It may be gone, so the page can't go on as if it were there. Without a connection it says
+      // that what it shows may be old.
+      if (isUnsure) void reload?.();
+    },
     yes: () =>
       void run(
         async () => {

@@ -8,8 +8,8 @@ import { useDrafts } from "../../lib/drafts";
 import { whyFailed } from "../../lib/why-failed";
 import {
   Button,
+  Checkbox,
   colors,
-  Filters,
   Heading,
   Problem,
   Switch,
@@ -98,14 +98,11 @@ function List({
     <View style={styles.list}>
       {/* With only one there is nothing to look for. */}
       {all.length > 1 || onlyMarked ? (
-        <Filters
-          label={t("en", "pregnancy.checkIns")}
-          choices={[
-            { value: "all", label: t("en", "phone.body.checkIns.all") },
-            { value: "marked", label: t("en", "phone.body.checkIns.marked") },
-          ]}
-          value={onlyMarked ? "marked" : "all"}
-          onChange={(value) => setOnlyMarked(value === "marked")}
+        // Not `Filters`: with large text the second of two would be cut off. This one wraps.
+        <Checkbox
+          label={t("en", "phone.body.checkIns.only")}
+          isOn={onlyMarked}
+          onChange={setOnlyMarked}
         />
       ) : null}
       {wanted.length === 0 ? (
@@ -179,6 +176,7 @@ function OneDay({
             (await api.listPregnancyCheckIns(pregnancyId)).every((one) => one.id !== id)
           }
           onDone={onDeleted}
+          reload={reload}
         />
       </View>
       {answersInWords(checkIn).map((line) => (
