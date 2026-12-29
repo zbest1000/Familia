@@ -7,6 +7,7 @@ import { careTeam } from "./features/care-team.js";
 import { checkups } from "./features/checkups.js";
 import { connect } from "./features/connect.js";
 import { cycle } from "./features/cycle.js";
+import { doctorAccess } from "./features/doctor-access.js";
 import { emergency } from "./features/emergency.js";
 import { familySharing } from "./features/family-sharing.js";
 import { familyTreeTexts } from "./features/family-tree.js";
@@ -2053,4 +2054,5 @@ export const en = {
   ...reminders,
   ...familySharing,
   ...teenAccounts,
+  ...doctorAccess,
 } as const;

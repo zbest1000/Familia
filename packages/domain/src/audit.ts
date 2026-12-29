@@ -122,6 +122,15 @@ export const AuditEventType = z.enum([
   "guardian.ended",
   "guardian.card_viewed",
   "guardian.grown_up",
+  // Visit shares, for a doctor without an account. "opened", "locked" and "received" have no actor.
+  "doctor_share.created",
+  "doctor_share.shown",
+  "doctor_share.ended",
+  "doctor_share.opened",
+  "doctor_share.locked",
+  "doctor_note.received",
+  "doctor_note.accepted",
+  "doctor_note.dismissed",
 ]);
 export type AuditEventType = z.infer<typeof AuditEventType>;
 

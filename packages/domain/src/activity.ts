@@ -118,6 +118,14 @@ const BY_TYPE = {
   "guardian.ended": "guardianEnded",
   "guardian.card_viewed": "guardianSawCard",
   "guardian.grown_up": "guardianGrownUp",
+  "doctor_share.created": "doctorShareMade",
+  "doctor_share.shown": "doctorShareShown",
+  "doctor_share.ended": "doctorShareEnded",
+  "doctor_share.opened": "doctorShareOpened",
+  "doctor_share.locked": "doctorShareLocked",
+  "doctor_note.received": "doctorNoteReceived",
+  "doctor_note.accepted": "doctorNoteAccepted",
+  "doctor_note.dismissed": "doctorNoteDismissed",
 } as const satisfies Record<AuditEventType, string>;
 
 /** More exact, where the entry says what kind of record or change it was: `type kind`. */
@@ -184,6 +192,8 @@ const BY_KIND = {
   "sharing.viewed emergency_card": "sharedEmergencyCardViewed",
   "record.read sharing_choices": "sharingChoicesViewed",
   "record.read sharing_preview": "sharingPreviewViewed",
+  "record.read doctor_notes": "doctorNotesViewed",
+  "record.read doctor_choices": "doctorChoicesViewed",
 } as const;
 
 export type Activity =

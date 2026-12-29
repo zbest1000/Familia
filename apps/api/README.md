@@ -314,6 +314,16 @@ A doctor may decide by it. So it must never look as if there were nothing where 
 - `UserDbService.asNobody` runs a query without a person, so row-level security shows it nothing. It is for that function.
 - `GET /emergency/shown` is not in the activity log. A device that has a copy asks for it with each page, and that would bury everything else. `POST /emergency/device`, which begins it, is in the log.
 
+## Visit shares
+
+What a person lets a doctor see for at most 7 days, without an account, and what the doctor writes back (`src/doctor-access`).
+
+- The link has a random token behind the "#", and the code of 6 digits is said aloud. We keep the hash of the token, and the hash of both together. Both are also there encrypted (`secretEnc`), so that the person can show them again. That goes when the share ends, is locked, or is over and another one is made.
+- `POST /doctor-shares/open` and `POST /doctor-shares/notes` are public. The token and the code are in the body each time. `app.doctor_share_of` decides, also about the account, and counts wrong codes: the fifth in a row locks the share for good. Everything that opens nothing gives the same 404. It runs in `UserDbService.asNobody`, and the 404 is thrown only after that, or the count would be lost.
+- What the doctor sees is read anew at each opening, as its person, and described by the code for the PDF (`contentOf`). `choice` has only the parts and the IDs of the sensitive records that were chosen one by one. A record that becomes sensitive later drops out. Records that nobody has checked are never in it, and check-ins only as counts. Nothing says that the parts for check-ins and pregnancy exist unless they were chosen. Notes, also those of marked pregnancy check-ins, are shown only with the part `notes`.
+- What the doctor writes becomes a `DoctorNote`, and only `app.leave_doctor_notes` can add one. It changes no record. When its person accepts it, it becomes one with the source `clinician_reported`, and never `verificationStatus` confirmed: we don't know who wrote it. The name is on the `DoctorNote` with that `recordId`, and is always shown as not verified. If the person changes the record later, it says so (`changedByUser`), also a measurement.
+- Each opening, each thing that was written and a lock are in the person's activity without an actor. Nothing there says what was shown.
+
 ## When something fails
 
 - Consent is decided in the API itself (`@familia/consent-engine`), with no other service.

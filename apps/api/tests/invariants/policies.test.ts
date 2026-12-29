@@ -146,6 +146,22 @@ const POLICIES = [
     '("userId" = app.current_user_id())',
     "-",
   ],
+  [
+    "DoctorNote",
+    "doctor_note_owner",
+    "ALL",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    '("userId" = app.current_user_id())',
+  ],
+  [
+    "DoctorShare",
+    "doctor_share_owner",
+    "ALL",
+    "familia_app",
+    '("userId" = app.current_user_id())',
+    '("userId" = app.current_user_id())',
+  ],
   ["DoseMark", "dose_mark_self", "ALL", "familia_app", '("userId" = app.current_user_id())', "-"],
   [
     "EmergencyCard",

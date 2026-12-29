@@ -331,7 +331,7 @@ type Fields = { form: Form; set: (some: Partial<Form>) => void };
 const ROW = "flex min-h-11 items-center gap-3 py-1";
 
 /** The kind of a saved one stays: a weight can't become a blood pressure. */
-function KindField({ form, set, isFixed }: Fields & { isFixed: boolean }) {
+export function KindField({ form, set, isFixed }: Fields & { isFixed: boolean }) {
   if (isFixed) {
     return <p className="text-lg font-medium">{t("en", `measurements.kind.${form.kind}`)}</p>;
   }
@@ -354,7 +354,7 @@ function KindField({ form, set, isFixed }: Fields & { isFixed: boolean }) {
   );
 }
 
-function ReadingFields({ form, set, problem }: Fields & { problem: FieldProblem | null }) {
+export function ReadingFields({ form, set, problem }: Fields & { problem: FieldProblem | null }) {
   const whole = (id: "systolic" | "diastolic" | "perMinute") => (
     <Field
       key={id}

@@ -304,6 +304,8 @@ describe("a NUL character", () => {
     ["/wearables/samples", { samples: [{ rid: NUL }] }],
     ["/exports/doctor-packet", { reason: NUL }],
     [`/families/proposed/${ID}/agree`, { accept: { family_name_age: NUL } }],
+    ["/doctor-shares/open", { token: NUL, code: "123456" }],
+    ["/doctor-shares/notes", { token: ID, code: "123456", doctorName: NUL }],
     ["/family/alerts", { type: "emergency", topic: NUL, recipientUserIds: [ID] }],
   ])("is refused in JSON: %s %j", async (route, body, headers = {}) => {
     await refusedText(route, { "Content-Type": JSON_TYPE, ...headers }, JSON.stringify(body));

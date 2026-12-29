@@ -48,6 +48,9 @@ const FOR_ANYONE = [
   "POST /families/preview",
   // For whoever scans the code of an emergency card. No session is looked at.
   "POST /emergency/open",
+  // For a doctor who has the link and the code of a visit share. Likewise.
+  "POST /doctor-shares/open",
+  "POST /doctor-shares/notes",
 ];
 
 /**

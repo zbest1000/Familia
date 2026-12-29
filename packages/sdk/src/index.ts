@@ -19,6 +19,14 @@ import type {
   CycleCalendar,
   CycleDay,
   CycleSettings,
+  DoctorNote,
+  DoctorNotes,
+  DoctorShare,
+  DoctorShareChoices,
+  DoctorShareInput,
+  DoctorShares,
+  DoctorShareSecret,
+  DoctorView,
   DoseHistory,
   DoseSchedule,
   DoseState,
@@ -1880,6 +1888,68 @@ export async function guardianProblem(
   const code = await errorCode(err.response);
   const problems = ["link_over", "text_changed", "too_many_teens", "no_guardian_needed"] as const;
   return problems.find((problem) => problem === code) ?? null;
+  // ---- Visit shares, for a doctor ----
+  async doctorShares(): Promise<DoctorShares> {
+    return this.http.get("doctor-shares").json();
+  }
+
+  /** The sensitive items to choose from, with their names. */
+  async doctorShareChoices(): Promise<DoctorShareChoices> {
+    return this.http.get("doctor-shares/choices").json();
+  }
+
+  /** Needs a fresh check. 409 as in `doctorShareProblem`. */
+  async makeDoctorShare(
+    input: DoctorShareInput,
+  ): Promise<{ share: DoctorShare; secret: DoctorShareSecret }> {
+    return this.http.post("doctor-shares", { json: input }).json();
+  }
+
+  /** The link and the code again. Needs a fresh check. 404 if it isn't open any more. */
+  async showDoctorShare(id: string): Promise<DoctorShareSecret> {
+    return this.http.post(`doctor-shares/${id}/show`, { json: {} }).json();
+  }
+
+  async endDoctorShare(id: string): Promise<void> {
+    await this.http.delete(`doctor-shares/${id}`, REPEATABLE);
+  }
+
+  /** What doctors wrote, the newest first. */
+  async doctorNotes(): Promise<DoctorNote[]> {
+    return this.http.get("doctor-shares/notes").json();
+  }
+
+  /** Keeps a text, or adds a suggestion to the records. Again, it changes nothing. */
+  async acceptDoctorNote(id: string, sensitive = false): Promise<DoctorNote> {
+    return this.http.post(`doctor-shares/notes/${id}/accept`, { json: { sensitive } }).json();
+  }
+
+  async dismissDoctorNote(id: string): Promise<void> {
+    await this.http.delete(`doctor-shares/notes/${id}`);
+  }
+
+  /** Who wrote a record with the source `clinician_reported`, or null if that is gone. */
+  async doctorOfRecord(id: string): Promise<string | null> {
+    try {
+      const { doctorName } = await this.http
+        .get(`doctor-shares/records/${id}`)
+        .json<{ doctorName: string }>();
+      return doctorName;
+    } catch (err) {
+      if (isNotFound(err)) return null;
+      throw err;
+    }
+  }
+
+  /** For the doctor, signed out. 404 if the link and the code open nothing. */
+  async openDoctorShare(token: string, code: string): Promise<{ view: DoctorView }> {
+    return this.http.post("doctor-shares/open", { json: { token, code } }).json();
+  }
+
+  /** For the doctor, signed out. 404 as above, and 409 as in `doctorShareProblem`. */
+  async leaveDoctorNotes(token: string, code: string, notes: DoctorNotes): Promise<void> {
+    await this.http.post("doctor-shares/notes", { json: { ...notes, token, code } });
+  }
 }
 
 export type EmergencyCard = {
@@ -1900,6 +1970,19 @@ export type EmergencyLink = {
   /** When the card was opened with a code: the last ones, newest first. */
   openings: string[];
 };
+
+export type DoctorShareProblem = "too_many_shares" | "share_choice_changed" | "too_many_notes";
+const DOCTOR_SHARE_PROBLEMS: DoctorShareProblem[] = [
+  "too_many_shares",
+  "share_choice_changed",
+  "too_many_notes",
+];
+/** Why a visit share, or something for one, was refused, if that is why. */
+export async function doctorShareProblem(err: unknown): Promise<DoctorShareProblem | null> {
+  if (!hasStatus(err, 409)) return null;
+  const code = await errorCode(err.response);
+  return DOCTOR_SHARE_PROBLEMS.find((one) => one === code) ?? null;
+}
 
 /** True if the card, or a record on it, is not as the person saw it. */
 export async function isChangedSince(err: unknown): Promise<boolean> {

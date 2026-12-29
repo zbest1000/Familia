@@ -73,6 +73,8 @@ export class AuditService {
         | "reminders";
         | "sharing_choices"
         | "sharing_preview";
+        | "doctor_notes"
+        | "doctor_choices";
       subjectId?: string;
     },
     clientIp: string | null | undefined,

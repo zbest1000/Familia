@@ -8,6 +8,7 @@ import type { Prisma } from "@prisma/client";
 export const MEASUREMENT_SELECT = {
   ...{ id: true, profileId: true, kind: true, value: true, secondValue: true, unit: true },
   ...{ measuredOn: true, notes: true, source: true, createdAt: true, updatedAt: true },
+  changedByUserAt: true,
 } satisfies Prisma.MeasurementSelect;
 type Row = Prisma.MeasurementGetPayload<{ select: typeof MEASUREMENT_SELECT }>;
 
@@ -36,6 +37,7 @@ export const toMeasurement = (row: Row): Measurement => ({
   measuredOn: row.measuredOn.toISOString().slice(0, 10),
   notes: row.notes,
   source: row.source as Measurement["source"],
+  changedByUser: row.changedByUserAt !== null,
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
 });
