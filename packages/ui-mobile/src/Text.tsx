@@ -1,67 +1,54 @@
-import { color, fontSize, fontWeight, lineHeight } from "@familia/tokens";
+import { ink } from "@familia/tokens";
 import { Text as RNText, StyleSheet, type TextProps, type TextStyle } from "react-native";
 
-import type { ReactNode } from "react";
+import { useBoldText } from "./bold-text";
+import { bolder, FONTS, fontOfWeight, LETTERS, type Variant } from "./letters";
 
-type Variant = "display" | "h1" | "h2" | "h3" | "body" | "bodySmall" | "label" | "legal";
+import type { ReactNode, Ref } from "react";
 
-type Props = Omit<TextProps, "style"> & {
+type Props = Omit<TextProps, "style" | "ref"> & {
+  ref?: Ref<RNText>;
   variant?: Variant;
+  /** The same size in SemiBold. */
+  strong?: boolean;
   children: ReactNode;
   style?: TextStyle;
   emphasis?: "primary" | "secondary" | "tertiary";
 };
 
-export function Text({ variant = "body", emphasis = "primary", children, style, ...rest }: Props) {
+/** Everything that is written in the app, besides what is typed, the header and the tab bar. */
+export function Text({
+  variant = "body",
+  strong = false,
+  emphasis = "primary",
+  children,
+  style,
+  ...rest
+}: Props) {
+  const isBold = useBoldText();
+  const { fontWeight, ...looks } = StyleSheet.flatten([
+    styles.line,
+    // eslint-disable-next-line security/detect-object-injection -- one of our own names
+    LETTERS[variant],
+    // eslint-disable-next-line security/detect-object-injection -- one of our own names
+    styles[emphasis],
+    strong && styles.strong,
+    style,
+  ]) as TextStyle;
+  // A screen that still writes a weight gets the file of that weight, and never both.
+  const font = fontWeight === undefined ? looks.fontFamily : fontOfWeight(fontWeight);
   return (
-    <RNText {...rest} style={[styles[variant], styles[emphasis], style]}>
+    <RNText {...rest} style={{ ...looks, fontFamily: isBold ? bolder(font) : font }}>
       {children}
     </RNText>
   );
 }
 
 const styles = StyleSheet.create({
-  display: {
-    fontSize: fontSize.display,
-    lineHeight: fontSize.display * lineHeight.tight,
-    fontWeight: fontWeight.bold,
-  },
-  h1: {
-    fontSize: fontSize.h1,
-    lineHeight: fontSize.h1 * lineHeight.tight,
-    fontWeight: fontWeight.semibold,
-  },
-  h2: {
-    fontSize: fontSize.h2,
-    lineHeight: fontSize.h2 * lineHeight.tight,
-    fontWeight: fontWeight.semibold,
-  },
-  h3: {
-    fontSize: fontSize.h3,
-    lineHeight: fontSize.h3 * lineHeight.tight,
-    fontWeight: fontWeight.semibold,
-  },
-  body: {
-    fontSize: fontSize.body,
-    lineHeight: fontSize.body * lineHeight.body,
-    fontWeight: fontWeight.regular,
-  },
-  bodySmall: {
-    fontSize: fontSize.bodySmall,
-    lineHeight: fontSize.bodySmall * lineHeight.body,
-    fontWeight: fontWeight.regular,
-  },
-  label: {
-    fontSize: fontSize.label,
-    lineHeight: fontSize.label * lineHeight.body,
-    fontWeight: fontWeight.medium,
-  },
-  legal: {
-    fontSize: fontSize.legal,
-    lineHeight: fontSize.legal * lineHeight.body,
-    fontWeight: fontWeight.regular,
-  },
-  primary: { color: color.light.textPrimary },
-  secondary: { color: color.light.textSecondary },
-  tertiary: { color: color.light.textTertiary },
+  // Longer lines are hard to read, as on a tablet.
+  line: { maxWidth: 600 },
+  strong: { fontFamily: FONTS.semibold },
+  primary: { color: ink[900] },
+  secondary: { color: ink[600] },
+  tertiary: { color: ink[500] },
 });

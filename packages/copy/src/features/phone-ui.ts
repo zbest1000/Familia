@@ -1,0 +1,40 @@
+// What the shared parts of the phone app say, and its Home and four other places.
+
+export const phoneUi = {
+  "phone.ui.add": "Add",
+  "phone.ui.now": "Now",
+  "phone.ui.loading": "Loading",
+  "phone.ui.maybeOld": "This may be out of date.",
+  "phone.ui.close": "Close",
+  "phone.ui.today": "Today",
+  "phone.ui.tomorrow": "Tomorrow",
+  "phone.ui.yesterday": "Yesterday",
+  "phone.ui.ofTen": "{score} of 10",
+  "phone.ui.chart.said":
+    "Newest: {newest}, {newestDay}. Lowest: {lowest}, {lowestDay}. Highest: {highest}, {highestDay}.",
+
+  // Home, Records, Add, Family and Me
+  "phone.home.emergency": "Emergency card",
+  "phone.home.today": "Today",
+  "phone.home.marked": "{count} of {all} marked",
+  "phone.home.time.marked": "{count} marked",
+  "phone.home.time.toMark": "{count} to mark",
+  "phone.home.time.later": "{count} later",
+  "phone.home.earlier": "{count} earlier times",
+  "phone.home.visit": "Visit",
+  "phone.home.noTimes": "No dose times today.",
+  "phone.home.dosesFailed": "We couldn't load today's medications.",
+  "phone.home.start": "A good start",
+  "phone.home.start.about": "Add what you know. You can stop at any time.",
+  "phone.home.start.medication": "Add a medication",
+  "phone.home.start.allergy": "Add an allergy",
+  "phone.home.start.card": "Make your emergency card",
+  "phone.home.setUp": "{count} of 7 answered",
+  "phone.home.group.records": "Health records",
+  "phone.home.group.daily": "Every day",
+  "phone.home.group.people": "People and papers",
+  "phone.home.group.health": "Your health",
+  "phone.home.group.account": "Account",
+  "phone.home.insurance.add": "Your plan and member ID",
+  "phone.home.family.open": "Open on the website",
+} as const;

@@ -23,6 +23,14 @@ import { mobileMe } from "./features/mobile-me.js";
 import { mobileRecords } from "./features/mobile-records.js";
 import { mobileReminders } from "./features/mobile-reminders.js";
 import { mobileShell } from "./features/mobile-shell.js";
+import { phoneAcct } from "./features/phone-acct.js";
+import { phoneBody } from "./features/phone-body.js";
+import { phoneCare } from "./features/phone-care.js";
+import { phoneDay } from "./features/phone-day.js";
+import { phoneHelp } from "./features/phone-help.js";
+import { phoneNum } from "./features/phone-num.js";
+import { phoneRec } from "./features/phone-rec.js";
+import { phoneUi } from "./features/phone-ui.js";
 import { pregnancy } from "./features/pregnancy.js";
 import { reminders } from "./features/reminders.js";
 import { teenAccounts } from "./features/teen-accounts.js";
@@ -2075,4 +2083,12 @@ export const en = {
   ...mobileMe,
   ...mobileHealth,
   ...mobileReminders,
+  ...phoneUi,
+  ...phoneRec,
+  ...phoneDay,
+  ...phoneNum,
+  ...phoneBody,
+  ...phoneHelp,
+  ...phoneCare,
+  ...phoneAcct,
 } as const;
