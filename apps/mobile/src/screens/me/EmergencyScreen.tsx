@@ -19,8 +19,6 @@ import {
   Empty,
   ICONS,
   KindIcon,
-  Loading,
-  LoadFailed,
   Note,
   Part,
   Problem,
@@ -28,13 +26,14 @@ import {
   Rows,
   Said,
   Screen,
+  Signed,
   Text,
   WhenLoaded,
 } from "../../ui";
 
 import { CallNumber } from "./CallNumber";
 import { CardView } from "./CardView";
-import { Copy, useIsLong } from "./KeptCard";
+import { OnlyCard, useIsLong } from "./KeptCard";
 
 import type { EmergencyCard } from "@familia/sdk";
 
@@ -67,17 +66,20 @@ export function EmergencyScreen() {
     t("en", "emergency.loadFailed"),
   );
   const { data, failed, reload } = loaded;
+  // Once it had to stand in for the card, it stays until there is a newer one, also while they try again.
+  const [standsIn, setStandsIn] = useState(false);
+  useEffect(() => {
+    if (failed || isLong) setStandsIn(true);
+  }, [failed, isLong]);
 
   return (
     <Screen head="compact" parts>
-      <CallNumber country={me.country} />
+      <View style={styles.call}>
+        <CallNumber country={me.country} />
+      </View>
       {isTeen(me) ? <Text>{t("en", "teen.emergency.guardianSees")}</Text> : null}
-      {copy && (failed || (!data && isLong)) ? (
-        // Without a connection, or with a bad one, the card comes before what went wrong.
-        <>
-          <Copy copy={copy} />
-          {failed ? <LoadFailed message={failed} onRetry={() => void reload()} /> : <Loading />}
-        </>
+      {copy && !data && (failed || standsIn) ? (
+        <OnlyCard copy={copy} why={<WhyCopy failed={failed} onRetry={() => void reload()} />} />
       ) : (
         <WhenLoaded of={loaded}>
           {(data) =>
@@ -102,6 +104,25 @@ export function EmergencyScreen() {
         {t("en", "emergency.medicalId")}
       </Text>
     </Screen>
+  );
+}
+
+/** One quiet line above the copy: whether the app still tries, or how to try again. */
+function WhyCopy({ failed, onRetry }: { failed: string | null; onRetry: () => void }) {
+  if (!failed) {
+    return (
+      <View accessible accessibilityLiveRegion="polite">
+        <Text emphasis="secondary">{t("en", "phone.help.stillLoading")}</Text>
+      </View>
+    );
+  }
+  return (
+    <View>
+      <View accessible accessibilityRole="alert" accessibilityLiveRegion="polite">
+        <Signed lines={ICONS.noConnection} text={failed} />
+      </View>
+      <Button look="quiet" label={t("en", "page.tryAgain")} onPress={onRetry} />
+    </View>
   );
 }
 
@@ -139,7 +160,8 @@ function Made({
 }) {
   const go = useGo();
   if (!card || !choice || !savedAt) return null;
-  const count = addedSince(choice, candidates, savedAt).length;
+  const added = addedSince(choice, candidates, savedAt);
+  const count = added.length;
   // Not those that are over or deleted: the person did that themselves, and it looks right.
   const kept = onlyWithCandidates(choice, candidates).items;
   const isHidden = choice.items.some(
@@ -147,21 +169,30 @@ function Made({
   );
   return (
     <>
-      <View style={styles.part}>
-        <ToCheck {...toCheck} />
-        {count > 0 || isHidden ? (
-          <Note>
-            {count > 0 ? (
-              <Text>
-                {count === 1
-                  ? t("en", "emergency.new.one")
-                  : t("en", "emergency.new.many", { count })}
-              </Text>
-            ) : null}
-            {isHidden ? <Text>{t("en", "emergency.hidden")}</Text> : null}
-          </Note>
-        ) : null}
-        <Text emphasis="secondary">{t("en", "emergency.asShown")}</Text>
+      <ToCheck {...toCheck} />
+      {count > 0 || isHidden ? (
+        <Note>
+          {count > 0 ? (
+            <Text>
+              {count === 1
+                ? t("en", "emergency.new.one")
+                : t("en", "emergency.new.many", { count })}
+            </Text>
+          ) : null}
+          {isHidden ? <Text>{t("en", "emergency.hidden")}</Text> : null}
+          <Button
+            look="second"
+            icon={ICONS.change}
+            label={t("en", "emergency.change")}
+            onPress={() =>
+              // To the records, with the lists open that have something new.
+              go.to("EmergencyEdit", { added: [...new Set(added.map(({ kind }) => kind))] })
+            }
+          />
+        </Note>
+      ) : null}
+      <Part title={t("en", "phone.help.yourCard")}>
+        <Text emphasis="secondary">{t("en", "phone.help.yourCard.about")}</Text>
         <CardView card={card} />
         <Button
           look="second"
@@ -169,7 +200,7 @@ function Made({
           label={t("en", "emergency.change")}
           onPress={() => go.to("EmergencyEdit")}
         />
-      </View>
+      </Part>
       <Rows>
         <Row
           title={t("en", "emergency.code.title")}
@@ -264,6 +295,8 @@ function OnThisPhone({
 }
 
 const styles = StyleSheet.create({
+  // Together with the head, as far from the title as anything else on a page.
+  call: { paddingTop: space.s2 },
   part: { gap: space.s4 },
   kept: { flexDirection: "row", alignItems: "center", gap: space.s3 },
   words: { flexShrink: 1 },
