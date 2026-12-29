@@ -1,4 +1,10 @@
-import { isPeriodDay, isWithinDays, type CycleDay, type CycleEstimate } from "@familia/domain";
+import {
+  isEmptyCycleDay,
+  isPeriodDay,
+  isWithinDays,
+  type CycleDay,
+  type CycleEstimate,
+} from "@familia/domain";
 
 import type { CopyKey } from "@familia/copy";
 
@@ -19,15 +25,19 @@ export function looksOf(
   ];
 }
 
+/** Whether a dot stands below the day: they wrote something, and not only what its color says. */
+export const hasNote = (entry: CycleDay | undefined): boolean =>
+  entry !== undefined && !(isPeriodDay(entry) && isEmptyCycleDay({ ...entry, bleeding: null }));
+
 /** All of that in words, because nobody has to see a color to know it. */
 export function marksOf(
   looks: readonly Look[],
-  { isToday, hasEntry, isUnsaved }: { isToday: boolean; hasEntry: boolean; isUnsaved: boolean },
+  { isToday, hasDot, isUnsaved }: { isToday: boolean; hasDot: boolean; isUnsaved: boolean },
 ): CopyKey[] {
   return [
     ...(isToday ? (["cycle.mark.today"] as const) : []),
     ...looks.map((look) => `cycle.mark.${look}` as const),
-    ...(hasEntry && !looks.includes("period") ? (["cycle.mark.entry"] as const) : []),
+    ...(hasDot ? (["cycle.mark.entry"] as const) : []),
     ...(isUnsaved ? (["cycle.mark.unsaved"] as const) : []),
   ];
 }
@@ -65,10 +75,13 @@ export function weekStartIn(country: string): number {
   return country === "MV" ? 5 : 1;
 }
 
+export type Place = "alone" | "first" | "middle" | "last";
+
 /**
- * Whether seven days fit beside each other: each wide enough to press, and with room for its
- * number in the size of text that the person chose. A day is 2 points narrower than its column,
- * because of the gap between the days.
+ * Where a day stands in the band of days beside it that look the same. A band ends with its week,
+ * and with the month.
  */
-export const fitsGrid = (width: number, fontScale: number): boolean =>
-  width / 7 - 2 >= Math.max(44, 20 * fontScale + 4);
+export function placeOf(hasBefore: boolean, hasAfter: boolean): Place {
+  if (hasBefore) return hasAfter ? "middle" : "last";
+  return hasAfter ? "first" : "alone";
+}

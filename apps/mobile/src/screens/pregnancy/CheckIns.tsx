@@ -1,19 +1,28 @@
 import { t } from "@familia/copy";
-import { isNotFound } from "@familia/sdk";
 import { space } from "@familia/tokens";
 import { useState } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { useDrafts } from "../../lib/drafts";
 import { whyFailed } from "../../lib/why-failed";
-import { Button, Card, Heading, Problem, Text, useLoad, WhenLoaded } from "../../ui";
+import {
+  Button,
+  Checkbox,
+  colors,
+  Heading,
+  Problem,
+  Switch,
+  Text,
+  useLoad,
+  WhenLoaded,
+} from "../../ui";
 import { AskFirst } from "../cycle/parts/AskFirst";
+import { goneIsFine } from "../cycle/parts/use-ask";
 import { useOnceSaved } from "../cycle/parts/use-once-saved";
 import { say } from "../cycle/parts/use-page";
 
 import { checkInDraft } from "./drafts";
-import { Toggle } from "./Toggle";
 import { useDateInWords } from "./words";
 
 import type { PregnancyCheckIn } from "@familia/domain";
@@ -51,7 +60,7 @@ export function CheckIns({ pregnancyId }: { pregnancyId: string }) {
   useOnceSaved(isSaving, () => void checkIns.reload());
   return (
     <>
-      {said ? <Text>{said}</Text> : null}
+      {said ? <Text strong>{said}</Text> : null}
       <WhenLoaded of={checkIns}>
         {(all) => (
           <List
@@ -86,18 +95,26 @@ function List({
   const wanted = onlyMarked ? all.filter(({ tellDoctor }) => tellDoctor) : all;
   const shown = showAll ? wanted : wanted.slice(0, SHOWN_AT_FIRST);
   return (
-    <>
-      <Toggle
-        isOn={onlyMarked}
-        label={t("en", "pregnancy.checkIns.onlyMarked")}
-        onPress={() => setOnlyMarked(!onlyMarked)}
-      />
+    <View style={styles.list}>
+      {/* With only one there is nothing to look for. */}
+      {all.length > 1 || onlyMarked ? (
+        // Not `Filters`: with large text the second of two would be cut off. This one wraps.
+        <Checkbox
+          label={t("en", "phone.body.checkIns.only")}
+          isOn={onlyMarked}
+          onChange={setOnlyMarked}
+        />
+      ) : null}
       {wanted.length === 0 ? (
         <Text emphasis="secondary">{t("en", "pregnancy.checkIns.noneMarked")}</Text>
       ) : null}
-      {shown.map((checkIn) => (
-        <OneDay key={checkIn.id} checkIn={checkIn} {...rest} />
-      ))}
+      <View>
+        {shown.map((checkIn, at) => (
+          <View key={checkIn.id} style={at > 0 && styles.next}>
+            <OneDay checkIn={checkIn} {...rest} />
+          </View>
+        ))}
+      </View>
       {shown.length < wanted.length ? (
         <Button
           look="second"
@@ -105,10 +122,11 @@ function List({
           onPress={() => setShowAll(true)}
         />
       ) : null}
-    </>
+    </View>
   );
 }
 
+/** What they said about one day, whether their doctor should hear of it, and the way to delete it. */
 function OneDay({
   pregnancyId,
   checkIn,
@@ -139,41 +157,48 @@ function OneDay({
   }
 
   return (
-    <Card style={styles.card}>
-      <Heading level={3}>{date}</Heading>
+    <View style={styles.day}>
+      <View style={styles.head}>
+        <View style={styles.date}>
+          <Heading level={3}>{date}</Heading>
+        </View>
+        <AskFirst
+          look="quiet"
+          open={t("en", "pregnancy.checkIns.delete")}
+          label={t("en", "pregnancy.checkIns.deleteOf", { date })}
+          title={t("en", "pregnancy.checkIns.deleteTitle")}
+          text={t("en", "pregnancy.checkIns.deleteAbout")}
+          yes={t("en", "pregnancy.checkIns.delete")}
+          no={t("en", "pregnancy.checkIns.keep")}
+          failed={t("en", "pregnancy.deleteFailed")}
+          send={() => api.deletePregnancyCheckIn(pregnancyId, id).catch(goneIsFine)}
+          isDone={async () =>
+            (await api.listPregnancyCheckIns(pregnancyId)).every((one) => one.id !== id)
+          }
+          onDone={onDeleted}
+          reload={reload}
+        />
+      </View>
       {answersInWords(checkIn).map((line) => (
         <Text key={line}>{line}</Text>
       ))}
-      {note ? <Text>{note}</Text> : null}
-      <Toggle
+      {note ? <Text emphasis="secondary">{note}</Text> : null}
+      <Switch
         isOn={tellDoctor}
-        disabled={busy}
+        busy={busy}
         label={t("en", "pregnancy.checkIns.mark")}
         accessibilityLabel={t("en", "pregnancy.checkIns.markOf", { date })}
-        onPress={() => void onMark()}
+        onChange={() => void onMark()}
       />
       <Problem text={problem} />
-      <AskFirst
-        open={t("en", "pregnancy.checkIns.delete")}
-        label={t("en", "pregnancy.checkIns.deleteOf", { date })}
-        title={t("en", "pregnancy.checkIns.deleteTitle")}
-        yes={t("en", "pregnancy.checkIns.delete")}
-        no={t("en", "pregnancy.checkIns.keep")}
-        failed={t("en", "pregnancy.deleteFailed")}
-        onYes={async () => {
-          try {
-            await api.deletePregnancyCheckIn(pregnancyId, id);
-          } catch (err) {
-            // Gone already is what they asked for.
-            if (!isNotFound(err)) throw err;
-          }
-          await onDeleted();
-        }}
-      >
-        <Text>{t("en", "pregnancy.checkIns.deleteAbout")}</Text>
-      </AskFirst>
-    </Card>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({ card: { gap: space.s2 } });
+const styles = StyleSheet.create({
+  list: { gap: space.s3 },
+  next: { borderTopWidth: 1, borderTopColor: colors.hairline },
+  day: { gap: space.s1, paddingVertical: space.s3 },
+  head: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.s3 },
+  date: { flexGrow: 1, flexShrink: 1 },
+});

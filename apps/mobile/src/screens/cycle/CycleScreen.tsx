@@ -2,20 +2,22 @@ import { t } from "@familia/copy";
 import { summarizeCycles, todayHere, type CycleCalendar } from "@familia/domain";
 import { space } from "@familia/tokens";
 import { useState } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { useDrafts } from "../../lib/drafts";
 import { useMe } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
-import { Button, Card, Heading, Row, Rows, Screen, Text, WhenLoaded } from "../../ui";
+import { Button, Fold, Heading, Row, Rows, Screen, Text, WhenLoaded } from "../../ui";
 
 import { isSavingDay, unsavedDays, useForgetDays } from "./drafts";
-import { Estimates, useDayInWords } from "./Estimates";
+import { EstimateLead, FertileDays, useDayInWords } from "./Estimates";
 import { Month } from "./Month";
 import { useOnceSaved } from "./parts/use-once-saved";
 import { usePage } from "./parts/use-page";
 import { Settings, TurnOn } from "./Settings";
 import { useCycle } from "./use-cycle";
+
+import type { ReactNode } from "react";
 
 export function CycleScreen() {
   const calendar = useCycle();
@@ -34,16 +36,14 @@ export function CycleScreen() {
 
   return (
     // Another one if it was turned on or off: then it begins at the top.
-    <Screen key={`${page.key} ${calendar.data?.on}`}>
-      {page.said ? <Text>{page.said}</Text> : null}
+    <Screen key={`${page.key} ${calendar.data?.on}`} intro={t("en", "cycle.private")} parts>
+      {page.said ? <Text strong>{page.said}</Text> : null}
       <WhenLoaded of={calendar}>
         {(data) =>
           data.on ? (
-            <>
-              <Text emphasis="secondary">{t("en", "cycle.private")}</Text>
-              <Calendar calendar={data} />
+            <Calendar calendar={data}>
               <Settings calendar={data} onChanged={reload} onDeleteAll={onDeleteAll} />
-            </>
+            </Calendar>
           ) : (
             <TurnOn calendar={data} onChanged={reload} onDeleteAll={onDeleteAll} />
           )
@@ -53,7 +53,14 @@ export function CycleScreen() {
   );
 }
 
-function Calendar({ calendar: { days } }: { calendar: CycleCalendar }) {
+/** `children` are the settings. */
+function Calendar({
+  calendar: { days },
+  children,
+}: {
+  calendar: CycleCalendar;
+  children: ReactNode;
+}) {
   const go = useGo();
   const inWords = useDayInWords();
   const today = todayHere();
@@ -65,38 +72,46 @@ function Calendar({ calendar: { days } }: { calendar: CycleCalendar }) {
 
   return (
     <>
-      <Month
-        month={month}
-        onMonth={setMonth}
-        today={today}
-        days={days}
-        // The rule for the fertile days is a medical one that no doctor has reviewed.
-        estimate={estimate && { ...estimate, fertile: testersOnly ? estimate.fertile : null }}
-        unsaved={unsaved}
-        onOpen={open}
-      />
-      <Button label={t("en", "phone.cycle.today")} onPress={() => open(today)} />
+      <EstimateLead estimate={estimate} />
+      <View style={styles.month}>
+        <Month
+          month={month}
+          onMonth={setMonth}
+          today={today}
+          days={days}
+          // The rule for the fertile days is a medical one that no doctor has reviewed.
+          estimate={estimate && { ...estimate, fertile: testersOnly ? estimate.fertile : null }}
+          unsaved={unsaved}
+          onOpen={open}
+        />
+        <Button label={t("en", "phone.cycle.today")} onPress={() => open(today)} />
+        {estimate ? null : (
+          <Text variant="bodySmall" emphasis="secondary">
+            {t("en", "phone.body.none.how")}
+          </Text>
+        )}
+      </View>
       {unsaved.length > 0 ? (
-        <Card style={styles.card}>
-          <Text style={styles.strong}>{t("en", "cycle.day.unsaved")}</Text>
-          {unsaved.map((date) => (
-            <Button key={date} look="second" label={inWords(date)} onPress={() => open(date)} />
-          ))}
-        </Card>
+        <View style={styles.unsaved}>
+          <Heading level={3}>{t("en", "cycle.day.unsaved")}</Heading>
+          <Rows>
+            {unsaved.map((date) => (
+              <Row key={date} title={inWords(date)} onPress={() => open(date)} />
+            ))}
+          </Rows>
+        </View>
       ) : null}
-      <Card style={styles.card}>
-        <Heading>{t("en", "cycle.estimates")}</Heading>
-        <Estimates estimate={estimate} />
-      </Card>
+      <FertileDays estimate={estimate} />
       <Rows>
         <Row
           title={t("en", "cycle.past.title")}
           note={t("en", "cycle.past.about")}
           onPress={() => go.to("PastCycles")}
         />
+        <Fold title={t("en", "cycle.settings")}>{children}</Fold>
       </Rows>
     </>
   );
 }
 
-const styles = StyleSheet.create({ card: { gap: space.s2 }, strong: { fontWeight: "500" } });
+const styles = StyleSheet.create({ month: { gap: space.s5 }, unsaved: { gap: space.s3 } });

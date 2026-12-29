@@ -2,8 +2,12 @@ import { inCycleOrder, isEmptyCycleDay, type CycleAnswers, type CycleDay } from 
 
 import { useDrafts, type Draft } from "../../lib/drafts";
 
-/** With the version that the person saw, so that they never replace one that they didn't. */
-export type DayDraft = CycleAnswers & { seen: string | null };
+/**
+ * With the version that the person saw, so that they never replace one that they didn't, and with
+ * what was saved somewhere else meanwhile. That is kept here until they say which one is right, so
+ * that they are still asked if they leave the day and come back.
+ */
+export type DayDraft = CycleAnswers & { seen: string | null; theirs: CycleDay | null };
 
 const START = "cycle-day:";
 export const draftName = (date: string): string => `${START}${date}`;
@@ -16,6 +20,7 @@ const NOTHING: CycleAnswers = { bleeding: null, body: [], mood: [], pain: null }
 export const draftOf = (day: CycleDay | undefined): DayDraft => ({
   ...answersOf(day ?? NOTHING),
   seen: day?.updatedAt ?? null,
+  theirs: null,
 });
 
 const isSame = (a: CycleAnswers, b: CycleAnswers) =>

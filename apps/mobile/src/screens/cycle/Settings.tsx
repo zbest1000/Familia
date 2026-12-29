@@ -6,10 +6,9 @@ import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { whyFailed } from "../../lib/why-failed";
-import { Button, Card, Heading, Problem, Text } from "../../ui";
+import { Button, Heading, Problem, Switch, Text } from "../../ui";
 
 import { AskFirst } from "./parts/AskFirst";
-import { Switch } from "./parts/Switch";
 import { say } from "./parts/use-page";
 
 import type { CycleCalendar, CycleSettings } from "@familia/domain";
@@ -41,21 +40,21 @@ function useChange(onChanged: () => Promise<void>) {
   return { busy, problem, change };
 }
 
-function DeleteAll({ onDeleteAll }: Pick<Props, "onDeleteAll">) {
+function DeleteAll({ onChanged, onDeleteAll }: Pick<Props, "onChanged" | "onDeleteAll">) {
   return (
     <AskFirst
+      look="quiet"
       open={t("en", "cycle.deleteAll")}
       title={t("en", "cycle.deleteAll.title")}
+      text={t("en", "cycle.deleteAll.about")}
       yes={t("en", "cycle.deleteAll")}
       no={t("en", "cycle.delete.no")}
       failed={t("en", "cycle.delete.failed")}
-      onYes={async () => {
-        await api.deleteAllCycleDays();
-        await onDeleteAll();
-      }}
-    >
-      <Text>{t("en", "cycle.deleteAll.about")}</Text>
-    </AskFirst>
+      send={() => api.deleteAllCycleDays()}
+      isDone={async () => !(await api.getCycle()).hasDays}
+      onDone={onDeleteAll}
+      reload={onChanged}
+    />
   );
 }
 
@@ -63,40 +62,37 @@ function DeleteAll({ onDeleteAll }: Pick<Props, "onDeleteAll">) {
 export function TurnOn({ calendar, onChanged, onDeleteAll }: Props) {
   const { busy, problem, change } = useChange(onChanged);
   return (
-    <Card style={styles.card}>
+    <View style={styles.settings}>
       <Heading>{t("en", "cycle.off.title")}</Heading>
       <Text>{t("en", "cycle.off.about")}</Text>
-      <Text>{t("en", "cycle.private")}</Text>
       <Text>{t("en", "cycle.off.choice")}</Text>
-      {calendar.hasDays ? <Text>{t("en", "cycle.off.kept")}</Text> : null}
+      {calendar.hasDays ? <Text strong>{t("en", "cycle.off.kept")}</Text> : null}
+      <Problem text={problem} />
       <Button
         label={t("en", "cycle.turnOn")}
         busy={busy !== null}
         onPress={() => void change({ on: true })}
       />
-      <Problem text={problem} />
-      {calendar.hasDays ? <DeleteAll onDeleteAll={onDeleteAll} /> : null}
-    </Card>
+      {calendar.hasDays ? <DeleteAll {...{ onChanged, onDeleteAll }} /> : null}
+    </View>
   );
 }
 
+/** What is in the fold of the settings. */
 export function Settings({ calendar, onChanged, onDeleteAll }: Props) {
   const { busy, problem, change } = useChange(onChanged);
   return (
-    <Card style={styles.card}>
-      <Heading>{t("en", "cycle.settings")}</Heading>
+    <View style={styles.settings}>
       <Switch
         label={t("en", "cycle.home")}
-        about={t("en", "cycle.home.about")}
+        note={t("en", "cycle.home.about")}
         isOn={calendar.showOnHome}
-        busy={busy !== null}
+        busy={busy === "showOnHome"}
+        disabled={busy !== null}
         onChange={(showOnHome) => void change({ showOnHome })}
       />
       <Problem text={problem} />
       <View style={styles.part}>
-        <Text variant="bodySmall" emphasis="secondary">
-          {t("en", "cycle.turnOff.about")}
-        </Text>
         <Button
           look="second"
           label={t("en", "cycle.turnOff")}
@@ -104,10 +100,13 @@ export function Settings({ calendar, onChanged, onDeleteAll }: Props) {
           disabled={busy !== null}
           onPress={() => void change({ on: false })}
         />
+        <Text variant="bodySmall" emphasis="secondary">
+          {t("en", "cycle.turnOff.about")}
+        </Text>
       </View>
-      {calendar.hasDays ? <DeleteAll onDeleteAll={onDeleteAll} /> : null}
-    </Card>
+      {calendar.hasDays ? <DeleteAll {...{ onChanged, onDeleteAll }} /> : null}
+    </View>
   );
 }
 
-const styles = StyleSheet.create({ card: { gap: space.s4 }, part: { gap: space.s2 } });
+const styles = StyleSheet.create({ settings: { gap: space.s4 }, part: { gap: space.s2 } });
