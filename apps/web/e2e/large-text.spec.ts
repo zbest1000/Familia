@@ -121,6 +121,7 @@ const FORMS = {
   "lib/records/record-page.tsx": 1,
   "lib/scan-code.tsx": 1,
   "lib/session.tsx": 1,
+  "lib/reminders/reminder-form.tsx": 1,
 };
 
 test("a new form or dialog is added to the test below", () => {
@@ -404,6 +405,22 @@ for (const width of [375, 320]) {
     await button("Save").click();
     await expect(alert).toBeVisible();
     await check("a relative, with a mistake");
+    // Reminders: one of their own, and before it is deleted.
+    await page.goto("/me/reminders");
+    await button("Add a reminder").click();
+    await page.getByLabel("Something else").check();
+    await page.getByLabel("Your text").fill("Wolfeschlegelsteinhausenbergerdorff".repeat(2));
+    await button("Add another time").click();
+    await button("Save").click();
+    await expect(alert).toBeVisible();
+    await check("a reminder, with a mistake");
+    await page.getByLabel("Again and again between two times").check();
+    await page.getByLabel("Email me this reminder").check();
+    await button("Save").click();
+    await expect(button("Stop all reminder emails")).toBeVisible();
+    await check("the reminders");
+    await button(/^Delete: Wolfe/).click();
+    await check("before a reminder is deleted");
     // Checkups: a date, what the doctor said, and one of their own.
     await page.goto("/me/checkups");
     await button("I had this done: Eye exam").click();

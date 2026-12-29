@@ -178,6 +178,8 @@ model User {
   healthConnections   HealthConnection[]
   connectionAttempts  ConnectionAttempt[]
   importedItems       ImportedItem[]
+  reminders           Reminder[]
+  reminderSettings    ReminderSettings?
 
   @@index([email])
   @@index([phone])
@@ -1396,4 +1398,45 @@ model ImportedItem {
   createdAt DateTime @default(now())
 
   @@unique([userId, itemHash])
+}
+
+// ─── Reminders ─────────────────────────────────────────────────────────────
+
+/// To walk, to drink water, or of a dose. The person alone sees them.
+model Reminder {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// ReminderKind in @familia/domain
+  kind      String
+  /// What the person wrote, for `own` only. It can be about their health. Never email or log it.
+  text      String?
+  /// ReminderSchedule in @familia/domain. Null for an automatic one, which has at most one row.
+  schedule  Json?
+  isOn      Boolean
+  byEmail   Boolean  @default(false)
+  /// From the form, as in CheckIn.
+  draftId   String?  @db.Uuid
+  createdAt DateTime @default(now())
+  /// Nothing that was due before this is sent: it was another reminder then, or none.
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, draftId])
+}
+
+/// How far the reminders of a person have been emailed. There is none before the first reminder.
+model ReminderSettings {
+  userId      String    @id
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Where the person is, such as "America/New_York".
+  timeZone    String
+  /// What was due until then has been sent, or was too late.
+  lookedUntil DateTime
+  /// When to look again. Null if nothing is to be emailed.
+  lookAt      DateTime?
+  /// DueReminders in @familia/domain: which checkups are due, and the day each is reminded of.
+  /// It says which checkups they are. Never email or log it.
+  checkupDays Json      @default("{}")
+
+  @@index([lookAt])
 }

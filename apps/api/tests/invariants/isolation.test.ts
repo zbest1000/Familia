@@ -334,6 +334,16 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { userId: u.userId, tokenHash: secretOf(u) };
     return (await owner.emergencyLink.create({ data })).id;
   },
+  Reminder: async (u) => {
+    const schedule = { kind: "times", times: ["08:00"], weekdays: [1] };
+    const data = { userId: u.userId, kind: "own", text: secretOf(u), schedule, isOn: true };
+    return (await owner.reminder.create({ data })).id;
+  },
+  ReminderSettings: async (u) => {
+    const data = { userId: u.userId, timeZone: "UTC", lookedUntil: new Date() };
+    const where = { userId: u.userId };
+    return (await owner.reminderSettings.upsert({ where, create: data, update: {} })).userId;
+  },
 };
 
 const MODELS = Object.values(Prisma.ModelName);
@@ -520,6 +530,8 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   PregnancyCheckIn: "userId",
   EmergencyCard: "userId",
   EmergencyLink: "userId",
+  Reminder: "userId",
+  ReminderSettings: "userId",
 };
 
 type Shared = Partial<Record<Prisma.ModelName, Record<string, string>>>;
@@ -1162,6 +1174,11 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
   "POST /connections/:id/import": connectionToRead,
   "GET /connections/to-check/:kind/:id": recordToCheck,
   "POST /connections/to-check/:kind/:id": recordToCheck,
+  "PATCH /reminders/:id": async (u) => ({
+    params: { id: await F.Reminder(u) },
+    body: { isOn: false },
+  }),
+  "DELETE /reminders/:id": F.Reminder,
 };
 
 const NO_ID = "takes no ID of a record or a person";
@@ -1383,6 +1400,12 @@ const QUERY_AND_BODY_ROUTES: Record<
     return res;
   },
   "POST /connections/to-check/:kind/:id": NO_ID, // in the body; the path is tested above
+  "GET /reminders": NO_ID,
+  "GET /reminders/plan": NO_ID,
+  "POST /reminders": NO_ID,
+  "PATCH /reminders/automatic": NO_ID,
+  "PATCH /reminders/settings": NO_ID,
+  "PATCH /reminders/:id": NO_ID, // the path is tested above
 };
 
 const emergencyChoice = (allergyId: string) => ({

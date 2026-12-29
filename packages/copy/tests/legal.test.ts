@@ -147,9 +147,9 @@ describe("the texts", () => {
     expect(health).not.toMatch(/marked as ended/);
   });
 
-  it("ask everyone again, because the health questions are more than they agreed to", () => {
-    // Later texts need not ask: that people can now delete a check-in takes nothing from them.
-    const asked = VERSIONS.health_data.findIndex(({ version }) => version === "2026-12-27-4");
+  it("ask everyone again, because reminders are a new use of their health data", () => {
+    // Later texts need not ask, if they take nothing from people and do nothing new.
+    const asked = VERSIONS.health_data.findIndex(({ version }) => version === "2026-12-29");
     VERSIONS.health_data.forEach(({ version }, i) => {
       const agreed = [{ kind: "health_data" as const, version }];
       const expected = i < asked ? "missing" : "current";
@@ -192,6 +192,16 @@ describe("the texts", () => {
     expect(health).toMatch(/your records and your answers .* summary for your doctor when you ask/);
     expect(health).toMatch(/You choose what goes into it/);
     expect(health).toMatch(/check-ins and documents are never in it/);
+  });
+
+  it("say what we keep of reminders, and what an email of one tells", () => {
+    const health = text("health_data");
+    expect(health).toMatch(/keep each one with its times and what you wrote.*delete it in the app/);
+    expect(health).toMatch(/which checkups we remind you of, and on which day/);
+    expect(health).toMatch(/email you a reminder only if you turned on email for it/);
+    expect(health).toMatch(/dose times and the doses you marked.*checkups and visits, decide when/);
+    expect(health).toMatch(/never names the medication, the checkup or the visit/);
+    expect(health).toMatch(/doesn't show what you wrote.*anyone who can read your email, can tell/);
   });
 
   it("say who learns the name and where the birth date is printed", () => {

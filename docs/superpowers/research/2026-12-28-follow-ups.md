@@ -7,6 +7,7 @@ The owner decided on 2026-12-28 that people can sign up for the test version and
 | What                                                                                         | Who                          | Why it matters                                                                 |
 | -------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------ |
 | Check the texts that people agree to (`packages/copy/src/legal.ts`)                          | Privacy lawyer               | They describe health and genetic data. Several US states have their own rules. |
+| Check the part on reminders in the health data text of 2026-12-29                            | Privacy lawyer               | Doses, checkups and visits now decide when an email goes out                   |
 | Answer the [questions for a doctor](2026-12-27-questions-for-a-doctor.md), **(first)** first | Doctor or nurse              | A wrong choice could mislead a doctor who reads the summary                    |
 | Try to break in                                                                              | Independent security testers | People's own health data is in it                                              |
 | Review each new country                                                                      | Privacy lawyer               | Other countries have other rules                                               |

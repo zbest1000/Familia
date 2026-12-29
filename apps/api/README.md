@@ -26,6 +26,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/family/*`                                                                                   | relatives, private notes, alerts. Not with `FAMILY_ENABLED=0`.              |
 | `/families/*`, `/blocks`, `/notices`                                                          | families, their people, blocks, news about them. Likewise.                  |
 | `/weeks/*`                                                                                    | a pregnancy that a person follows, and its daily check-ins                  |
+| `/reminders`, `/reminders/plan`, `/reminders/automatic`, `/reminders/settings`                | what to remind a person of, and when it is due next                         |
 | `/health/live`, `/health/ready`, `/health/startup`                                            | checks for the platform                                                     |
 
 Not built: export of all data (also as FHIR), a way in the app to delete an account, push notifications. FHIR records come in only from a connected health system, and none is registered yet: see [Connected health systems](#connected-health-systems).
@@ -55,6 +56,7 @@ Not built: export of all data (also as FHIR), a way in the app to delete an acco
 | **`S3_REGION`**, **`S3_BUCKET`**                     | outside production, a local folder: `LOCAL_STORAGE_ROOT` or `./tmp/uploads`    |
 | `S3_ENDPOINT`                                        | Amazon S3. Only for another service like it.                                   |
 | `OCR_QUEUE_NAME`                                     | `ocr-extraction`                                                               |
+| `REMINDER_QUEUE_NAME`                                | `reminders`                                                                    |
 | `FAMILY_ENABLED`                                     | on                                                                             |
 | **`SUPPORT_EMAIL`**                                  | The address that people write to for help.                                     |
 | `OPEN_COUNTRIES`                                     | `US`. The countries where people can sign up, such as `US,DE`.                 |
@@ -194,7 +196,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - A mark is for a dose that there is, today or before, or for one taken as needed at the moment of the request. Its `draftId` makes a repeat harmless.
 - The refill date is what the person entered, or an estimate from how many there were when they counted. In the estimate each dose counts as taken unless it is marked as skipped.
 - Marks are of the daily journal, like check-ins: only the person sees them, and they are not in the doctor packet or in FHIR.
-- Nothing here sends a notification, and nothing checks medications against each other.
+- Nothing here sends a notification: see [Reminders](#reminders). Nothing checks medications against each other.
 
 ## Care team
 
@@ -210,6 +212,54 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - `POST /checkups` and `POST /checkups/done` take a `draftId`. Sent again with the same content, they add nothing. With other content the answer is 409 `already_saved`.
 - Sexual health checkups are only in the list after `PATCH /checkups/choices` with `isOn`. Turned off, their dates are kept.
 - The audit trail gets the same entry for every change, `record.updated` with the kind `checkups`. It never says which checkup it was, or that the choice about sexual health changed.
+
+## Reminders
+
+`src/reminders`, with the rules in `reminders.ts` of `@familia/domain`.
+
+- A person makes reminders to walk, to stand, to drink water, to take a break, or with a text of their own, at set times or every so many minutes between two times. Three automatic ones take their times from the records: `dose`, `checkup` and `visit`. `PATCH /reminders/automatic` turns those on or off.
+- Every change returns the whole list. The audit trail says that a reminder changed, and never which kind it was.
+- Times are what the clock shows, like dose times. For the emails they become moments in the time zone of `ReminderSettings`, which comes from the browser with the first reminder. After that only `PATCH /reminders/settings` changes it. When the clocks change, a time that is skipped comes an hour later, and one that comes twice counts once.
+- The other parts of the API don't know of the reminders: when one is due is worked out from the records each time. So a change of a dose time or a visit needs nothing here.
+- Each checkup that is due or overdue comes once, at 9:00 on the first morning on which it is due, or on the next morning if it is due already. As it stays due, `checkupDays` in `ReminderSettings` keeps on which day each comes. The emails and the plan for the phone save it, the page doesn't. A checkup with a new date comes again, and turning the reminder on, or its email, begins anew.
+
+### Emails
+
+- The only delivery from the server. **Off until the person turns it on for each reminder** (`byEmail`). `PATCH /reminders/settings` with `emails: false` turns all of them off.
+- An email names only the kinds, such as "Time for a dose.". Never put in what the person wrote, a medication, a checkup or a visit: `EmailService.sendReminder` takes kinds and nothing else.
+- Every minute, each API server asks the database whose `lookAt` is over (`src/sweep/reminder-clock.service.ts`, `app.reminders_to_look_at()`) and adds a job for each to the queue `reminders`, at most one for each person. Any API server does the jobs (`ReminderMailService`), because `services/notifier` has neither the database nor email.
+- The job moves `lookedUntil` on in the transaction that says what is due, and sends one email for all of it after that. So nothing is sent twice. **An email that fails is not tried again.**
+- What is late is dropped: after 15 minutes, for a dose after 60, for a checkup or a visit after 12 hours (`LATEST_MINUTES`). Nothing from before a reminder was made, changed or turned on is sent.
+- Without an email service (see `DEV_PRINT_OTP`) nothing is sent. The API doesn't print them.
+
+### For the phone app
+
+An app shows the reminders itself, as local notifications. It asks for what to plan:
+
+```ts
+const plan: ReminderPlan = await api.getReminderPlan({ timeZone: "America/New_York", days: 7 });
+// GET /v1/reminders/plan?timeZone=America/New_York&days=7
+{
+  timeZone: "America/New_York",
+  until: "2027-01-04T15:00:00.000Z",
+  planned: [
+    {
+      id: "0b0e…@2026-12-29T08:00", // the same each time, for the ID of the notification
+      reminderId: "0b0e…",
+      kind: "water", // walk, stand, water, break, own, dose, checkup, visit
+      text: null, // what the person wrote, for `own` only
+      at: "2026-12-29T13:00:00.000Z",
+      local: "2026-12-29T08:00",
+    },
+  ],
+}
+```
+
+- `planned` is in order and has at most 64, which is all that iOS keeps. Nothing else is due before `until`, so ask again before that. `days` is 1 to 14, and 7 without it.
+- Replace all that was planned with the answer. Ask when the app opens, when the time zone of the phone changes, and after any change of a reminder, a dose, a medication, a checkup or a visit.
+- It has every reminder that is on, whether or not it is also emailed. Doses that are marked are not in it. It never says which medicine, checkup or visit it is.
+- `text` can be about the person's health. Show it on a locked phone only if they chose that.
+- Asking leaves no entry in the activity log.
 
 ## Pregnancy
 

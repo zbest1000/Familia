@@ -220,7 +220,38 @@ export class CheckupsService {
     return rulesFor({ country, isTestVersion: this.#isTestVersion });
   }
 
+  /**
+   * Gives the checkups that are due or overdue on a day, by what is known now, each with its
+   * date: one with a new date is another one. One that the person hides doesn't count. For
+   * reminders, which don't say which one it is.
+   */
+  async dueOn(tx: ReadTx, userId: string): Promise<(day: string) => string[]> {
+    const { checkupsOn } = await this.#scheduleOf(tx, userId);
+    return (day) =>
+      checkupsOn(day)
+        .filter(({ status, isHidden }) => !isHidden && ["due", "overdue"].includes(status))
+        .map(({ id, next }) => `${id}@${next ?? ""}`);
+  }
+
   async #listOf(tx: ReadTx, userId: string): Promise<Checkups> {
+    const { timezone, suggestions, rules, choices, checkupsOn } = await this.#scheduleOf(
+      tx,
+      userId,
+    );
+    return {
+      suggestions,
+      hasUnreviewed: rules?.some(({ review }) => review === null) ?? false,
+      sexualHealth: {
+        isOn: choices?.sexualHealth ?? false,
+        isSexuallyActive: choices?.isSexuallyActive ?? null,
+        hasHigherChance: choices?.hasHigherChance ?? null,
+      },
+      checkups: checkupsOn(todayIn(timezone)),
+    };
+  }
+
+  /** All that the schedule goes by, and the schedule as it is on a day. */
+  async #scheduleOf(tx: ReadTx, userId: string) {
     const user = await tx.user.findUniqueOrThrow({
       where: { id: userId },
       select: { dateOfBirth: true, timezone: true },
@@ -236,8 +267,7 @@ export class CheckupsService {
     // Nobody has a ready account without a birth date (see account-state.ts).
     const dateOfBirth = dayOf(user.dateOfBirth);
     if (dateOfBirth === null) throw new ConflictException({ error: "no_birth_date" });
-    const checkups = schedule({
-      today: todayIn(user.timezone),
+    const known = {
       person: {
         dateOfBirth,
         answers: answers as HealthAnswers,
@@ -248,17 +278,9 @@ export class CheckupsService {
       saved: saved.map(toSaved),
       rules,
       showsSexualHealth: choices?.sexualHealth ?? false,
-    });
-    return {
-      suggestions,
-      hasUnreviewed: rules?.some(({ review }) => review === null) ?? false,
-      sexualHealth: {
-        isOn: choices?.sexualHealth ?? false,
-        isSexuallyActive: choices?.isSexuallyActive ?? null,
-        hasHigherChance: choices?.hasHigherChance ?? null,
-      },
-      checkups,
     };
+    const checkupsOn = (today: string) => schedule({ today, ...known });
+    return { timezone: user.timezone, suggestions, rules, choices, checkupsOn };
   }
 }
 

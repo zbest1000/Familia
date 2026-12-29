@@ -57,6 +57,11 @@ import type {
   SexualHealthChanges,
   UnprintablePlace,
   User,
+  AutomaticReminderKind,
+  ReminderInput,
+  ReminderPlan,
+  Reminders,
+  ReminderSwitches,
 } from "@familia/domain";
 
 // ─── Auth payloads ──────────────────────────────────────────────────────
@@ -1665,6 +1670,57 @@ export class FamiliaClient {
   async openEmergencyCard(token: string): Promise<{ card: EmergencyView }> {
     return this.http.post("emergency/open", { json: { token } }).json();
   }
+
+  // ---- Reminders ----
+  // Each change returns the whole list as it is then. `timeZone` is where the person is now,
+  // such as "America/New_York". For the emails, the one that came with the first reminder
+  // counts until `changeReminderSettings`.
+
+  async getReminders(timeZone?: string): Promise<Reminders> {
+    return this.http.get("reminders", { searchParams: { ...(timeZone && { timeZone }) } }).json();
+  }
+
+  /**
+   * For an app that shows the reminders itself: what is due from now on, at most 64, in order.
+   * Nothing else is due before `until`. Ask again before that, when the app opens, when the time
+   * zone changes, and after a change of a reminder or a dose. Replace all that was planned.
+   */
+  async getReminderPlan(input: { timeZone: string; days?: number }): Promise<ReminderPlan> {
+    return this.http.get("reminders/plan", { searchParams: input }).json();
+  }
+
+  /**
+   * Sent again with the same `draftId`, it adds no other. 409 `already_saved` if it was saved
+   * with other answers, `too_many` after 30. See `reminderProblem`.
+   */
+  async addReminder(input: {
+    draftId: string;
+    timeZone: string;
+    reminder: ReminderInput;
+  }): Promise<Reminders> {
+    return this.http.post("reminders", { json: input }).json();
+  }
+
+  /** All of it, or only its switches. Of an automatic one, only the switches. */
+  async changeReminder(id: string, input: ReminderInput | ReminderSwitches): Promise<Reminders> {
+    return this.http.patch(`reminders/${id}`, { json: input }).json();
+  }
+
+  async deleteReminder(id: string): Promise<Reminders> {
+    return this.http.delete(`reminders/${id}`).json();
+  }
+
+  /** One that takes its times from the records. It need not be there yet. */
+  async switchAutomaticReminder(
+    input: ReminderSwitches & { kind: AutomaticReminderKind; timeZone: string },
+  ): Promise<Reminders> {
+    return this.http.patch("reminders/automatic", { json: input }).json();
+  }
+
+  /** `emails: false` turns email off for all of them. */
+  async changeReminderSettings(input: { timeZone?: string; emails?: false }): Promise<Reminders> {
+    return this.http.patch("reminders/settings", { json: input }).json();
+  }
 }
 
 export type EmergencyCard = {
@@ -2053,3 +2109,14 @@ export type PregnancyChange = {
   showOnHome?: boolean;
   end?: { reason: PregnancyEndReason | null } | null;
 };
+
+const REMINDER_PROBLEMS = ["too_many", "already_saved"] as const;
+
+/** Why a reminder was not added, or null for any other failure. */
+export async function reminderProblem(
+  err: unknown,
+): Promise<(typeof REMINDER_PROBLEMS)[number] | null> {
+  if (!hasStatus(err, 409)) return null;
+  const code = await errorCode(err.response);
+  return REMINDER_PROBLEMS.find((one) => one === code) ?? null;
+}

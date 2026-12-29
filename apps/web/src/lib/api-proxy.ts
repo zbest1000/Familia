@@ -89,6 +89,7 @@ const ALLOWED = [
   "wearables",
   "web/auth",
   "weeks",
+  "reminders",
 ];
 
 /** Only while family features are on. Otherwise these are unknown routes too. */

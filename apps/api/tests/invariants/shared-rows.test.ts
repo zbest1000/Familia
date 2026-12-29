@@ -156,6 +156,7 @@ describe("functions that run as the owner", () => {
       ["ready_recipients", "familia_app"],
       ["received_alerts", "familia_app"],
       ["refuse_none_statement"], // likewise
+      ["reminders_to_look_at", "familia_system"],
       ["remove_member", "familia_app"],
       ["requeue_document", "familia_system"],
       ["restrict_my_account", "familia_app"],

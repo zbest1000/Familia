@@ -370,6 +370,14 @@ function fill(me: Person, ben: Person, cem: Person) {
         data: { userId, choice: { contacts: [{ name: SECRET, relation: "", phone: "555 0100" }] } },
       }),
     EmergencyLink: () => owner.emergencyLink.create({ data: { userId, tokenHash: randomUUID() } }),
+    Reminder: () =>
+      owner.reminder.create({
+        data: { userId, kind: "own", text: SECRET, schedule: { kind: "times" }, isOn: true },
+      }),
+    ReminderSettings: () =>
+      owner.reminderSettings.create({
+        data: { userId, timeZone: "UTC", lookedUntil: new Date() },
+      }),
   };
   return fixtures;
 }
