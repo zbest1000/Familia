@@ -1,29 +1,16 @@
 import { t } from "@familia/copy";
-import { space } from "@familia/tokens";
 import { useEffect } from "react";
-import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { useDrafts } from "../../lib/drafts";
 import { useLocale } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
-import {
-  Button,
-  Card,
-  Empty,
-  Problem,
-  SaveButton,
-  Screen,
-  Text,
-  useForm,
-  WhenLoaded,
-} from "../../ui";
+import { Button, Empty, Problem, SaveButton, Screen, Text, useForm, WhenLoaded } from "../../ui";
 import { useSaved, type Saved } from "../daily/use-saved";
 import { momentInWords } from "../daily/words";
 
 import {
   answersOf,
-  inShort,
   isNothing,
   NO_ANSWERS,
   saysTheSame,
@@ -33,6 +20,7 @@ import {
 } from "./answers";
 import { CheckInFields } from "./CheckInFields";
 import { draftOf } from "./OneCheckInScreen";
+import { WhichOne } from "./WhichOne";
 
 import type { ScreenProps } from "../../features/types";
 import type { CheckIn } from "@familia/domain";
@@ -140,6 +128,7 @@ function CorrectForm({
       />
       {isOlder && !isSame ? (
         <WhichOne
+          question={t("en", "journal.edit.changed")}
           saved={saved}
           busy={form.busy}
           problem={form.problem}
@@ -172,48 +161,3 @@ function CorrectForm({
     </>
   );
 }
-
-/** Asks which one to keep, when what is saved says something else than what they entered. */
-function WhichOne({
-  saved,
-  busy,
-  problem,
-  onMine,
-  onSaved,
-}: {
-  saved: CheckIn;
-  busy: boolean;
-  problem: string | null;
-  onMine: () => void;
-  onSaved: () => void;
-}) {
-  const question = t("en", "journal.edit.changed");
-  return (
-    <Card style={styles.card}>
-      <Problem text={question} />
-      {problem === question ? null : <Problem text={problem} />}
-      <View>
-        <Text style={styles.name}>{t("en", "journal.edit.changed.there")}</Text>
-        <Text>{inShort(saved)}</Text>
-        {saved.freeText?.trim() ? <Text>{saved.freeText}</Text> : null}
-      </View>
-      <Button
-        look="second"
-        label={t("en", "journal.edit.changed.mine")}
-        busy={busy}
-        onPress={onMine}
-      />
-      <Button
-        look="second"
-        label={t("en", "journal.edit.changed.theirs")}
-        disabled={busy}
-        onPress={onSaved}
-      />
-    </Card>
-  );
-}
-
-const styles = StyleSheet.create({
-  card: { gap: space.s3 },
-  name: { fontWeight: "500" },
-});
