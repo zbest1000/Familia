@@ -1,9 +1,11 @@
-import { Body, Controller, Get, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { ImportedMeasurement, MeasuringDay } from "@familia/domain";
+import { Body, Controller, Delete, Get, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
 import { requestMeta } from "../common/request-meta";
 import { visibleText } from "../common/visible-text";
+import { assertPermanent, type ReqMeta } from "../health-records/record-changes";
 
 import { WearablesService } from "./wearables.service";
 
@@ -16,10 +18,21 @@ const Sample = z.object({
   value: z.number(),
   unit: z.string().max(20).optional(),
   capturedAt: z.iso.datetime(),
+  /** For a number that is about a whole day. Sent again, it replaces the one before. */
+  day: MeasuringDay.optional(),
 });
 
 const IngestDto = z.object({
   samples: z.array(Sample).min(1).max(1000),
+});
+
+const ImportDto = z.object({
+  measurements: z.array(ImportedMeasurement).min(1).max(200),
+});
+
+const metaOf = (me: RequestUser, req: Request): ReqMeta => ({
+  actorUserId: me.userId,
+  clientIp: requestMeta(req).ipAddress,
 });
 
 const SummaryQuery = z.object({
@@ -38,6 +51,32 @@ export class WearablesController {
       actorUserId: me.userId,
       clientIp: requestMeta(req).ipAddress,
     });
+  }
+
+  /** Weights and blood pressures from a health app, which go to the other measurements. */
+  @Post("measurements")
+  async importMeasurements(
+    @CurrentUser() me: RequestUser,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    const { measurements } = ImportDto.parse(body);
+    return this.wearables.importMeasurements(measurements, metaOf(me, req));
+  }
+
+  @Get("imported")
+  async imported(@CurrentUser() me: RequestUser, @Req() req: Request) {
+    return this.wearables.imported(metaOf(me, req));
+  }
+
+  @Delete("imported")
+  async removeImported(
+    @CurrentUser() me: RequestUser,
+    @Query("permanent") permanent: unknown,
+    @Req() req: Request,
+  ) {
+    assertPermanent(permanent);
+    return this.wearables.removeImported(metaOf(me, req));
   }
 
   @Get("summary")

@@ -8,6 +8,7 @@ import type {
   AccountConsent,
   Allergy,
   AnswerKey,
+  BroughtIn,
   CareTeamFields,
   CareTeamMember,
   CheckIn,
@@ -34,6 +35,7 @@ import type {
   HealthAnswersInput,
   HealthProfile,
   Immunization,
+  ImportedMeasurement,
   InsurancePlan,
   LabResult,
   ListedPlan,
@@ -1374,9 +1376,26 @@ export class FamiliaClient {
       value: number;
       unit?: string;
       capturedAt: string;
+      /** For a number that is about a whole day. Sent again, it replaces the one before. */
+      day?: string;
     }>,
   ): Promise<{ count: number }> {
     return this.http.post("wearables/samples", { json: { samples } }).json();
+  }
+
+  /** From a health app on the phone. The same one is saved once. At most 200. */
+  async importMeasurements(measurements: ImportedMeasurement[]): Promise<{ count: number }> {
+    return this.http.post("wearables/measurements", { json: { measurements } }).json();
+  }
+
+  /** What a health app on the phone brought in. */
+  async broughtIn(): Promise<BroughtIn> {
+    return this.http.get("wearables/imported").json();
+  }
+
+  /** Deletes all of it for good. */
+  async deleteBroughtIn(): Promise<{ count: number }> {
+    return this.http.delete("wearables/imported", FOR_GOOD).json();
   }
 
   async wearableSummary(daysBack = 7): Promise<{

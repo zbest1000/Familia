@@ -83,6 +83,7 @@ const READS: [string, () => string, string][] = [
   ["what came from elsewhere", () => "/connections/to-check", "importedViewed"],
   ["the list of documents", () => "/vault/documents", "documentsViewed"],
   ["a document", () => `/vault/documents/${documentId}`, "documentViewed"],
+  ["what a health app brought in", () => "/wearables/imported", "measurementsViewed"],
   ["a download", () => `/vault/documents/${documentId}/download`, "documentDownloaded"],
 ];
 
