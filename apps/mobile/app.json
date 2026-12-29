@@ -13,9 +13,6 @@
       "buildNumber": "1",
       "config": {
         "usesNonExemptEncryption": false
-      },
-      "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
