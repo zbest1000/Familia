@@ -6,7 +6,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | `/auth/*`                                                                                     | sign-up and sign-in codes, the second step, phone tokens, signed-in devices |
 | `/web/auth/*`                                                                                 | the website's sign-up and session cookies                                   |
-| `/users/me`                                                                                   | the signed-in person, and `familyEnabled`                                   |
+| `/users/me`                                                                                   | the signed-in person, `familyEnabled` and `testersOnly`                     |
 | `/account`, `/account/setup`, `/account/consents`                                             | finishing and changing an account, and agreeing to our texts                |
 | `/account/sensitive-notice`                                                                   | `DELETE`: the person has seen that records were marked as sensitive         |
 | `/health/conditions`, `/medications`, `/allergies`, `/immunizations`, `/visits`, `/check-ins` | health records                                                              |

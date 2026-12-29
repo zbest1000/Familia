@@ -267,7 +267,12 @@ export type Notice = {
   seenAt: string | null;
 };
 
-type AboutAccount = { consents: AccountConsent[]; familyEnabled: boolean };
+type AboutAccount = {
+  consents: AccountConsent[];
+  familyEnabled: boolean;
+  /** A test version. Only there may the app show what no doctor has reviewed yet. */
+  testersOnly: boolean;
+};
 type WhoTheyAre = Pick<User, "id" | "email" | "firstName" | "lastName">;
 type HasDetails = { dateOfBirth: string; country: CountryCode };
 

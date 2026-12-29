@@ -488,6 +488,7 @@ it.each(UNFINISHED)(
       "firstName",
       "id",
       "lastName",
+      "testersOnly",
     ]);
   },
 );
@@ -502,8 +503,29 @@ it("tells a ready person what User in @familia/domain has, and no other column",
       "consents",
       "familyEnabled",
       "sensitiveNoticeAt",
+      "testersOnly",
     ].sort(),
   );
+});
+
+it("tells the phone app whether this is a test version, and that it is none unless it is set", async () => {
+  const as = await flow.signInOnPhone((await person()).email);
+  const before = process.env.TESTERS_ONLY;
+  try {
+    for (const [value, isTest] of [
+      ["1", true] as const,
+      ["0", false] as const,
+      [undefined, false] as const,
+    ]) {
+      if (value === undefined) delete process.env.TESTERS_ONLY;
+      else process.env.TESTERS_ONLY = value;
+      const { body } = await flow.send("get", "/users/me", as).expect(200);
+      expect(body.testersOnly).toBe(isTest);
+    }
+  } finally {
+    if (before === undefined) delete process.env.TESTERS_ONLY;
+    else process.env.TESTERS_ONLY = before;
+  }
 });
 
 it("tells people where they are, and what they agreed to when", async () => {
