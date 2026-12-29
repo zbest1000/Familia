@@ -1,14 +1,22 @@
-import { ink, radius } from "@familia/tokens";
+import { space } from "@familia/tokens";
 import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { encode } from "uqr";
 
+import { corners } from "../../ui";
+
+/** How wide the code is, whatever the size of the text. */
+const LEAST = 240;
+const MOST = 280;
+const AROUND = space.s6;
+
 /** Drawn here on the phone: the text goes to no other service. As on the website. */
 export function QrCode({ text, label }: { text: string; label: string }) {
   const { size, path } = useMemo(() => {
-    // The empty border is part of the standard. Without it, some apps can't scan.
-    const { size, data } = encode(text, { ecc: "M", border: 4 });
+    // The standard wants an empty border of four squares, or some apps can't scan it. Here that is
+    // the white of the frame, and of the page or the card around it.
+    const { size, data } = encode(text, { ecc: "M", border: 0 });
     const squares = data.flatMap((row, y) =>
       row.flatMap((dark, x) => (dark ? [`M${x} ${y}h1v1h-1z`] : [])),
     );
@@ -27,12 +35,12 @@ export function QrCode({ text, label }: { text: string; label: string }) {
 const styles = StyleSheet.create({
   frame: {
     width: "100%",
-    maxWidth: 280,
+    minWidth: LEAST + 2 * AROUND,
+    maxWidth: MOST + 2 * AROUND,
     aspectRatio: 1,
+    alignSelf: "center",
+    padding: AROUND,
+    borderRadius: corners.card,
     backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: ink[200],
-    borderRadius: radius.md,
-    overflow: "hidden",
   },
 });

@@ -2,6 +2,7 @@
 
 import { t } from "@familia/copy";
 import { Image } from "react-native";
+import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -10,9 +11,23 @@ import {
   InsuranceScreen,
 } from "../src/screens/me/InsuranceScreens";
 
-import { button, close, press, root, show, type, words } from "./helpers";
+import {
+  button,
+  close,
+  comeBack,
+  field,
+  moved,
+  press,
+  pressablesWithoutNameOrRoom,
+  root,
+  setPhone,
+  show,
+  type,
+  words,
+} from "./helpers";
 import { DETAILS, offline, refuse } from "./me";
 import { at, haveNothing, MADE, on } from "./me-records";
+import { alone } from "./navigation";
 
 vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
 vi.mock("../src/lib/api", async () => (await import("./me-records")).asModule);
@@ -45,10 +60,96 @@ describe("insurance", () => {
     await show(<InsuranceScreen />, DETAILS);
     expect(words()).toContain("Member ID ending in 6789");
     expect(words()).not.toContain("XYZ123456789");
+    // Not even loaded.
+    expect(on("getInsurancePlan")).not.toHaveBeenCalled();
     await press("Show the member ID: Made Up Mutual, Medical");
     expect(words()).toContain("XYZ123456789");
     await press("Hide the member ID: Made Up Mutual, Medical");
     expect(words()).not.toContain("XYZ123456789");
+    // Someone else may hold the phone when the app comes back.
+    await press("Show the member ID: Made Up Mutual, Medical");
+    await comeBack();
+    expect(words()).not.toContain("XYZ123456789");
+  });
+
+  it("stays covered if they leave the app while the number loads", async () => {
+    on("listInsurancePlans").mockResolvedValue([LISTED]);
+    let answer: (plan: object) => void = () => {};
+    on("getInsurancePlan").mockImplementation(() => new Promise((done) => (answer = done)));
+    await show(<InsuranceScreen />, DETAILS);
+    await press("Show the member ID: Made Up Mutual, Medical");
+    await comeBack();
+    await act(async () => answer(PLAN));
+    expect(words()).not.toContain("XYZ123456789");
+    // Nor is it kept: the next time it is asked for again.
+    await press("Show the member ID: Made Up Mutual, Medical");
+    expect(words()).not.toContain("XYZ123456789");
+    await act(async () => answer(PLAN));
+    expect(words()).toContain("XYZ123456789");
+  });
+
+  it("has the Change that it tells them to press if a number can't be read", async () => {
+    const go = vi.spyOn(alone, "navigate");
+    const unreadable = { ...LISTED, memberIdEnd: null, memberIdUnreadable: true };
+    on("listInsurancePlans").mockResolvedValue([unreadable]);
+    await show(<InsuranceScreen />, DETAILS);
+    expect(words()).toContain(t("en", "insurance.memberIdUnreadable"));
+    await press("Change: Made Up Mutual, Medical");
+    expect(go).toHaveBeenLastCalledWith("InsuranceEdit", { id: "i" });
+    expect(button("Show my card: Made Up Mutual, Medical")).toBeTruthy();
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+
+    // The same if that only comes out when they ask for it.
+    on("listInsurancePlans").mockResolvedValue([LISTED]);
+    on("getInsurancePlan").mockResolvedValue({ ...PLAN, memberId: null, memberIdUnreadable: true });
+    await show(<InsuranceScreen />, DETAILS);
+    expect(() => button("Change: Made Up Mutual, Medical")).toThrow();
+    await press("Show the member ID: Made Up Mutual, Medical");
+    expect(words()).toContain(t("en", "insurance.memberIdUnreadable"));
+    expect(button("Change: Made Up Mutual, Medical")).toBeTruthy();
+    go.mockRestore();
+  });
+
+  it("goes to the question whether it is a change or another one", async () => {
+    on("addInsurancePlan").mockImplementationOnce(offline);
+    on("addInsurancePlan").mockImplementation(() =>
+      refuse(409, { error: "already_saved", id: "i" }),
+    );
+    on("updateInsurancePlan").mockResolvedValue(PLAN);
+    await show(<InsuranceEditScreen route={{ params: {} }} />, DETAILS);
+    await press("Kind of plan: Medical");
+    await type("Insurer", "Made Up Mutual");
+    await press("Save");
+    expect(words()).toContain(t("en", "form.unsure"));
+    await type("Insurer", "Made Up");
+    expect(moved.scrolledTo).toEqual([]);
+    moved.y = 1500;
+    await press("Save");
+    expect(words()).toContain(t("en", "form.savedAlready.title"));
+    expect(() => button("Save")).toThrow();
+    expect(moved.scrolledTo).toEqual([1476]);
+    // Typing on takes the question away, and the page stays where it is.
+    await type("Insurer", "Made Up M");
+    expect(words()).not.toContain(t("en", "form.savedAlready.title"));
+    expect(moved.scrolledTo).toHaveLength(1);
+    await press("Save");
+    expect(moved.scrolledTo).toEqual([1476, 1476]);
+    await press("Change that one");
+    expect(on("updateInsurancePlan").mock.lastCall?.[1]).toMatchObject({ insurer: "Made Up M" });
+  });
+
+  it("puts a plan that has ended last, and it looks and reads as one", async () => {
+    const old = { ...LISTED, id: "o", insurer: "Old Mutual", endsOn: "2020-01-31" };
+    on("listInsurancePlans").mockResolvedValue([old, LISTED]);
+    await show(<InsuranceScreen />, DETAILS);
+    expect(words()).toMatch(/Made Up Mutual[^]*Old Mutual[^]*This plan ended on 31 January 2020\./);
+    const dark = root().findAll(
+      ({ type, props }) =>
+        String(type) === "View" && JSON.stringify(props.style ?? null).includes("#17474F"),
+    );
+    expect(dark).toHaveLength(1);
+    await setPhone({ width: 360, height: 640, fontScale: 2 });
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
 
   it("has the card for the counter, with its photo on the whole screen", async () => {
@@ -74,17 +175,29 @@ describe("insurance", () => {
     expect(modal().visible).toBe(false);
     await press("Front of the card");
     expect(modal().visible).toBe(true);
+    const large = () => JSON.stringify(photos().at(-1)?.props.style);
+    expect(large()).toContain('"0deg"');
+    await press("Turn the photo");
+    expect(large()).toContain('"90deg"');
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    await press("Close");
+    expect(modal().visible).toBe(false);
     vi.unstubAllGlobals();
   });
 
   it("needs a kind and an insurer, and sends only what was changed", async () => {
     on("addInsurancePlan").mockResolvedValue(PLAN);
     await show(<InsuranceEditScreen route={{ params: {} }} />, DETAILS);
+    moved.y = 300;
     await press("Save");
     expect(words()).toContain("Choose the kind of plan.");
+    // Also beside the button, with the field, and the page goes there.
+    expect(words()).toContain("Kind of plan: Choose the kind of plan.");
+    expect(moved.scrolledTo).toEqual([276]);
     await press("Kind of plan: Medical");
     await press("Save");
-    expect(words()).toContain("Write the name of the insurer.");
+    expect(words()).toContain("Insurer: Write the name of the insurer.");
+    expect(moved.focused).toEqual(["Insurer"]);
     expect(on("addInsurancePlan")).not.toHaveBeenCalled();
     await type("Insurer", "Made Up Mutual");
     await press("Save");
@@ -102,6 +215,41 @@ describe("insurance", () => {
     expect(on("updateInsurancePlan")).toHaveBeenLastCalledWith("i", {
       ...{ insurer: "Another", ifUpdatedAt: PLAN.updatedAt },
     });
+  });
+
+  it("opens the fold with the field that is wrong, and says no number on a closed one", async () => {
+    on("getInsurancePlan").mockResolvedValue(PLAN);
+    await show(<InsuranceEditScreen {...at("i")} />, DETAILS);
+    expect(button("What's on the card, 1 filled in")).toBeTruthy();
+    expect(words()).not.toContain("XYZ123456789");
+    await press("What you pay");
+    await type("Copays", "x".repeat(5000));
+    await press("What you pay, 1 filled in");
+    expect(() => field("Copays")).toThrow();
+    await press("Save");
+    expect(words()).toMatch(/Copays: /);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 80)));
+    expect(moved.focused).toEqual(["Copays"]);
+    expect(on("updateInsurancePlan")).not.toHaveBeenCalled();
+  });
+
+  it("does not say that it failed to remove a plan when nobody knows", async () => {
+    on("getInsurancePlan").mockResolvedValue(PLAN);
+    on("deleteInsurancePlan").mockImplementation(offline);
+    const back = vi.spyOn(alone, "goBack");
+    await show(<InsuranceCardScreen {...at("i")} />, DETAILS);
+    await press("Remove");
+    await press("Remove it for good");
+    expect(words()).toContain(t("en", "record.removeNotYet"));
+    expect(words()).not.toContain(t("en", "record.removeFailed"));
+    on("getInsurancePlan").mockImplementation(offline);
+    await press("Look again");
+    expect(words()).toContain(t("en", "record.removeUnsure"));
+    expect(back).not.toHaveBeenCalled();
+    on("getInsurancePlan").mockImplementation(() => refuse(404));
+    await press("Look again");
+    expect(back).toHaveBeenCalledOnce();
+    back.mockRestore();
   });
 
   it("says that there is none only if it knows", async () => {

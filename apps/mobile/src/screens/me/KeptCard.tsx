@@ -1,15 +1,15 @@
 import { t } from "@familia/copy";
-import { Text } from "@familia/ui-mobile";
+import { space } from "@familia/tokens";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { getUserId } from "../../lib/api";
 import { readCardCopy, type CardCopy } from "../../lib/me/card-copy";
-import { Button, Loading, Screen } from "../../ui";
+import { datesIn } from "../../lib/me/dates";
+import { Button, ICONS, Loading, Screen, Text } from "../../ui";
 
 import { CallNumber } from "./CallNumber";
 import { CardView } from "./CardView";
-import { styles } from "./parts";
 
 /** The copy on this phone, if it is of the person who is signed in. It asks no server. */
 export function useKeptCard(): CardCopy | null {
@@ -32,22 +32,34 @@ export function KeptCard() {
   const [isOpen, setIsOpen] = useState(false);
   if (!copy) return null;
   if (!isOpen) {
-    return <Button label={t("en", "phone.card.openOffline")} onPress={() => setIsOpen(true)} />;
+    return (
+      <Button
+        icon={ICONS.emergency}
+        label={t("en", "phone.card.openOffline")}
+        onPress={() => setIsOpen(true)}
+      />
+    );
   }
   return (
-    <View style={{ gap: 16 }}>
+    <View style={styles.parts}>
+      <CallNumber country={copy.card.country} />
       <Copy copy={copy} />
       <Button look="second" label={t("en", "phone.card.close")} onPress={() => setIsOpen(false)} />
     </View>
   );
 }
 
-/** The number to call, the card, and that this is only the copy of it. */
+/** The card, and above it that this is only the copy of it, and of when. */
 export function Copy({ copy: { card } }: { copy: CardCopy }) {
+  const { moment } = datesIn(card.country);
   return (
-    <View style={{ gap: 16 }}>
-      <CallNumber country={card.country} />
-      <Text style={styles.strong}>{t("en", "phone.card.isCopy")}</Text>
+    <View style={styles.copy}>
+      <View style={styles.near}>
+        <Text strong>{t("en", "phone.card.isCopy")}</Text>
+        <Text emphasis="secondary">
+          {t("en", "emergency.card.updated", { time: moment(card.updatedAt) })}
+        </Text>
+      </View>
       <CardView card={card} />
     </View>
   );
@@ -76,3 +88,9 @@ export function LoadingOrCard() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  parts: { gap: space.s7 },
+  copy: { gap: space.s3 },
+  near: { gap: space.s1 },
+});

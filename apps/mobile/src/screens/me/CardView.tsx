@@ -1,13 +1,13 @@
 import { doseOf, t, type CopyKey } from "@familia/copy";
 import { shownName, toDial, type EmergencyView } from "@familia/domain";
-import { Card, Text } from "@familia/ui-mobile";
-import { View } from "react-native";
+import { space } from "@familia/tokens";
+import { LETTERS } from "@familia/ui-mobile";
+import { Children, type ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
 
 import { callNumber } from "../../lib/me/call";
 import { datesIn } from "../../lib/me/dates";
-import { Button, Heading } from "../../ui";
-
-import { styles } from "./parts";
+import { Button, Card, colors, Heading, ICONS, Tag, Text } from "../../ui";
 
 /** Nothing for "active", which is what everyone expects. */
 const statusOf = (status: string): string | null => {
@@ -23,105 +23,162 @@ export const originOf = ({ fromClinician }: { fromClinician?: true }): string | 
 export const severityOf = (severity: string | null): string | null =>
   severity && severity !== "unknown" ? t("en", `field.severity.${severity}` as CopyKey) : null;
 
+/** What stands out on the card: someone who helps looks for it first. */
+const isSevere = (severity: string | null) => severity === "severe" || severity === "anaphylaxis";
+
 /**
- * The emergency card, as everyone sees it: the preview, the card itself and the copy on this
- * phone. As on the website, the most urgent comes first.
+ * What the emergency card is written on, and its code: white, with an edge of ink. Nothing else in
+ * the app looks like it, so that it is known at once wherever it is.
+ */
+export function CardFrame({ children }: { children: ReactNode }) {
+  return <Card style={styles.frame}>{children}</Card>;
+}
+
+/**
+ * The emergency card, as everyone sees it: the preview, the card itself, the copy on this phone,
+ * and beside its code. As on the website, the most urgent comes first.
  */
 export function CardView({ card }: { card: EmergencyView }) {
   const { name, birthDate, bloodType, allergies, medications, conditions, contacts } = card;
   const dates = datesIn(card.country);
   return (
-    <Card style={{ gap: 20 }}>
-      <View style={styles.line}>
-        <Heading>{name ? shownName(name) : t("en", "emergency.card.noName")}</Heading>
+    <CardFrame>
+      <View style={styles.near}>
+        <Heading style={LETTERS.h1}>
+          {name ? shownName(name) : t("en", "emergency.card.noName")}
+        </Heading>
         {birthDate ? (
           <Text>{t("en", "emergency.card.born", { date: dates.date(birthDate) })}</Text>
         ) : null}
       </View>
-      <List
-        title="emergency.card.allergies"
-        none="emergency.card.noAllergies"
-        lines={allergies.map((one) => ({
-          name: one.name,
-          details: [one.reaction, severityOf(one.severity), statusOf(one.status), originOf(one)],
-        }))}
-      />
-      <List
-        title="emergency.card.medications"
-        none="emergency.card.noMedications"
-        lines={medications.map((one) => ({
-          name: one.name,
-          details: [doseOf(one), one.frequency, statusOf(one.status), originOf(one)],
-        }))}
-      />
-      <List
-        title="emergency.card.conditions"
-        lines={conditions.map((one) => ({
-          name: one.name,
-          details: [statusOf(one.status), originOf(one)],
-        }))}
-      />
-      <List
-        title="emergency.card.bloodType"
-        lines={bloodType ? [{ name: bloodType, details: [] }] : []}
-      />
-      {contacts.length > 0 ? (
-        <View style={styles.gap}>
-          <Heading level={3}>{t("en", "emergency.card.contacts")}</Heading>
-          {contacts.map((one, at) => (
-            <View key={at} style={styles.gap}>
-              <Line name={shownName(one.name)} details={[one.relation, one.phone]} />
+      <List title="emergency.card.allergies" none="emergency.card.noAllergies">
+        {allergies.map((one, at) => (
+          <Line
+            key={at}
+            name={one.name}
+            severe={isSevere(one.severity) ? severityOf(one.severity) : null}
+            details={[
+              one.reaction,
+              isSevere(one.severity) ? null : severityOf(one.severity),
+              statusOf(one.status),
+              originOf(one),
+            ]}
+          />
+        ))}
+      </List>
+      <List title="emergency.card.medications" none="emergency.card.noMedications">
+        {medications.map((one, at) => (
+          <Line
+            key={at}
+            name={one.name}
+            details={[doseOf(one), one.frequency, statusOf(one.status), originOf(one)]}
+          />
+        ))}
+      </List>
+      <List title="emergency.card.conditions">
+        {conditions.map((one, at) => (
+          <Line key={at} name={one.name} details={[statusOf(one.status), originOf(one)]} />
+        ))}
+      </List>
+      {bloodType ? (
+        <View style={[styles.part, styles.beside]}>
+          <Heading level={3}>{t("en", "emergency.card.bloodType")}</Heading>
+          <Text variant="h2">{bloodType}</Text>
+        </View>
+      ) : null}
+      <List title="emergency.card.contacts">
+        {contacts.map((one, at) => {
+          const who = shownName(one.name);
+          return (
+            <View key={at} style={styles.contact}>
+              <Line name={who} details={[one.relation, one.phone]} />
               <Button
                 look="second"
                 role="link"
-                label={t("en", "emergency.card.call", { name: shownName(one.name) })}
+                icon={ICONS.phone}
+                label={t("en", "emergency.card.call", { name: who })}
+                accessibilityLabel={t("en", "phone.help.call", { name: who, phone: one.phone })}
                 onPress={() => void callNumber(toDial(one.phone))}
+                style={styles.wide}
               />
             </View>
-          ))}
-        </View>
-      ) : null}
-      <View style={styles.apart}>
-        <Text style={styles.strong}>{t("en", "emergency.card.notVerified")}</Text>
-        <Text variant="bodySmall">{t("en", "emergency.card.incomplete")}</Text>
+          );
+        })}
+      </List>
+      {/* In full, and as large as the rest: whoever reads the card must not rely on it alone. */}
+      <View style={styles.part}>
+        <Text strong>{t("en", "emergency.card.notVerified")}</Text>
+        <Text>{t("en", "emergency.card.incomplete")}</Text>
         <Text variant="bodySmall" emphasis="secondary">
           {t("en", "emergency.card.updated", { time: dates.moment(card.updatedAt) })}
         </Text>
       </View>
-    </Card>
+    </CardFrame>
   );
 }
-
-type OneLine = { name: string; details: (string | null)[] };
 
 function List({
   title,
   none,
-  lines,
+  children,
 }: {
   title: CopyKey;
   /** What to say without any, where people could take silence for "no". */
   none?: CopyKey;
-  lines: OneLine[];
+  children: ReactNode;
 }) {
-  if (lines.length === 0 && !none) return null;
+  const isEmpty = Children.count(children) === 0;
+  if (isEmpty && !none) return null;
   return (
-    <View style={styles.gap}>
+    <View style={styles.part}>
       <Heading level={3}>{t("en", title)}</Heading>
-      {lines.length === 0 && none ? <Text>{t("en", none)}</Text> : null}
-      {lines.map((line, at) => (
-        <Line key={at} {...line} />
-      ))}
+      {isEmpty && none ? <Text>{t("en", none)}</Text> : children}
     </View>
   );
 }
 
-function Line({ name, details }: OneLine) {
+function Line({
+  name,
+  severe = null,
+  details,
+}: {
+  name: string;
+  severe?: string | null;
+  details: (string | null)[];
+}) {
   const more = details.filter(Boolean).join(" · ");
   return (
     <View accessible style={styles.line}>
-      <Text style={styles.strong}>{name}</Text>
+      <View style={styles.name}>
+        <Text variant="value" style={styles.words}>
+          {name}
+        </Text>
+        {severe ? <Tag look="severe" text={severe} /> : null}
+      </View>
       {more ? <Text emphasis="secondary">{more}</Text> : null}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  frame: { borderWidth: 2, borderColor: colors.text, gap: space.s4 },
+  near: { gap: space.s1 },
+  part: {
+    gap: space.s2,
+    borderTopWidth: 1,
+    borderTopColor: colors.hairline,
+    paddingTop: space.s4,
+  },
+  beside: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    columnGap: space.s3,
+  },
+  line: { gap: 2 },
+  name: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.s2 },
+  words: { flexShrink: 1 },
+  contact: { gap: space.s2, paddingBottom: space.s1 },
+  wide: { alignSelf: "stretch" },
+});

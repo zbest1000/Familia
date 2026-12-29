@@ -1,7 +1,7 @@
 // The emergency card: on the screen, on the phone without a connection, and behind its code.
 
 import { t } from "@familia/copy";
-import { Alert, BackHandler, Linking, Share } from "react-native";
+import { AccessibilityInfo, Alert, BackHandler, Linking, Share } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,8 +12,22 @@ import { EmergencyCodeScreen } from "../src/screens/me/EmergencyCodeScreen";
 import { EmergencyEditScreen } from "../src/screens/me/EmergencyEditScreen";
 import { EmergencyScreen } from "../src/screens/me/EmergencyScreen";
 import { KeptCard } from "../src/screens/me/KeptCard";
+import { Around } from "../src/ui/page";
 
-import { close, comeBack, press, pressablesWithoutNameOrRoom, show, type, words } from "./helpers";
+import {
+  button,
+  close,
+  comeBack,
+  field,
+  moved,
+  press,
+  pressablesWithoutNameOrRoom,
+  root,
+  setPhone,
+  show,
+  type,
+  words,
+} from "./helpers";
 import { DETAILS, offline, refuse } from "./me";
 import * as store from "./secure-store";
 import { kept } from "./secure-store";
@@ -100,7 +114,7 @@ describe("the number to call", () => {
 
   it("is that of another country for someone who travels", async () => {
     await show(<CallNumber country="GB" />);
-    await press("Choose another country, Country you are in: United Kingdom");
+    await press("Another country, Country you are in: United Kingdom");
     await type("Find a country", "germ");
     await press("Germany");
     await press("Call 112");
@@ -116,7 +130,86 @@ describe("the number to call", () => {
   });
 });
 
+/** What the page says, one text on each line. */
+const lines = () => words().trim().split("\n");
+/** All that is on the card, from its name to its last line. */
+const cardIn = (all: string[]) => {
+  const card = all.slice(all.lastIndexOf("Ada"));
+  return card.slice(0, card.findIndex((one) => one.startsWith("Last updated")) + 1);
+};
+
+describe("the page in an emergency", () => {
+  it("has the call first, then the country, the review and what it doesn't do", async () => {
+    await show(<EmergencyScreen />, DETAILS);
+    expect(lines().slice(0, 5)).toEqual([
+      "Call 999",
+      "This is the number in United Kingdom.",
+      "Not yet reviewed by a doctor.",
+      "This page tells nobody that you need help. Only a call does that.",
+      "Another country",
+    ]);
+  });
+
+  it("has nothing above the call but its title, also at 200 % on a small phone", async () => {
+    await setPhone({ width: 360, height: 640, fontScale: 2 });
+    for (const answer of [SAVED, NONE]) {
+      api.emergencyCard.mockResolvedValue(answer);
+      await show(
+        <Around value={{ title: "Emergency card", kind: "emergency" }}>
+          <EmergencyScreen />
+        </Around>,
+        DETAILS,
+      );
+      await setPhone({ width: 360, height: 640, fontScale: 2 });
+      expect(lines().slice(0, 2)).toEqual(["Emergency card", "Call 999"]);
+      const first = root().findAll((node) => String(node.type) === "Pressable")[0];
+      expect(first?.props.accessibilityLabel).toBe("Call 999");
+      const cut = root().findAll(
+        (node) => String(node.type) === "Text" && node.props.numberOfLines,
+      );
+      expect(cut).toEqual([]);
+      expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    }
+  });
+
+  it("says that it knows no number, and lets them choose the country at once", async () => {
+    await show(<CallNumber country={null} />);
+    expect(words()).toContain(t("en", "emergency.call.noCountry"));
+    await type("Find a country", "germ");
+    await press("Germany");
+    expect(words()).toContain("Call 112");
+  });
+});
+
 describe("the card", () => {
+  it("looks the same on the page, in the preview, beside its code and without a connection", async () => {
+    await show(<EmergencyScreen />, DETAILS);
+    const onPage = cardIn(lines());
+    expect(onPage).toEqual(expect.arrayContaining(["Penicillin", "Severe", "Rash", "O+"]));
+    expect(onPage.indexOf("Allergies")).toBeLessThan(onPage.indexOf("Medicines"));
+
+    api.previewEmergencyCard.mockResolvedValue({ card: CARD });
+    await show(<EmergencyEditScreen />, DETAILS);
+    await press("See the card");
+    expect(cardIn(lines())).toEqual(onPage);
+
+    api.shownEmergencyCard.mockResolvedValue({ card: CARD });
+    api.emergencyLink.mockResolvedValue({ link: null, openings: [] });
+    await show(<EmergencyCodeScreen />, DETAILS);
+    expect(cardIn(lines())).toEqual(onPage);
+
+    await writeCardCopy({ owner: "ada", card: CARD }, () => true);
+    api.emergencyCard.mockImplementation(offline);
+    await show(<EmergencyScreen />, DETAILS);
+    expect(cardIn(lines())).toEqual(onPage);
+  });
+
+  it("says the number of a person to call, for who can't see it", async () => {
+    await show(<EmergencyScreen />, DETAILS);
+    await press("Call Björk 🦉, +44 20 7946 0000");
+    expect(opened).toHaveBeenLastCalledWith("tel:+442079460000");
+  });
+
   it("shows what others see, and everything to press has a name and room", async () => {
     await show(<EmergencyScreen />, DETAILS);
     for (const text of ["Penicillin", "O+", "Björk 🦉"]) expect(words()).toContain(text);
@@ -347,13 +440,62 @@ describe("the copy on this phone", () => {
 });
 
 describe("changing the card", () => {
+  it("begins the preview at its top, with a title of its own", async () => {
+    api.previewEmergencyCard.mockResolvedValue({ card: CARD });
+    await show(<EmergencyEditScreen />, DETAILS);
+    expect(lines()[0]).toBe("What is on your card");
+    moved.scrolledTo = [];
+    await press("See the card");
+    expect(moved.scrolledTo).toEqual([0]);
+    expect(lines().slice(0, 2)).toEqual([
+      "Check your card",
+      "A stranger sees exactly this. Nothing is saved yet.",
+    ]);
+    await press("Change something");
+    expect(moved.scrolledTo).toEqual([0, 0]);
+    expect(lines()[0]).toBe("What is on your card");
+  });
+
+  it("covers the sensitive list again once they leave the app", async () => {
+    const secret = candidate({ id: "s", name: "Secretol", isSensitive: true });
+    api.emergencyCard.mockResolvedValue({ ...SAVED, candidates: [candidate({}), secret] });
+    await show(<EmergencyEditScreen />, DETAILS);
+    await press("Show the list");
+    expect(words()).toContain("Secretol");
+    await comeBack();
+    expect(words()).not.toContain("Secretol");
+  });
+
+  it("does not say that the card was not saved when nobody knows", async () => {
+    api.previewEmergencyCard.mockResolvedValue({ card: CARD });
+    api.saveEmergencyCard.mockImplementation(offline);
+    await show(<EmergencyEditScreen />, DETAILS);
+    await press("See the card");
+    await press("Save the card");
+    expect(words()).toContain(t("en", "form.unsure"));
+    expect(words()).not.toContain(t("en", "emergency.saveFailed"));
+    api.saveEmergencyCard.mockImplementation(() => refuse(400));
+    await press("Save the card");
+    expect(words()).toContain(t("en", "emergency.saveFailed"));
+  });
+
+  it("stays with the choices, and says why, if the preview can't be loaded", async () => {
+    api.previewEmergencyCard.mockImplementation(offline);
+    await show(<EmergencyEditScreen />, DETAILS);
+    await press("See the card");
+    expect(lines()[0]).toBe("What is on your card");
+    expect(lines().at(-2)).toMatch(/connection|couldn't/i);
+  });
+
   it("shows it as others see it, and saves it only from there", async () => {
     api.previewEmergencyCard.mockResolvedValue({ card: CARD });
     api.saveEmergencyCard.mockResolvedValue({ card: CARD });
     await show(<EmergencyEditScreen />, DETAILS);
     await press("Add a person");
     await press("See the card");
-    expect(words()).toContain("Person 2.");
+    // Above the button it says whose name is missing, and the page goes there.
+    expect(words()).toContain("Person 2, Name: Write their name.");
+    expect(moved.focused.at(-1)).toBe("Person 2, Name");
     expect(api.previewEmergencyCard).not.toHaveBeenCalled();
     await press("Remove person 2");
     await press("See the card");
@@ -369,6 +511,21 @@ describe("changing the card", () => {
       choice: CHOICE,
       since: SAVED.savedAt,
     });
+  });
+
+  it("says whose field it is once there are several people", async () => {
+    await show(<EmergencyEditScreen />, DETAILS);
+    expect(field("Name").props.value).toBe("Björk 🦉");
+    await press("Add a person");
+    const names = root()
+      .findAll((node) => String(node.type) === "TextInput")
+      .map(({ props }) => String(props.accessibilityLabel));
+    expect(new Set(names).size).toBe(6);
+    expect(names.slice(3)).toEqual([
+      "Person 2, Name",
+      "Person 2, Who they are to you (optional)",
+      "Person 2, Phone number",
+    ]);
   });
 
   it("names a sensitive record only after they ask, and asks again before it is on it", async () => {
@@ -432,6 +589,7 @@ describe("the code", () => {
   const off = { link: null, openings: [] };
   const on = { link: { createdAt: CARD.updatedAt }, openings: [CARD.updatedAt] };
   const url = "https://www.example.com/e#made-up";
+  const UNSURE = t("en", "phone.help.code.unsure");
   beforeEach(() => {
     api.shownEmergencyCard.mockResolvedValue({ card: CARD });
     api.emergencyLink.mockResolvedValue(off);
@@ -457,6 +615,118 @@ describe("the code", () => {
     api.turnOffEmergencyLink.mockResolvedValue({});
     await press("Switch the code off");
     expect(api.turnOffEmergencyLink).toHaveBeenCalledOnce();
+  });
+
+  it("has white around it and is never smaller than 240, also with large text", async () => {
+    await show(<EmergencyCodeScreen />, DETAILS);
+    await press("Turn the code on");
+    for (const fontScale of [1, 2]) {
+      await setPhone({ width: 360, height: 640, fontScale });
+      const code = root().find(
+        ({ type, props }) => String(type) === "View" && props.accessibilityRole === "image",
+      );
+      expect(code.props.accessibilityLabel).toBe(t("en", "emergency.code.label"));
+      expect(code.props.style.padding).toBe(24);
+      expect(code.props.style.minWidth - 2 * 24).toBeGreaterThanOrEqual(240);
+      expect(code.props.style.backgroundColor).toBe("#FFFFFF");
+    }
+  });
+
+  it("is not said to be still on, nor off, when nobody knows", async () => {
+    api.emergencyLink.mockResolvedValue(on);
+    api.turnOffEmergencyLink.mockImplementation(offline);
+    await show(<EmergencyCodeScreen />, DETAILS);
+    await press("Switch the code off");
+    await press("Switch the code off");
+    expect(words()).toContain("We don't know if that worked.");
+    expect(words()).not.toContain(t("en", "emergency.code.turnedOff"));
+    // Nor below the question, on the page itself.
+    await press("Leave it on");
+    expect(words()).toContain(UNSURE);
+    expect(words()).not.toContain("The code is on");
+    // Once the API says that it is off, so does the page.
+    api.emergencyLink.mockResolvedValue(off);
+    await comeBack();
+    expect(words()).not.toContain(UNSURE);
+    expect(words()).toContain(t("en", "emergency.code.off"));
+  });
+
+  it("is said to be off after a lost answer if the API then says so", async () => {
+    const said = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    api.emergencyLink.mockResolvedValue(on);
+    api.turnOffEmergencyLink.mockImplementation(async () => {
+      api.emergencyLink.mockResolvedValue(off);
+      return offline();
+    });
+    await show(<EmergencyCodeScreen />, DETAILS);
+    await press("Switch the code off");
+    await press("Switch the code off");
+    expect(words()).toContain(t("en", "emergency.code.turnedOff"));
+    expect(words()).not.toContain(UNSURE);
+    expect(said).toHaveBeenCalledWith(t("en", "emergency.code.turnedOff"));
+    expect(said).not.toHaveBeenCalledWith(UNSURE);
+  });
+
+  it("is not said to be off when nobody knows whether it was turned on", async () => {
+    api.turnOnEmergencyLink.mockImplementation(offline);
+    await show(<EmergencyCodeScreen />, DETAILS);
+    expect(words()).toContain(t("en", "emergency.code.off"));
+    // It asks again, also if that says nothing new: the request may still be on its way.
+    for (const answer of [async () => off, offline]) {
+      api.emergencyLink.mockClear();
+      api.emergencyLink.mockImplementation(answer);
+      await press("Turn the code on");
+      expect(api.emergencyLink).toHaveBeenCalledOnce();
+      expect(words()).toContain(UNSURE);
+      expect(words()).not.toContain(t("en", "emergency.code.off"));
+    }
+    // It was on after all, but the code itself was in the lost answer.
+    api.emergencyLink.mockResolvedValue(on);
+    await comeBack();
+    expect(words()).not.toContain(UNSURE);
+    expect(words()).toContain("The code is on since");
+    api.turnOnEmergencyLink.mockImplementation(() => refuse(400));
+    await press("Make a new code");
+    await press("Make a new code");
+    expect(words()).toContain(t("en", "emergency.code.failed"));
+  });
+
+  it("shows no old code when nobody knows whether there is a new one", async () => {
+    await show(<EmergencyCodeScreen />, DETAILS);
+    await press("Turn the code on");
+    expect(words()).toContain(url);
+    api.turnOnEmergencyLink.mockImplementation(offline);
+    await press("Make a new code");
+    await press("Make a new code");
+    await press("Keep the old one");
+    expect(words()).toContain(UNSURE);
+    expect(words()).not.toContain(url);
+    expect(words()).not.toContain("The code is on");
+    // The next one works, but its answer is lost: there is a new one, which nobody has seen.
+    const newer = { link: { createdAt: "2026-06-01T10:00:00.000Z" }, openings: [] };
+    api.turnOnEmergencyLink.mockImplementation(async () => {
+      api.emergencyLink.mockResolvedValue(newer);
+      return offline();
+    });
+    await press("Make a new code");
+    await press("Make a new code");
+    expect(words()).toContain(t("en", "phone.help.code.missed"));
+    expect(words()).not.toContain(UNSURE);
+    expect(words()).not.toContain(url);
+  });
+
+  it("is shown, or said to be off, also if the page can't load that again", async () => {
+    await show(<EmergencyCodeScreen />, DETAILS);
+    api.emergencyLink.mockImplementation(offline);
+    api.turnOnEmergencyLink.mockResolvedValue({ url, createdAt: CARD.updatedAt });
+    await press("Turn the code on");
+    expect(words()).toContain(url);
+    api.turnOffEmergencyLink.mockResolvedValue({});
+    await press("Switch the code off");
+    await press("Switch the code off");
+    expect(words()).toContain(t("en", "emergency.code.turnedOff"));
+    expect(words()).not.toContain("The code is on");
+    expect(button("Turn the code on")).toBeTruthy();
   });
 
   it("needs a card first", async () => {

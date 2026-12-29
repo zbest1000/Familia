@@ -13,10 +13,10 @@ import {
   type EmergencyContact,
   type EmergencyView,
 } from "@familia/domain";
-import { isChangedSince } from "@familia/sdk";
-import { Card, Text } from "@familia/ui-mobile";
-import { useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, View } from "react-native";
+import { isChangedSince, mayHaveWorked } from "@familia/sdk";
+import { space } from "@familia/tokens";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { useDrafts } from "../../lib/drafts";
@@ -25,26 +25,37 @@ import { whyWrongText } from "../../lib/me/fields";
 import { followCard } from "../../lib/me/follow-card";
 import { useMe } from "../../lib/signed-in";
 import { useForm } from "../../lib/use-form";
-import { useLoad } from "../../lib/use-load";
+import { useLoad, type Loaded } from "../../lib/use-load";
 import { whyFailed } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
+import { useShown } from "../../records/use-shown";
 import {
   Button,
+  Buttons,
+  Card,
+  Fold,
+  Foot,
   Heading,
+  looks,
   ManyChoices,
   OneChoice,
+  Part,
   Problem,
-  SaveButton,
+  Row,
+  Rows,
+  Said,
+  SaveFoot,
   Screen,
+  Text,
   TextField,
   useBack,
   WhenLoaded,
 } from "../../ui";
+import { plainLabel, usePage } from "../../ui/page";
 
 import { CallNumber } from "./CallNumber";
 import { CardView, originOf, severityOf } from "./CardView";
-import { ToCheck } from "./EmergencyScreen";
-import { Part, Said, styles } from "./parts";
+import { Note, ToCheck } from "./EmergencyScreen";
 
 import type { EmergencyCard } from "@familia/sdk";
 
@@ -58,16 +69,16 @@ const NEW_CONTACT: EmergencyContact = { name: "", relation: "", phone: "" };
 
 export function EmergencyEditScreen() {
   const loaded = useLoad(() => api.emergencyCard(), t("en", "emergency.loadFailed"));
-  return (
-    <Screen intro={t("en", "emergency.edit.intro")}>
-      <WhenLoaded of={loaded}>
-        {(data) => (
-          // From the start again if something else is saved now, also without what was typed.
-          <EditCard key={data.savedAt ?? "new"} data={data} reload={loaded.reload} />
-        )}
-      </WhenLoaded>
-    </Screen>
-  );
+  const { data } = loaded;
+  if (!data) {
+    return (
+      <Screen head="compact" intro={t("en", "emergency.edit.intro")}>
+        <WhenLoaded of={loaded}>{() => null}</WhenLoaded>
+      </Screen>
+    );
+  }
+  // From the start again if something else is saved now, also without what was typed.
+  return <EditCard key={data.savedAt ?? "new"} data={data} loaded={loaded} />;
 }
 
 /** Such as "Penicillin, Severe, paused", where it helps to choose. */
@@ -89,24 +100,47 @@ const withItem = (
   { on, sensitive }: { on: boolean; sensitive: boolean },
 ) => [...choice.items.filter((item) => item.id !== id), ...(on ? [{ kind, id, sensitive }] : [])];
 
-function contactProblem(contacts: EmergencyContact[]): string | null {
+type Wrong = { name: string; problem: string; words: string };
+
+const nameOf = (index: number, part: keyof EmergencyContact) => `contact.${index}.${part}`;
+
+const LABELS = {
+  name: "emergency.edit.contact.name",
+  relation: "emergency.edit.contact.relation",
+  phone: "emergency.edit.contact.phone",
+} as const satisfies Record<keyof EmergencyContact, CopyKey>;
+
+/** Such as "Person 2, Name": several people have the same fields. */
+const ofPerson = (index: number, field: string) =>
+  t("en", "phone.help.contactField", {
+    person: t("en", "emergency.edit.contact", { number: index + 1 }),
+    field,
+  });
+
+/** The first thing about the people to call that the API would refuse, and in which field. */
+function wrongContact(contacts: EmergencyContact[]): Wrong | null {
   for (const [index, { name, relation, phone }] of contacts.entries()) {
-    const who = t("en", "emergency.edit.contact", { number: index + 1 });
-    const problem = !canBeSeen(name)
-      ? t("en", "emergency.edit.contact.noName")
-      : (whyWrongText(
-          t("en", "emergency.edit.contact.name"),
-          name,
-          EMERGENCY_TEXT_LIMITS.contactName,
-        ) ??
-        whyWrongText(
-          t("en", "emergency.edit.contact.relation"),
-          relation,
-          EMERGENCY_TEXT_LIMITS.relation,
-        ) ??
-        (isPhoneNumber(phone) ? null : t("en", "emergency.edit.contact.noPhone")) ??
-        whyWrongText(t("en", "emergency.edit.contact.phone"), phone, EMERGENCY_TEXT_LIMITS.phone));
-    if (problem) return `${who}. ${problem}`;
+    const limits = EMERGENCY_TEXT_LIMITS;
+    const problems = {
+      name: canBeSeen(name)
+        ? whyWrongText(t("en", LABELS.name), name, limits.contactName)
+        : t("en", "emergency.edit.contact.noName"),
+      relation: whyWrongText(t("en", LABELS.relation), relation, limits.relation),
+      phone: isPhoneNumber(phone)
+        ? whyWrongText(t("en", LABELS.phone), phone, limits.phone)
+        : t("en", "emergency.edit.contact.noPhone"),
+    };
+    for (const part of ["name", "relation", "phone"] as const) {
+      // eslint-disable-next-line security/detect-object-injection -- one of three names
+      const [problem, label] = [problems[part], LABELS[part]];
+      if (!problem) continue;
+      const field = ofPerson(index, plainLabel(t("en", label)));
+      return {
+        name: nameOf(index, part),
+        problem,
+        words: t("en", "phone.records.fix", { field, problem }),
+      };
+    }
   }
   return null;
 }
@@ -136,10 +170,9 @@ function useHadOlderDraft(name: string): boolean {
  * Choosing what is on the card. Then it shows the card as a stranger sees it, and only from
  * there can it be saved.
  */
-function EditCard({ data, reload }: { data: EmergencyCard; reload: () => Promise<void> }) {
+function EditCard({ data, loaded }: { data: EmergencyCard; loaded: Loaded<EmergencyCard> }) {
   const me = useMe();
   const go = useGo();
-  const dates = useDates();
   const { choice: stored, savedAt, candidates, bloodType } = data;
   const start = useMemo(
     () => onlyWithCandidates(stored ?? firstChoice(candidates, bloodType), candidates),
@@ -148,7 +181,9 @@ function EditCard({ data, reload }: { data: EmergencyCard; reload: () => Promise
   const [preview, setPreview] = useState<EmergencyView | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [previewProblem, setPreviewProblem] = useState<string | null>(null);
-  const [isOutdated, setIsOutdated] = useState(false);
+  const [wrong, setWrong] = useState<Wrong | null>(null);
+  /** What changed elsewhere, in words. Then nothing can be saved until it is loaded again. */
+  const [outdated, setOutdated] = useState<string | null>(null);
 
   // With when the card was saved: a choice for an older one is never saved over a newer one.
   const name = `${DRAFT}${savedAt ?? "new"}`;
@@ -162,10 +197,11 @@ function EditCard({ data, reload }: { data: EmergencyCard; reload: () => Promise
       // The copy on this phone, if there is one. The card itself is saved in any case.
       await followCard(me.id, card);
     },
-    explain: async (err) =>
-      (await isChangedSince(err))
-        ? changedSince()
-        : whyFailed(err, t("en", "emergency.saveFailed")),
+    explain: async (err) => {
+      if (await isChangedSince(err)) return changedSince();
+      // Then nobody knows whether it was saved, and the form says so itself.
+      return mayHaveWorked(err) ? null : whyFailed(err, t("en", "emergency.saveFailed"));
+    },
     onSaved: () => {
       AccessibilityInfo.announceForAccessibility(t("en", "emergency.saved"));
       go.back();
@@ -178,8 +214,9 @@ function EditCard({ data, reload }: { data: EmergencyCard; reload: () => Promise
   );
 
   function changedSince(): string {
-    setIsOutdated(true);
-    return t("en", "emergency.edit.changedSince");
+    const words = t("en", "emergency.edit.changedSince");
+    setOutdated(words);
+    return words;
   }
 
   // Back from the preview goes to the choices, not away from the card.
@@ -191,19 +228,19 @@ function EditCard({ data, reload }: { data: EmergencyCard; reload: () => Promise
 
   function set(some: Partial<EmergencyChoice>) {
     setPreviewProblem(null);
+    setWrong(null);
     form.set(some);
   }
-  const setContact = (index: number, some: Partial<EmergencyContact>) =>
-    set({ contacts: choice.contacts.map((one, i) => (i === index ? { ...one, ...some } : one)) });
 
-  async function onPreview() {
-    const wrong = contactProblem(choice.contacts);
-    setPreviewProblem(wrong);
-    if (wrong) return AccessibilityInfo.announceForAccessibility(wrong);
+  /** False if a field is wrong: then the page goes there. */
+  async function onPreview(): Promise<boolean> {
+    const found = wrongContact(choice.contacts);
+    setWrong(found);
+    setPreviewProblem(null);
+    if (found) return false;
     setIsLoading(true);
     try {
       setPreview((await api.previewEmergencyCard(choice)).card);
-      AccessibilityInfo.announceForAccessibility(t("en", "emergency.preview.title"));
     } catch (err) {
       const why = (await isChangedSince(err))
         ? changedSince()
@@ -212,79 +249,192 @@ function EditCard({ data, reload }: { data: EmergencyCard; reload: () => Promise
       AccessibilityInfo.announceForAccessibility(why);
     }
     setIsLoading(false);
+    return true;
   }
 
   async function onStartAgain() {
     form.discard();
-    await reload();
+    await loaded.reload();
     setPreview(null);
     setPreviewProblem(null);
-    setIsOutdated(false);
+    setOutdated(null);
   }
-  const startAgain = isOutdated ? (
-    <Button
-      look="second"
-      label={t("en", "phone.startAgain")}
-      disabled={form.busy}
-      onPress={() => void onStartAgain()}
-    />
-  ) : null;
 
-  if (preview) {
-    return (
-      <>
-        <Heading>{t("en", "emergency.preview.title")}</Heading>
-        <Text>{t("en", "emergency.preview.intro")}</Text>
-        {/* All that the page behind the code has, in the same order. */}
-        <CardView card={preview} />
-        <CallNumber country={preview.country} />
-        {isOutdated ? (
-          <Problem text={form.problem} />
+  return (
+    <Screen
+      head="compact"
+      parts
+      title={t("en", preview ? "phone.help.check" : "emergency.edit.title")}
+      intro={t("en", preview ? "phone.help.check.about" : "emergency.edit.intro")}
+      // Each step begins at its top, and so does what they must answer first.
+      resetOn={`${preview ? "check" : "choose"} ${outdated ?? ""}`}
+      foot={
+        outdated ? null : preview ? (
+          <SaveFoot form={form} label={t("en", "emergency.preview.save")} />
         ) : (
-          <SaveButton form={form} label={t("en", "emergency.preview.save")} />
-        )}
-        {startAgain}
-        <Button
-          look="second"
-          label={t("en", "emergency.preview.back")}
-          disabled={form.busy}
-          onPress={() => setPreview(null)}
-        />
-      </>
-    );
-  }
+          <PreviewFoot
+            words={wrong?.words ?? previewProblem}
+            wrong={wrong}
+            busy={isLoading}
+            onPreview={onPreview}
+          />
+        )
+      }
+    >
+      {outdated ? (
+        <Card style={styles.gap}>
+          <Problem text={outdated} />
+          <Button
+            label={t("en", "phone.startAgain")}
+            disabled={form.busy}
+            onPress={() => void onStartAgain()}
+          />
+        </Card>
+      ) : null}
+      {preview ? (
+        <>
+          {/* All that the page behind the code has, in the same order. */}
+          <CardView card={preview} />
+          <CallNumber country={preview.country} />
+          <Button
+            look="second"
+            label={t("en", "emergency.preview.back")}
+            disabled={form.busy}
+            onPress={() => setPreview(null)}
+          />
+        </>
+      ) : (
+        <>
+          {hadOlderDraft ? (
+            <Note>
+              <Said text={t("en", "phone.changedElsewhere")} />
+            </Note>
+          ) : null}
+          <WhenLoaded of={loaded}>{() => null}</WhenLoaded>
+          <Choices {...{ data, choice, set, wrong }} disabled={isLoading} />
+        </>
+      )}
+    </Screen>
+  );
+}
 
+/** Leads to the preview. Above it is what is wrong, and the page goes to that field. */
+function PreviewFoot({
+  words,
+  wrong,
+  busy,
+  onPreview,
+}: {
+  words: string | null;
+  wrong: Wrong | null;
+  busy: boolean;
+  onPreview: () => Promise<boolean>;
+}) {
+  const { showField } = usePage();
+  const [tried, setTried] = useState(0);
+  const now = useRef(wrong);
+  now.current = wrong;
+  useEffect(() => {
+    if (tried > 0 && now.current) showField(now.current.name, now.current.words);
+  }, [tried, showField]);
+  return (
+    <Foot>
+      {words ? (
+        <Text variant="bodySmall" style={looks.problem}>
+          {words}
+        </Text>
+      ) : null}
+      <Button
+        label={t("en", "emergency.edit.preview")}
+        busy={busy}
+        onPress={() =>
+          void onPreview().then((isRight) => {
+            if (!isRight) setTried((times) => times + 1);
+          })
+        }
+      />
+    </Foot>
+  );
+}
+
+type Choosing = {
+  choice: EmergencyChoice;
+  set: (some: Partial<EmergencyChoice>) => void;
+  disabled: boolean;
+};
+
+function Choices({
+  data: { candidates, toCheck },
+  choice,
+  set,
+  wrong,
+  disabled,
+}: Choosing & { data: EmergencyCard; wrong: Wrong | null }) {
   const open = candidates.filter((one) => !one.isSensitive);
   const sensitive = candidates.filter((one) => one.isSensitive);
-  const fullName = [me.firstName, me.lastName].filter(Boolean).join(" ");
   return (
     <>
-      <Said text={hadOlderDraft ? t("en", "phone.changedElsewhere") : null} />
-      <ToCheck {...data.toCheck} />
-      <Part title={t("en", "emergency.edit.about")}>
-        <ManyChoices
-          label={t("en", "emergency.edit.about")}
-          hidesLabel
-          hint={t("en", "emergency.edit.country")}
-          choices={[
-            { value: "name", label: `${t("en", "emergency.edit.name")}: ${fullName}` },
-            ...(me.dateOfBirth
-              ? [
-                  {
-                    value: "birthDate",
-                    label: `${t("en", "emergency.edit.birthDate")}: ${dates.date(me.dateOfBirth)}`,
-                  },
-                ]
-              : []),
-          ]}
-          values={[
-            ...(choice.showName ? ["name"] : []),
-            ...(choice.showBirthDate && me.dateOfBirth ? ["birthDate"] : []),
-          ]}
-          onChange={(on) =>
-            set({ showName: on.includes("name"), showBirthDate: on.includes("birthDate") })
-          }
+      <ToCheck {...toCheck} />
+      <AboutYou {...{ choice, set, disabled }} />
+      <Part title={t("en", "phone.help.records")}>
+        <Rows>
+          {KINDS.map(([kind, title]) => (
+            <OfKind
+              key={kind}
+              title={t("en", title)}
+              // The first thing that someone who helps asks for.
+              startsOpen={kind === "allergy"}
+              all={open.filter((one) => one.kind === kind)}
+              {...{ choice, set, disabled }}
+            />
+          ))}
+        </Rows>
+      </Part>
+      {sensitive.length > 0 ? (
+        <Sensitive
+          candidates={sensitive}
+          choice={choice}
+          disabled={disabled}
+          onChange={(one, on) => set({ items: withItem(choice, one, { on, sensitive: true }) })}
         />
+      ) : null}
+      <People {...{ choice, set, wrong, disabled }} />
+    </>
+  );
+}
+
+function AboutYou({ choice, set, disabled }: Choosing) {
+  const me = useMe();
+  const dates = useDates();
+  const fullName = [me.firstName, me.lastName].filter(Boolean).join(" ");
+  return (
+    <Part title={t("en", "emergency.edit.about")}>
+      <ManyChoices
+        label={t("en", "emergency.edit.about")}
+        hidesLabel
+        stacked
+        hint={t("en", "emergency.edit.country")}
+        disabled={disabled}
+        choices={[
+          { value: "name", label: `${t("en", "emergency.edit.name")}: ${fullName}` },
+          ...(me.dateOfBirth
+            ? [
+                {
+                  value: "birthDate",
+                  label: `${t("en", "emergency.edit.birthDate")}: ${dates.date(me.dateOfBirth)}`,
+                },
+              ]
+            : []),
+        ]}
+        values={[
+          ...(choice.showName ? ["name"] : []),
+          ...(choice.showBirthDate && me.dateOfBirth ? ["birthDate"] : []),
+        ]}
+        onChange={(on) =>
+          set({ showName: on.includes("name"), showBirthDate: on.includes("birthDate") })
+        }
+      />
+      <View style={styles.next}>
         <OneChoice
           label={t("en", "emergency.edit.bloodType")}
           hint={t("en", "emergency.edit.bloodType.hint")}
@@ -294,125 +444,156 @@ function EditCard({ data, reload }: { data: EmergencyCard; reload: () => Promise
           ]}
           value={choice.bloodType ?? ""}
           needed
+          disabled={disabled}
           onChange={(value) => set({ bloodType: BLOOD_TYPES.find((one) => one === value) ?? null })}
         />
-      </Part>
-      {KINDS.map(([kind, title]) => {
-        const all = open.filter((one) => one.kind === kind);
-        return (
-          <Part key={kind} title={t("en", title)}>
-            {all.length === 0 ? (
-              <Text emphasis="secondary">{t("en", "emergency.edit.noRecords")}</Text>
-            ) : (
-              <ManyChoices
-                label={t("en", title)}
-                hidesLabel
-                choices={all.map((one) => ({ value: one.id, label: labelOf(one) }))}
-                values={all.filter((one) => isOnCard(choice, one)).map(({ id }) => id)}
-                onChange={(on) =>
-                  set({
-                    items: all.reduce(
-                      (items, one) =>
-                        withItem({ ...choice, items }, one, {
-                          on: on.includes(one.id),
-                          sensitive: false,
-                        }),
-                      choice.items,
-                    ),
-                  })
-                }
-              />
-            )}
-          </Part>
-        );
-      })}
-      {sensitive.length > 0 ? (
-        <Sensitive
-          candidates={sensitive}
-          choice={choice}
-          onChange={(one, on) => set({ items: withItem(choice, one, { on, sensitive: true }) })}
-        />
-      ) : null}
-      <Part title={t("en", "emergency.edit.contacts")}>
-        <Text>{t("en", "emergency.edit.contacts.about")}</Text>
-        {choice.contacts.map((contact, index) => {
-          const who = t("en", "emergency.edit.contact", { number: index + 1 });
-          const label = (key: CopyKey) => `${who}: ${t("en", key)}`;
-          return (
-            <View key={index} style={styles.apart}>
-              <TextField
-                label={label("emergency.edit.contact.name")}
-                value={contact.name}
-                onChange={(name) => setContact(index, { name })}
-                autoComplete="off"
-              />
-              <TextField
-                label={label("emergency.edit.contact.relation")}
-                value={contact.relation}
-                onChange={(relation) => setContact(index, { relation })}
-              />
-              <TextField
-                label={label("emergency.edit.contact.phone")}
-                hint={t("en", "emergency.edit.contact.phoneHint")}
-                value={contact.phone}
-                onChange={(phone) => setContact(index, { phone })}
-                keyboardType="phone-pad"
-                autoComplete="off"
-              />
-              <Button
-                look="quiet"
-                label={t("en", "emergency.edit.contact.remove", { number: index + 1 })}
-                onPress={() => set({ contacts: choice.contacts.filter((_, i) => i !== index) })}
-              />
-            </View>
-          );
-        })}
-        {choice.contacts.length < MOST_EMERGENCY_CONTACTS ? (
-          <Button
-            look="second"
-            label={t("en", "emergency.edit.contact.add")}
-            onPress={() => set({ contacts: [...choice.contacts, NEW_CONTACT] })}
-          />
-        ) : null}
-      </Part>
-      <Problem text={previewProblem} />
-      {startAgain}
-      <Button
-        label={t("en", "emergency.edit.preview")}
-        busy={isLoading}
-        disabled={isOutdated}
-        onPress={() => void onPreview()}
-      />
-    </>
+      </View>
+    </Part>
   );
 }
 
-/** Someone beside them may see the screen, so they open the list, and answer for each one. */
+/** The records of one kind, as a fold that says how many of them are on the card. */
+function OfKind({
+  title,
+  startsOpen,
+  all,
+  choice,
+  set,
+  disabled,
+}: Choosing & { title: string; startsOpen: boolean; all: EmergencyCandidate[] }) {
+  if (all.length === 0) return <Row title={title} note={t("en", "emergency.edit.noRecords")} />;
+  const chosen = all.filter((one) => isOnCard(choice, one)).map(({ id }) => id);
+  const put = (on: string[]) =>
+    all.reduce(
+      (items, one) =>
+        withItem({ ...choice, items }, one, { on: on.includes(one.id), sensitive: false }),
+      choice.items,
+    );
+  return (
+    <Fold
+      title={title}
+      summary={t("en", "phone.help.onCard", { count: chosen.length, all: all.length })}
+      startsOpen={startsOpen}
+    >
+      <ManyChoices
+        label={title}
+        hidesLabel
+        stacked
+        disabled={disabled}
+        choices={all.map((one) => ({ value: one.id, label: labelOf(one) }))}
+        values={chosen}
+        onChange={(on) => set({ items: put(on) })}
+      />
+    </Fold>
+  );
+}
+
+function People({ choice, set, wrong, disabled }: Choosing & { wrong: Wrong | null }) {
+  const { contacts } = choice;
+  const { showField } = usePage();
+  // They add someone to write a name: the page goes there.
+  const added = useRef(contacts.length);
+  useEffect(() => {
+    if (contacts.length > added.current) {
+      const last = contacts.length - 1;
+      showField(nameOf(last, "name"), ofPerson(last, t("en", LABELS.name)));
+    }
+    added.current = contacts.length;
+  }, [contacts.length, showField]);
+  const setOne = (index: number, some: Partial<EmergencyContact>) =>
+    set({ contacts: contacts.map((one, i) => (i === index ? { ...one, ...some } : one)) });
+  /** With the person if there are several, so that a screen reader says whose field it is. */
+  const labelOfField = (index: number, part: keyof EmergencyContact) => {
+    // eslint-disable-next-line security/detect-object-injection -- one of three names
+    const label = t("en", LABELS[part]);
+    return contacts.length > 1 ? ofPerson(index, label) : label;
+  };
+
+  return (
+    <Part title={t("en", "emergency.edit.contacts")}>
+      <Text>{t("en", "emergency.edit.contacts.about")}</Text>
+      {contacts.map((contact, index) => {
+        const field = (part: keyof EmergencyContact, after?: keyof EmergencyContact) => ({
+          label: labelOfField(index, part),
+          name: nameOf(index, part),
+          next: after && nameOf(index, after),
+          // eslint-disable-next-line security/detect-object-injection -- one of three names
+          value: contact[part],
+          onChange: (text: string) => setOne(index, { [part]: text }),
+          problem: wrong?.name === nameOf(index, part) ? wrong.problem : null,
+          disabled,
+        });
+        return (
+          <Card key={index} style={styles.gap}>
+            <View style={styles.who}>
+              <View style={styles.whoName}>
+                <Heading level={3}>
+                  {t("en", "emergency.edit.contact", { number: index + 1 })}
+                </Heading>
+              </View>
+              <Button
+                look="quiet"
+                label={t("en", "record.remove")}
+                accessibilityLabel={t("en", "emergency.edit.contact.remove", { number: index + 1 })}
+                disabled={disabled}
+                onPress={() => set({ contacts: contacts.filter((_, i) => i !== index) })}
+              />
+            </View>
+            <TextField {...field("name", "relation")} autoComplete="off" autoCapitalize="words" />
+            <TextField {...field("relation", "phone")} />
+            <TextField
+              {...field("phone")}
+              hint={t("en", "emergency.edit.contact.phoneHint")}
+              keyboardType="phone-pad"
+              autoComplete="off"
+            />
+          </Card>
+        );
+      })}
+      {contacts.length < MOST_EMERGENCY_CONTACTS ? (
+        <Button
+          look="second"
+          label={t("en", "emergency.edit.contact.add")}
+          disabled={disabled}
+          onPress={() => set({ contacts: [...contacts, NEW_CONTACT] })}
+        />
+      ) : null}
+    </Part>
+  );
+}
+
+/**
+ * Someone beside them may see the screen, so they open the list, and answer for each one. It is
+ * closed again once they leave the app.
+ */
 function Sensitive({
   candidates,
   choice,
+  disabled,
   onChange,
 }: {
   candidates: EmergencyCandidate[];
   choice: EmergencyChoice;
+  disabled: boolean;
   onChange: (one: EmergencyCandidate, on: boolean) => void;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
+  const { isShown, show, hide } = useShown(true);
   const [asked, setAsked] = useState<string | null>(null);
   return (
     <Part title={t("en", "emergency.edit.sensitive")}>
       <Text>{t("en", "emergency.edit.sensitive.about")}</Text>
       <Button
         look="second"
-        label={t("en", isOpen ? "emergency.edit.sensitive.hide" : "emergency.edit.sensitive.show")}
+        label={t("en", isShown ? "emergency.edit.sensitive.hide" : "emergency.edit.sensitive.show")}
         onPress={() => {
-          setIsOpen(!isOpen);
+          if (isShown) hide();
+          else show();
           setAsked(null);
         }}
       />
-      {(isOpen ? candidates : []).map((one) => (
+      {(isShown ? candidates : []).map((one) => (
         <Card key={one.id} style={styles.gap}>
-          <Text style={styles.strong}>{labelOf(one)}</Text>
+          <Text strong>{labelOf(one)}</Text>
           {isOnCard(choice, one) ? (
             <>
               <Text>{t("en", "emergency.edit.sensitive.isOn")}</Text>
@@ -422,33 +603,37 @@ function Sensitive({
                 accessibilityLabel={t("en", "emergency.edit.sensitive.removeOne", {
                   name: one.name,
                 })}
+                disabled={disabled}
                 onPress={() => onChange(one, false)}
               />
             </>
           ) : asked === one.id ? (
             <>
-              <Text style={styles.strong}>{t("en", "emergency.edit.sensitive.sure")}</Text>
+              <Text strong>{t("en", "emergency.edit.sensitive.sure")}</Text>
               <Text>{t("en", "emergency.edit.sensitive.means")}</Text>
-              <View style={styles.buttons}>
+              <Buttons>
                 <Button
+                  look="second"
                   label={t("en", "emergency.edit.sensitive.add")}
+                  disabled={disabled}
                   onPress={() => {
                     setAsked(null);
                     onChange(one, true);
                   }}
                 />
                 <Button
-                  look="second"
+                  look="quiet"
                   label={t("en", "emergency.edit.sensitive.leaveOut")}
                   onPress={() => setAsked(null)}
                 />
-              </View>
+              </Buttons>
             </>
           ) : (
             <Button
               look="second"
               label={t("en", "emergency.edit.sensitive.add")}
               accessibilityLabel={t("en", "emergency.edit.sensitive.addOne", { name: one.name })}
+              disabled={disabled}
               onPress={() => setAsked(one.id)}
             />
           )}
@@ -457,3 +642,11 @@ function Sensitive({
     </Part>
   );
 }
+
+const styles = StyleSheet.create({
+  gap: { gap: space.s3 },
+  // The next question, further from the answers above than from its own.
+  next: { paddingTop: space.s3 },
+  who: { flexDirection: "row", alignItems: "center", gap: space.s3 },
+  whoName: { flex: 1 },
+});

@@ -10,9 +10,18 @@ import {
   type PlanSide,
 } from "@familia/domain";
 import { changedSince, insurancePlanProblem, isNotFound } from "@familia/sdk";
-import { Card, Text } from "@familia/ui-mobile";
-import { useState } from "react";
-import { Image, Modal, Pressable, StyleSheet, View } from "react-native";
+import { space } from "@familia/tokens";
+import { StatusBar } from "expo-status-bar";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  AccessibilityInfo,
+  Image,
+  Modal,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { api } from "../../lib/api";
@@ -20,6 +29,7 @@ import { callNumber } from "../../lib/me/call";
 import { useDates } from "../../lib/me/dates";
 import {
   checkPlan,
+  PLAN_LABELS,
   planChanges,
   planLabel,
   planToSend,
@@ -36,48 +46,75 @@ import { useLoad } from "../../lib/use-load";
 import { openWebsite } from "../../lib/website";
 import { whyFailed } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
+import { useShown } from "../../records/use-shown";
 import {
+  Add,
   Button,
+  Buttons,
+  colors,
+  corners,
   DateField,
   Empty,
+  Fact,
+  Facts,
+  Fold,
   Heading,
+  ICONS,
   Loading,
   LoadFailed,
+  looks,
   ManyChoices,
   OneChoice,
-  Problem,
-  SaveButton,
+  Part,
+  RoundButton,
+  Said,
+  SaveFoot,
   Screen,
+  Text,
   TextField,
   WhenLoaded,
 } from "../../ui";
 
-import { AskFirst, Known, Part, Said, styles } from "./parts";
+import { AskIfSaved, Note } from "./EmergencyScreen";
+import { RemoveForGood } from "./RemoveForGood";
 
 import type { ScreenProps } from "../../features/types";
 
 // ─── All plans ──────────────────────────────────
 
+const isOver = (plan: Pick<InsurancePlan, "startsOn" | "endsOn">) =>
+  planTiming(plan, todayHere()) === "ended";
+
 /** The ones that have ended come last. Only the end of each member ID, until they ask. */
 export function InsuranceScreen() {
   const go = useGo();
   const loaded = useLoad(() => api.listInsurancePlans(), t("en", "insurance.loadFailed"));
-  const hasEnded = (plan: ListedPlan) => Number(planTiming(plan, todayHere()) === "ended");
+  const onAdd = () => go.to("InsuranceEdit", {});
+  const isEmpty = loaded.data?.length === 0;
   return (
-    <Screen intro={t("en", "insurance.intro")}>
-      <Button label={t("en", "insurance.add")} onPress={() => go.to("InsuranceEdit", {})} />
+    <Screen
+      intro={isEmpty ? undefined : t("en", "insurance.intro")}
+      action={
+        isEmpty ? null : (
+          <Add label={t("en", "phone.ui.add")} name={t("en", "insurance.add")} onPress={onAdd} />
+        )
+      }
+      refresh={loaded.refresh}
+    >
       <WhenLoaded of={loaded}>
         {(plans) =>
           plans.length === 0 ? (
-            <Empty text={t("en", "insurance.none")} />
+            <Empty text={t("en", "insurance.none")}>
+              <Button label={t("en", "insurance.add")} onPress={onAdd} />
+            </Empty>
           ) : (
-            <>
+            <View style={styles.plans}>
               {[...plans]
-                .sort((a, b) => hasEnded(a) - hasEnded(b))
+                .sort((a, b) => Number(isOver(a)) - Number(isOver(b)))
                 .map((plan) => (
                   <Plan key={plan.id} plan={plan} />
                 ))}
-            </>
+            </View>
           )
         }
       </WhenLoaded>
@@ -96,87 +133,184 @@ function useTiming({ startsOn, endsOn }: Pick<InsurancePlan, "startsOn" | "endsO
   return null;
 }
 
-const aboutPlan = ({ type, planName, isPrimary }: ListedPlan | InsurancePlan) =>
-  [t("en", `insurance.type.${type}`), planName, isPrimary && t("en", "insurance.main")]
+const kindOf = ({ type, isPrimary }: ListedPlan | InsurancePlan) =>
+  [t("en", `insurance.type.${type}`), isPrimary && t("en", "insurance.main")]
     .filter(Boolean)
     .join(" · ");
 
-function Plan({ plan }: { plan: ListedPlan }) {
-  const go = useGo();
-  const { id, insurer } = plan;
-  const timing = useTiming(plan);
-  const type = t("en", `insurance.type.${plan.type}`);
-  /** For a screen reader, which hears the buttons of several plans. */
-  const ofPlan = (action: string) => t("en", "insurance.ofPlan", { action, insurer, type });
+/** Wide to high, as the card in a purse. */
+const PURSE = 1.6;
+/** The widest that one gets, as on a tablet. */
+const WIDEST = 440;
+
+/**
+ * Looks like the card in a purse, and grows with its text. One that has ended is white and quiet,
+ * so that nobody shows the wrong one at a counter. It also says so.
+ */
+function PlanCard({ isQuiet, children }: { isQuiet: boolean; children: ReactNode }) {
+  const { width } = useWindowDimensions();
+  const minHeight = Math.min(width - 2 * space.s4, WIDEST) / PURSE;
   return (
-    <Card style={styles.gap}>
-      <Heading>{shownName(insurer)}</Heading>
-      <Text>{aboutPlan(plan)}</Text>
-      {timing ? <Text style={styles.strong}>{timing}</Text> : null}
-      {plan.memberIdUnreadable ? (
-        <Problem text={t("en", "insurance.memberIdUnreadable")} />
-      ) : plan.memberIdEnd === null ? null : (
-        <MemberId id={id} end={plan.memberIdEnd} ofPlan={ofPlan} />
-      )}
-      <View style={styles.buttons}>
-        <Button
-          label={t("en", "insurance.show")}
-          accessibilityLabel={ofPlan(t("en", "insurance.show"))}
-          onPress={() => go.to("InsuranceCard", { id })}
-        />
-        <Button
-          look="second"
-          label={t("en", "insurance.change")}
-          accessibilityLabel={ofPlan(t("en", "insurance.change"))}
-          onPress={() => go.to("InsuranceEdit", { id })}
-        />
-      </View>
-    </Card>
+    <View style={[styles.plan, isQuiet ? styles.quiet : [styles.dark, { minHeight }]]}>
+      {children}
+    </View>
   );
 }
 
-/** Someone beside them may look at the list, so the whole number only comes when they ask. */
+function Plan({ plan }: { plan: ListedPlan }) {
+  const go = useGo();
+  const { id, insurer, planName } = plan;
+  /** Of which version it was found out when they asked for the number. The list may not know yet. */
+  const [unreadable, setUnreadable] = useState<string | null>(null);
+  const isUnreadable = plan.memberIdUnreadable || unreadable === plan.updatedAt;
+  const timing = useTiming(plan);
+  const isQuiet = isOver(plan);
+  const ink = isQuiet ? undefined : looks.light;
+  const type = t("en", `insurance.type.${plan.type}`);
+  /** For a screen reader, which hears the buttons of several plans. */
+  const ofPlan = (action: string) => t("en", "insurance.ofPlan", { action, insurer, type });
+  const look = isQuiet ? "second" : "light";
+  const showCard = (
+    <Button
+      look={look}
+      label={t("en", "insurance.show")}
+      accessibilityLabel={ofPlan(t("en", "insurance.show"))}
+      onPress={() => go.to("InsuranceCard", { id })}
+    />
+  );
+  return (
+    <PlanCard isQuiet={isQuiet}>
+      <View style={styles.near}>
+        <Text variant="bodySmall" {...(ink && { style: ink })}>
+          {kindOf(plan)}
+        </Text>
+        <Heading {...(ink && { style: ink })}>{shownName(insurer)}</Heading>
+        {planName ? <Text {...(ink && { style: ink })}>{planName}</Text> : null}
+        {timing ? (
+          <Text strong {...(ink && { style: ink })}>
+            {timing}
+          </Text>
+        ) : null}
+      </View>
+      <View style={styles.lower}>
+        {isUnreadable ? (
+          <Text {...(ink && { style: ink })}>{t("en", "insurance.memberIdUnreadable")}</Text>
+        ) : plan.memberIdEnd === null ? null : (
+          <MemberId
+            id={id}
+            end={plan.memberIdEnd}
+            ofPlan={ofPlan}
+            isQuiet={isQuiet}
+            onUnreadable={() => setUnreadable(plan.updatedAt)}
+          />
+        )}
+        {isUnreadable ? (
+          // The sentence above says to press Change.
+          <Buttons>
+            <Button
+              look={look}
+              label={t("en", "insurance.change")}
+              accessibilityLabel={ofPlan(t("en", "insurance.change"))}
+              onPress={() => go.to("InsuranceEdit", { id })}
+            />
+            {showCard}
+          </Buttons>
+        ) : (
+          showCard
+        )}
+      </View>
+    </PlanCard>
+  );
+}
+
+/**
+ * Someone beside them may look at the list, so the whole number only comes when they ask, and is
+ * covered again once they leave the app. Also if they leave while it loads: then the answer that
+ * comes late shows nothing.
+ */
 function MemberId({
   id,
   end,
   ofPlan,
+  isQuiet,
+  onUnreadable,
 }: {
   id: string;
   end: string;
   ofPlan: (action: string) => string;
+  isQuiet: boolean;
+  onUnreadable: () => void;
 }) {
-  const [whole, setWhole] = useState<string | null>(null);
+  const { isShown, show, hide } = useShown(true);
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const action = t("en", whole ? "insurance.hide" : "insurance.reveal");
+  const whole = isShown ? loaded : null;
+  /** Whether they still wait for it, or see it. */
+  const isAsked = useRef(false);
+  useEffect(() => {
+    if (isShown) return;
+    isAsked.current = false;
+    setLoaded(null);
+  }, [isShown]);
+  const ink = isQuiet ? undefined : looks.light;
 
   async function onPress() {
     setProblem(null);
-    if (whole) return setWhole(null);
+    if (whole) return hide();
+    setBusy(true);
+    // Before the request, so that leaving the app takes it back.
+    show();
+    isAsked.current = true;
+    setLoaded(null);
     try {
       const plan = await api.getInsurancePlan(id);
-      setWhole(plan.memberId);
-      if (plan.memberIdUnreadable) setProblem(t("en", "insurance.memberIdUnreadable"));
+      if (plan.memberIdUnreadable) {
+        AccessibilityInfo.announceForAccessibility(t("en", "insurance.memberIdUnreadable"));
+        return onUnreadable();
+      }
+      if (isAsked.current) setLoaded(plan.memberId);
     } catch (err) {
+      hide();
       setProblem(whyFailed(err, t("en", "insurance.oneLoadFailed")));
     }
+    setBusy(false);
   }
   return (
-    <>
-      {whole ? (
-        <Known name={t("en", "insurance.memberId")} value={whole} copies />
-      ) : (
-        <Text>
-          {end ? t("en", "insurance.memberIdEnds", { end }) : t("en", "insurance.memberIdSaved")}
-        </Text>
-      )}
-      <Button
-        look="quiet"
-        label={action}
-        accessibilityLabel={ofPlan(action)}
-        onPress={() => void onPress()}
-      />
-      <Problem text={problem} />
-    </>
+    <View style={styles.near}>
+      <View style={styles.member}>
+        <View style={styles.number}>
+          {whole ? (
+            <>
+              <Text variant="bodySmall" {...(ink && { style: ink })}>
+                {t("en", "insurance.memberId")}
+              </Text>
+              <Text selectable variant="h3" {...(ink && { style: ink })}>
+                {whole}
+              </Text>
+            </>
+          ) : (
+            <Text {...(ink && { style: ink })}>
+              {end
+                ? t("en", "insurance.memberIdEnds", { end })
+                : t("en", "insurance.memberIdSaved")}
+            </Text>
+          )}
+        </View>
+        <RoundButton
+          icon={whole ? ICONS.hide : ICONS.show}
+          label={ofPlan(t("en", whole ? "insurance.hide" : "insurance.reveal"))}
+          onPicture={!isQuiet}
+          disabled={busy}
+          onPress={() => void onPress()}
+        />
+      </View>
+      {problem ? (
+        <View accessibilityLiveRegion="polite">
+          <Text {...(ink && { style: ink })}>{problem}</Text>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -198,10 +332,11 @@ export function InsuranceCardScreen({ route }: ScreenProps<{ id: string }>) {
   const { id } = route.params;
   const loaded = useLoad(() => loadPlan(id), t("en", "insurance.oneLoadFailed"));
   return (
-    <Screen>
+    // The insurer is the title, once it is there.
+    <Screen head={loaded.data?.plan ? "own" : "page"} parts>
       <WhenLoaded of={loaded}>
         {({ plan }) =>
-          plan ? <OnCard plan={plan} /> : <Text>{t("en", "insurance.notFound")}</Text>
+          plan ? <OnCard plan={plan} /> : <Empty text={t("en", "insurance.notFound")} />
         }
       </WhenLoaded>
     </Screen>
@@ -215,53 +350,18 @@ const photoIdOf = (plan: InsurancePlan, side: PlanSide) =>
 
 function OnCard({ plan }: { plan: InsurancePlan }) {
   const go = useGo();
-  const me = useMe();
-  const dates = useDates();
-  const timing = useTiming(plan);
-  const isOver = planTiming(plan, todayHere()) === "ended";
-  const { id, startsOn, endsOn } = plan;
+  const { id } = plan;
   const sides = PLAN_SIDES.filter((side) => photoIdOf(plan, side));
   // eslint-disable-next-line security/detect-object-injection -- one of three names
   const phones = PHONES.flatMap((name) => (plan[name] ? [{ name, phone: plan[name] }] : []));
   // eslint-disable-next-line security/detect-object-injection -- one of three names
   const costs = COSTS.flatMap((name) => (plan[name] ? [{ name, value: plan[name] }] : []));
-  const name = [me.firstName, me.lastName].filter(Boolean).join(" ");
   return (
     <>
-      <Heading>{shownName(plan.insurer)}</Heading>
-      <Text>{aboutPlan(plan)}</Text>
-      {timing ? <Text style={styles.strong}>{timing}</Text> : null}
-      <Card style={{ gap: 16 }}>
-        <Known name={t("en", "insurance.memberId")} value={plan.memberId} large copies />
-        {plan.memberId ? null : (
-          <Text style={styles.strong}>
-            {t(
-              "en",
-              plan.memberIdUnreadable
-                ? "insurance.memberIdUnreadable"
-                : "insurance.card.noMemberId",
-            )}
-          </Text>
-        )}
-        <Known name={t("en", "insurance.card.name")} value={shownName(name)} />
-        <Known name={t("en", "insurance.holderName")} value={plan.holderName} />
-        <Known name={t("en", "insurance.groupNumber")} value={plan.groupNumber} copies />
-        <Known name={t("en", "insurance.rxBin")} value={plan.rxBin} copies />
-        <Known name={t("en", "insurance.rxPcn")} value={plan.rxPcn} copies />
-        {startsOn && startsOn <= todayHere() ? (
-          <Text variant="bodySmall">
-            {t("en", "insurance.card.started", { date: dates.date(startsOn) })}
-          </Text>
-        ) : null}
-        {endsOn && !isOver ? (
-          <Text variant="bodySmall">
-            {t("en", "insurance.card.ends", { date: dates.date(endsOn) })}
-          </Text>
-        ) : null}
-      </Card>
+      <LargeCard plan={plan} />
       {sides.length > 0 ? (
         <Part title={t("en", "insurance.card.photos")}>
-          <Text variant="bodySmall">{t("en", "insurance.card.larger")}</Text>
+          <Text emphasis="secondary">{t("en", "insurance.card.larger")}</Text>
           {sides.map((side) => (
             <Photo key={side} planId={id} side={side} />
           ))}
@@ -269,61 +369,146 @@ function OnCard({ plan }: { plan: InsurancePlan }) {
       ) : null}
       {phones.length > 0 ? (
         <Part title={t("en", "insurance.card.phones")}>
-          {phones.map(({ name, phone }) => (
-            <PlanPhone key={name} name={planLabel(name)} phone={phone} />
-          ))}
+          <Facts>
+            {phones.map(({ name, phone }) => (
+              <PlanPhone key={name} name={planLabel(name)} phone={phone} />
+            ))}
+          </Facts>
         </Part>
       ) : null}
       {costs.length > 0 ? (
         <Part title={t("en", "insurance.card.costs")}>
-          <Text variant="bodySmall">{t("en", "insurance.costs.about")}</Text>
-          {costs.map(({ name, value }) => (
-            <Known key={name} name={planLabel(name)} value={value} />
-          ))}
+          <Text emphasis="secondary">{t("en", "insurance.costs.about")}</Text>
+          <Facts>
+            {costs.map(({ name, value }) => (
+              <Fact key={name} name={planLabel(name)} value={value} />
+            ))}
+          </Facts>
         </Part>
       ) : null}
-      <Button
-        look="second"
-        label={t("en", "insurance.change")}
-        onPress={() => go.to("InsuranceEdit", { id })}
-      />
-      <AskFirst
-        open={t("en", "record.remove")}
-        title={t("en", "insurance.removeTitle")}
-        text={t("en", "insurance.removeAbout")}
-        yes={t("en", "record.removeYes")}
-        no={t("en", "record.removeNo")}
-        why={(err) => whyFailed(err, t("en", "record.removeFailed"))}
-        onYes={async () => {
-          try {
-            await api.deleteInsurancePlan(id);
-          } catch (err) {
-            // Then it is what they wanted, such as after an answer that was lost.
-            if (!isNotFound(err)) throw err;
-          }
-          go.back();
-        }}
-      />
+      <Buttons>
+        <Button
+          look="second"
+          label={t("en", "insurance.change")}
+          onPress={() => go.to("InsuranceEdit", { id })}
+        />
+        <RemoveForGood
+          title={t("en", "insurance.removeTitle")}
+          text={t("en", "insurance.removeAbout")}
+          unsure={t("en", "record.removeUnsure")}
+          remove={() => api.deleteInsurancePlan(id)}
+          look={() => api.getInsurancePlan(id)}
+        />
+      </Buttons>
     </>
+  );
+}
+
+/** The card from the list, opened: the same look, with all that a counter asks for. */
+function LargeCard({ plan }: { plan: InsurancePlan }) {
+  const me = useMe();
+  const dates = useDates();
+  const timing = useTiming(plan);
+  const isQuiet = isOver(plan);
+  const ink = isQuiet ? undefined : looks.light;
+  const { startsOn, endsOn, memberId } = plan;
+  const name = [me.firstName, me.lastName].filter(Boolean).join(" ");
+  const write = (text: string) => <Text {...(ink && { style: ink })}>{text}</Text>;
+  return (
+    <PlanCard isQuiet={isQuiet}>
+      <View style={styles.near}>
+        <Text variant="bodySmall" {...(ink && { style: ink })}>
+          {kindOf(plan)}
+        </Text>
+        <Heading level={1} {...(ink && { style: ink })}>
+          {shownName(plan.insurer)}
+        </Heading>
+        {plan.planName ? write(plan.planName) : null}
+        {timing ? (
+          <Text strong {...(ink && { style: ink })}>
+            {timing}
+          </Text>
+        ) : null}
+      </View>
+      {memberId ? (
+        <Printed isQuiet={isQuiet} name={t("en", "insurance.memberId")} value={memberId} large />
+      ) : (
+        <Text strong {...(ink && { style: ink })}>
+          {t(
+            "en",
+            plan.memberIdUnreadable ? "insurance.memberIdUnreadable" : "insurance.card.noMemberId",
+          )}
+        </Text>
+      )}
+      <View style={styles.pairs}>
+        <Printed isQuiet={isQuiet} name={t("en", "insurance.card.name")} value={shownName(name)} />
+        <Printed
+          isQuiet={isQuiet}
+          name={t("en", "insurance.holderName")}
+          value={plan.holderName && shownName(plan.holderName)}
+        />
+        <Printed
+          isQuiet={isQuiet}
+          name={t("en", "insurance.groupNumber")}
+          value={plan.groupNumber}
+        />
+        <Printed isQuiet={isQuiet} name={t("en", "insurance.rxBin")} value={plan.rxBin} />
+        <Printed isQuiet={isQuiet} name={t("en", "insurance.rxPcn")} value={plan.rxPcn} />
+      </View>
+      {startsOn && startsOn <= todayHere()
+        ? write(t("en", "insurance.card.started", { date: dates.date(startsOn) }))
+        : null}
+      {endsOn && !isQuiet
+        ? write(t("en", "insurance.card.ends", { date: dates.date(endsOn) }))
+        : null}
+    </PlanCard>
+  );
+}
+
+/** One thing on the card, small above and large below, as it is printed. It can be copied. */
+function Printed({
+  name,
+  value,
+  isQuiet,
+  large = false,
+}: {
+  name: string;
+  value: string | null;
+  isQuiet: boolean;
+  large?: boolean;
+}) {
+  if (!value) return null;
+  const ink = isQuiet ? undefined : looks.light;
+  return (
+    <View style={large ? styles.near : styles.pair}>
+      <Text variant="bodySmall" {...(ink && { style: ink })}>
+        {name}
+      </Text>
+      <Text selectable variant={large ? "h1" : "value"} {...(ink && { style: ink })}>
+        {value}
+      </Text>
+    </View>
   );
 }
 
 function PlanPhone({ name, phone }: { name: string; phone: string }) {
   const number = dialable(phone);
-  if (!number) return <Known name={name} value={phone} copies />;
-  const label = t("en", "careTeam.phone.call", { phone });
   return (
-    <View style={styles.line}>
-      <Text variant="bodySmall" emphasis="secondary">
-        {name}
-      </Text>
-      <Button
-        look="second"
-        role="link"
-        label={label}
-        accessibilityLabel={`${label}, ${name}`}
-        onPress={() => void callNumber(number)}
-      />
+    <View style={styles.member}>
+      <View style={styles.number}>
+        <Text emphasis="secondary">{name}</Text>
+        <Text selectable variant="value">
+          {phone}
+        </Text>
+      </View>
+      {number ? (
+        <RoundButton
+          icon={ICONS.phone}
+          role="link"
+          label={`${t("en", "careTeam.phone.call", { phone })}, ${name}`}
+          onPress={() => void callNumber(number)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -358,30 +543,95 @@ function Photo({ planId, side }: { planId: string; side: PlanSide }) {
       </Pressable>
       {/* `onRequestClose` is the Back button of Android. */}
       <Modal visible={isLarge} animationType="none" onRequestClose={() => setIsLarge(false)}>
-        {/* A provider of its own: this is another window, with other bars around it. */}
-        <SafeAreaProvider>
-          <SafeAreaView style={photo.whole}>
-            <Image
-              source={{ uri: data }}
-              resizeMode="contain"
-              accessible
-              accessibilityRole="image"
-              accessibilityLabel={name}
-              style={photo.fill}
-            />
-            <Button label={t("en", "insurance.card.close")} onPress={() => setIsLarge(false)} />
-          </SafeAreaView>
-        </SafeAreaProvider>
+        {isLarge ? <WholePhoto uri={data} name={name} onClose={() => setIsLarge(false)} /> : null}
       </Modal>
     </>
   );
 }
 
+/** The photo alone, on dark. It can be turned, for a card that was photographed upright. */
+function WholePhoto({ uri, name, onClose }: { uri: string; name: string; onClose: () => void }) {
+  const [turns, setTurns] = useState(0);
+  const [room, setRoom] = useState({ width: 0, height: 0 });
+  const isOnSide = turns % 2 === 1;
+  // On its side it is as wide as the room is high, so that it fills all of it.
+  const size = isOnSide ? { width: room.height, height: room.width } : room;
+  return (
+    // A provider of its own: this is another window, with other bars around it.
+    <SafeAreaProvider>
+      <StatusBar style="light" />
+      <SafeAreaView style={photo.whole}>
+        <View style={photo.buttons}>
+          <RoundButton
+            onPicture
+            icon={ICONS.close}
+            label={t("en", "insurance.card.close")}
+            onPress={onClose}
+          />
+          <RoundButton
+            onPicture
+            icon={ICONS.turn}
+            label={t("en", "phone.help.turn")}
+            onPress={() => setTurns((now) => now + 1)}
+          />
+        </View>
+        <View
+          onLayout={({ nativeEvent: { layout } }) =>
+            setRoom({ width: layout.width, height: layout.height })
+          }
+          style={photo.room}
+        >
+          <Image
+            source={{ uri }}
+            resizeMode="contain"
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel={name}
+            style={[size, { transform: [{ rotate: `${(turns % 4) * 90}deg` }] }]}
+          />
+        </View>
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+
 const photo = StyleSheet.create({
   // As wide as a card is, so that nothing jumps when the photo comes.
-  small: { width: "100%", aspectRatio: 1.586, minHeight: 44 },
+  small: {
+    width: "100%",
+    maxWidth: WIDEST,
+    aspectRatio: PURSE,
+    minHeight: 48,
+    borderRadius: corners.card,
+    overflow: "hidden",
+    backgroundColor: colors.waiting,
+  },
   fill: { flex: 1, width: "100%" },
-  whole: { flex: 1, backgroundColor: "#FFFFFF", padding: 16, gap: 16 },
+  whole: { flex: 1, backgroundColor: colors.text },
+  buttons: { flexDirection: "row", justifyContent: "space-between", padding: space.s4 },
+  room: { flex: 1, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+});
+
+const styles = StyleSheet.create({
+  plans: { gap: space.s5 },
+  plan: {
+    width: "100%",
+    maxWidth: WIDEST,
+    borderRadius: corners.card,
+    padding: space.s5,
+    gap: space.s5,
+    justifyContent: "space-between",
+  },
+  dark: { backgroundColor: colors.chosenEdge, ...looks.floats },
+  quiet: { backgroundColor: colors.page, borderWidth: 1, borderColor: colors.hairline },
+  near: { gap: space.s1 },
+  lower: { gap: space.s4 },
+  member: { flexDirection: "row", alignItems: "center", gap: space.s3 },
+  number: { flex: 1, gap: 2 },
+  pairs: { flexDirection: "row", flexWrap: "wrap", columnGap: space.s6, rowGap: space.s4 },
+  pair: { gap: 2, flexShrink: 1, minWidth: 96 },
+  fields: { gap: space.s5 },
+  folds: { gap: space.s3 },
 });
 
 // ─── Adding and changing ────────────────────────
@@ -392,21 +642,36 @@ export function InsuranceEditScreen({ route }: ScreenProps<{ id?: string }>) {
     () => (id ? loadPlan(id) : Promise.resolve({ plan: null })),
     t("en", "insurance.oneLoadFailed"),
   );
-  return (
-    <Screen intro={t("en", "insurance.form.needed")}>
-      <WhenLoaded of={loaded}>
-        {({ plan }) =>
-          id && !plan ? <Text>{t("en", "insurance.notFound")}</Text> : <PlanForm plan={plan} />
-        }
-      </WhenLoaded>
-    </Screen>
-  );
+  const { data } = loaded;
+  if (!data || (id && !data.plan)) {
+    return (
+      <Screen head="compact">
+        <WhenLoaded of={loaded}>{() => <Empty text={t("en", "insurance.notFound")} />}</WhenLoaded>
+      </Screen>
+    );
+  }
+  return <PlanForm plan={data.plan} />;
 }
 
 function PlanForm({ plan }: { plan: InsurancePlan | null }) {
   const { saved, version, ...others } = useVersions(plan, planValuesOf);
   return <Fields key={version} plan={saved} version={version} {...others} />;
 }
+
+/** What each fold has in it. */
+const IN = {
+  card: ["planName", "memberId", "groupNumber", "relationToHolder", "holderName"],
+  phones: ["memberPhone", "providerPhone"],
+  pharmacy: ["rxBin", "rxPcn", "pharmacyPhone"],
+  dates: ["startsOn", "endsOn"],
+  costs: ["deductible", "outOfPocketMax", "copays"],
+} as const satisfies Record<string, readonly (keyof PlanValues)[]>;
+
+/** Whether there is an answer. A date has its own parts. */
+const isFilled = (value: PlanValues[keyof PlanValues]): boolean =>
+  typeof value === "object" && value !== null
+    ? Object.values(value).some(Boolean)
+    : typeof value === "string" && value.trim() !== "";
 
 function Fields({
   plan,
@@ -424,6 +689,7 @@ function Fields({
     name: `insurance:${plan?.id ?? ""}:${version}`,
     start: planValuesOf(plan),
     check: checkPlan,
+    labels: PLAN_LABELS,
     save: (values, { draftId }) =>
       plan
         ? api.updateInsurancePlan(plan.id, {
@@ -446,7 +712,27 @@ function Fields({
   });
   useCarried(form, carried);
   const { values, busy } = form;
-  const field = (name: PlanText) => ({
+  const start = planValuesOf(plan);
+  /** A fold says how much is in it, but not what. It opens for what is not saved yet. */
+  const fold = (name: keyof typeof IN) => {
+    // eslint-disable-next-line security/detect-object-injection -- one of our own names
+    const holds = IN[name];
+    // eslint-disable-next-line security/detect-object-injection -- a fixed set of names
+    const count = holds.filter((one) => isFilled(values[one])).length;
+    const isTyped = holds.some(
+      // eslint-disable-next-line security/detect-object-injection -- a fixed set of names
+      (one) => JSON.stringify(values[one]) !== JSON.stringify(start[one]),
+    );
+    return {
+      title: t("en", `insurance.form.${name}`),
+      summary: count > 0 ? t("en", "phone.help.filled", { count }) : undefined,
+      holds,
+      mustOpen: isTyped,
+    };
+  };
+  const field = (name: PlanText, next?: PlanText) => ({
+    name,
+    next,
     label: planLabel(name),
     // eslint-disable-next-line security/detect-object-injection -- a fixed set of names
     value: values[name],
@@ -456,9 +742,16 @@ function Fields({
     autoCorrect: false,
   });
   /** A number on a card, which must stay as it is typed. */
-  const code = (name: PlanText) => ({ ...field(name), autoCapitalize: "none" as const });
-  const phone = (name: PlanText) => ({ ...field(name), keyboardType: "phone-pad" as const });
+  const code = (name: PlanText, next?: PlanText) => ({
+    ...field(name, next),
+    autoCapitalize: "none" as const,
+  });
+  const phone = (name: PlanText, next?: PlanText) => ({
+    ...field(name, next),
+    keyboardType: "phone-pad" as const,
+  });
   const date = (name: "startsOn" | "endsOn") => ({
+    name,
     label: planLabel(name),
     // eslint-disable-next-line security/detect-object-injection -- one of two names
     value: values[name],
@@ -468,8 +761,19 @@ function Fields({
     disabled: busy,
   });
   return (
-    <>
+    <Screen
+      head="compact"
+      title={t("en", plan ? "insurance.edit" : "insurance.add")}
+      intro={t("en", "insurance.form.needed")}
+      foot={<SaveFoot form={form} label={t("en", "action.save")} />}
+    >
+      {carried ? (
+        <Note>
+          <Said text={t("en", "insurance.changedElsewhere")} />
+        </Note>
+      ) : null}
       <OneChoice
+        name="type"
         label={planLabel("type")}
         choices={TYPES.map((value) => ({ value, label: t("en", `insurance.type.${value}`) }))}
         value={values.type}
@@ -477,53 +781,68 @@ function Fields({
         problem={form.problemOf("type")}
         disabled={busy}
       />
-      <Part title={t("en", "insurance.form.card")}>
-        <TextField {...field("insurer")} hint={t("en", "insurance.insurer.hint")} />
-        <TextField {...field("planName")} />
-        <TextField
-          {...code("memberId")}
-          hint={t(
-            "en",
-            plan?.memberIdUnreadable ? "insurance.memberId.unreadable" : "insurance.memberId.hint",
-          )}
-        />
-        <TextField {...code("groupNumber")} />
-        <OneChoice
-          label={t("en", "insurance.relationToHolder")}
-          choices={RELATIONS.map((value) => ({
-            value,
-            label: t("en", `insurance.holder.${value}`),
-          }))}
-          value={values.relationToHolder}
-          onChange={(relation) => form.set({ relationToHolder: relation ?? null })}
-          disabled={busy}
-        />
-        <TextField {...field("holderName")} />
-      </Part>
-      <Part title={t("en", "insurance.form.phones")}>
-        <TextField {...phone("memberPhone")} />
-        <TextField {...phone("providerPhone")} />
-      </Part>
-      <Part title={t("en", "insurance.form.pharmacy")}>
-        <TextField {...code("rxBin")} hint={t("en", "insurance.rxBin.hint")} />
-        <TextField {...code("rxPcn")} hint={t("en", "insurance.rxPcn.hint")} />
-        <TextField {...phone("pharmacyPhone")} />
-      </Part>
-      <Part title={t("en", "insurance.form.dates")}>
-        <DateField {...date("startsOn")} />
-        <DateField {...date("endsOn")} />
-      </Part>
-      <Part title={t("en", "insurance.form.costs")}>
-        <TextField {...field("deductible")} hint={t("en", "insurance.deductible.hint")} />
-        <TextField {...field("outOfPocketMax")} hint={t("en", "insurance.outOfPocketMax.hint")} />
-        <TextField {...field("copays")} hint={t("en", "insurance.copays.hint")} lines={3} />
-      </Part>
+      <TextField {...field("insurer")} hint={t("en", "insurance.insurer.hint")} />
+      <View style={styles.folds}>
+        {/* For a new plan it is open, because the number is what a counter asks for. */}
+        <Fold {...fold("card")} startsOpen={!plan || plan.memberIdUnreadable}>
+          <View style={styles.fields}>
+            <TextField {...field("planName", "memberId")} />
+            <TextField
+              {...code("memberId", "groupNumber")}
+              hint={t(
+                "en",
+                plan?.memberIdUnreadable
+                  ? "insurance.memberId.unreadable"
+                  : "insurance.memberId.hint",
+              )}
+            />
+            <TextField {...code("groupNumber")} />
+            <OneChoice
+              name="relationToHolder"
+              label={t("en", "insurance.relationToHolder")}
+              choices={RELATIONS.map((value) => ({
+                value,
+                label: t("en", `insurance.holder.${value}`),
+              }))}
+              value={values.relationToHolder}
+              onChange={(relation) => form.set({ relationToHolder: relation ?? null })}
+              disabled={busy}
+            />
+            <TextField {...field("holderName")} />
+          </View>
+        </Fold>
+        <Fold {...fold("phones")}>
+          <TextField {...phone("memberPhone", "providerPhone")} />
+          <TextField {...phone("providerPhone")} />
+        </Fold>
+        <Fold {...fold("pharmacy")}>
+          <TextField {...code("rxBin", "rxPcn")} hint={t("en", "insurance.rxBin.hint")} />
+          <TextField {...code("rxPcn", "pharmacyPhone")} hint={t("en", "insurance.rxPcn.hint")} />
+          <TextField {...phone("pharmacyPhone")} />
+        </Fold>
+        <Fold {...fold("dates")}>
+          <DateField {...date("startsOn")} />
+          <DateField {...date("endsOn")} />
+        </Fold>
+        <Fold {...fold("costs")}>
+          <TextField
+            {...field("deductible", "outOfPocketMax")}
+            hint={t("en", "insurance.deductible.hint")}
+          />
+          <TextField
+            {...field("outOfPocketMax", "copays")}
+            hint={t("en", "insurance.outOfPocketMax.hint")}
+          />
+          <TextField {...field("copays")} hint={t("en", "insurance.copays.hint")} lines={3} />
+        </Fold>
+      </View>
       {plan?.isPrimary ? (
         <Text>{t("en", "insurance.main.is")}</Text>
       ) : (
         <ManyChoices
           label={t("en", "insurance.main")}
           hint={t("en", "insurance.main.hint")}
+          stacked
           choices={[{ value: "yes", label: t("en", "insurance.main.label") }]}
           values={values.makeMain ? ["yes"] : []}
           onChange={(on) => form.set({ makeMain: on.length > 0 })}
@@ -535,12 +854,12 @@ function Fields({
         <Button
           look="second"
           role="link"
+          icon={ICONS.website}
           label={t("en", "phone.manageOnWebsite")}
           onPress={() => void openWebsite("/records/insurance")}
         />
       </Part>
-      <Said text={carried ? t("en", "insurance.changedElsewhere") : null} />
-      <SaveButton form={form} label={t("en", "action.save")} />
+      <AskIfSaved form={form} />
       {form.isChanged ? (
         <Button
           look="quiet"
@@ -549,6 +868,6 @@ function Fields({
           onPress={form.discard}
         />
       ) : null}
-    </>
+    </Screen>
   );
 }

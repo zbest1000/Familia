@@ -8,8 +8,7 @@ import {
   type CareTeamFields,
   type CareTeamMember,
 } from "@familia/domain";
-import { changedSince, isCareTeamFull, isNotFound, mayHaveWorked } from "@familia/sdk";
-import { Card, Text } from "@familia/ui-mobile";
+import { changedSince, isCareTeamFull, isNotFound } from "@familia/sdk";
 import { Alert, Linking } from "react-native";
 
 import { api } from "../../lib/api";
@@ -19,55 +18,63 @@ import { whyWrongText } from "../../lib/me/fields";
 import { changedIn, useCarried, useVersions } from "../../lib/me/versions";
 import { useForm } from "../../lib/use-form";
 import { useLoad } from "../../lib/use-load";
-import { whyFailed } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
 import {
+  Add,
   Button,
+  Buttons,
+  Closing,
   Empty,
-  Heading,
+  Fact,
+  Facts,
+  ICONS,
+  Lead,
   ManyChoices,
-  SaveButton,
+  RoundButton,
+  Row,
+  Rows,
+  Said,
+  SaveFoot,
   Screen,
   TextField,
   WhenLoaded,
 } from "../../ui";
 
-import { AskFirst, Known, Said, styles } from "./parts";
+import { AskIfSaved, Note } from "./EmergencyScreen";
+import { RemoveForGood } from "./RemoveForGood";
 
 import type { ScreenProps } from "../../features/types";
 
-/** Calls it, or shows it as text if it isn't clear what to dial. */
-export function Phone({ phone, name }: { phone: string; name?: string }) {
-  const number = phoneLink(phone)?.slice("tel:".length);
-  if (!number) return <Text selectable>{phone}</Text>;
-  const label = t("en", "careTeam.phone.call", { phone });
-  return (
-    <Button
-      look="second"
-      role="link"
-      label={label}
-      {...(name && { accessibilityLabel: `${label}, ${name}` })}
-      onPress={() => void callNumber(number)}
-    />
-  );
-}
+/** What to dial, or null if that isn't clear. Then the number is only shown. */
+const numberOf = (phone: string) => phoneLink(phone)?.slice("tel:".length) ?? null;
 
 export function CareTeamScreen() {
   const go = useGo();
   const loaded = useLoad(() => api.listCareTeam(), t("en", "careTeam.loadFailed"));
+  const onAdd = () => go.to("CareTeamEdit", {});
+  const isEmpty = loaded.data?.length === 0;
   return (
-    <Screen intro={t("en", "careTeam.intro")}>
-      <Button label={t("en", "careTeam.add")} onPress={() => go.to("CareTeamEdit", {})} />
+    <Screen
+      intro={isEmpty ? undefined : t("en", "careTeam.intro")}
+      action={
+        isEmpty ? null : (
+          <Add label={t("en", "phone.ui.add")} name={t("en", "careTeam.add")} onPress={onAdd} />
+        )
+      }
+      refresh={loaded.refresh}
+    >
       <WhenLoaded of={loaded}>
         {(team) =>
           team.length === 0 ? (
-            <Empty text={t("en", "careTeam.none")} />
+            <Empty text={t("en", "careTeam.none")}>
+              <Button label={t("en", "careTeam.add")} onPress={onAdd} />
+            </Empty>
           ) : (
-            <>
+            <Rows>
               {[...team].sort(byCareTeamOrder).map((member) => (
                 <Member key={member.id} member={member} />
               ))}
-            </>
+            </Rows>
           )
         }
       </WhenLoaded>
@@ -75,25 +82,32 @@ export function CareTeamScreen() {
   );
 }
 
+/** Opens their page. The button beside it calls them, and its name says which number. */
 function Member({
   member: { id, name, role, practice, phone, isPrimary },
 }: {
   member: CareTeamMember;
 }) {
   const go = useGo();
+  const who = shownName(name);
   const about = [isPrimary ? t("en", "careTeam.primary") : null, role, practice].filter(Boolean);
+  const number = phone ? numberOf(phone) : null;
   return (
-    <Card style={styles.gap}>
-      <Heading>{shownName(name)}</Heading>
-      {about.length > 0 ? <Text>{about.join(" · ")}</Text> : null}
-      {phone ? <Phone phone={phone} name={name} /> : null}
-      <Button
-        look="quiet"
-        label={t("en", "phone.open")}
-        accessibilityLabel={`${t("en", "phone.open")}: ${name}`}
-        onPress={() => go.to("CareTeamMember", { id })}
-      />
-    </Card>
+    <Row
+      title={who}
+      note={about.join(" · ") || undefined}
+      onPress={() => go.to("CareTeamMember", { id })}
+      beside={
+        phone && number ? (
+          <RoundButton
+            icon={ICONS.phone}
+            role="link"
+            label={t("en", "phone.help.call", { name: who, phone })}
+            onPress={() => void callNumber(number)}
+          />
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -110,10 +124,11 @@ export function CareTeamMemberScreen({ route }: ScreenProps<{ id: string }>) {
   const { id } = route.params;
   const loaded = useLoad(() => loadOne(id), t("en", "careTeam.loadFailed"));
   return (
-    <Screen>
+    // Their name is the title, once it is there.
+    <Screen head={loaded.data?.member ? "own" : "page"} parts>
       <WhenLoaded of={loaded}>
         {({ member }) =>
-          member ? <Details member={member} /> : <Text>{t("en", "careTeam.notFound")}</Text>
+          member ? <Details member={member} /> : <Empty text={t("en", "careTeam.notFound")} />
         }
       </WhenLoaded>
     </Screen>
@@ -124,6 +139,7 @@ function Details({ member }: { member: CareTeamMember }) {
   const go = useGo();
   const { day } = useDates();
   const { id, name, role, practice, phone, address, notes, isPrimary, createdAt } = member;
+  const number = phone ? numberOf(phone) : null;
   // Once more, because it is opened.
   const portal = member.portalUrl ? webAddress(member.portalUrl) : null;
   async function onPortal(address: string) {
@@ -135,51 +151,55 @@ function Details({ member }: { member: CareTeamMember }) {
   }
   return (
     <>
-      <Heading>{shownName(name)}</Heading>
-      {isPrimary ? <Text>{t("en", "careTeam.primary")}</Text> : null}
-      {phone ? <Phone phone={phone} /> : null}
-      <Card style={styles.gap}>
-        <Known name={t("en", "careTeam.role")} value={role} />
-        <Known name={t("en", "careTeam.practice")} value={practice} />
-        <Known name={t("en", "careTeam.phone")} value={phone} copies />
-        <Known name={t("en", "careTeam.address")} value={address} copies />
-        <Known name={t("en", "field.notes")} value={notes} />
-        <Known name={t("en", "record.added")} value={day(createdAt)} />
-        {portal ? (
-          <Button
-            look="second"
-            role="link"
-            label={t("en", "phone.openSite", { site: new URL(portal).host })}
-            onPress={() => void onPortal(portal)}
-          />
-        ) : null}
-      </Card>
-      <Button
-        look="second"
-        label={t("en", "record.change")}
-        onPress={() => go.to("CareTeamEdit", { id })}
+      <Lead
+        name={shownName(name)}
+        below={[isPrimary ? t("en", "careTeam.primary") : null, role].filter(Boolean).join(" · ")}
       />
-      <AskFirst
-        open={t("en", "record.remove")}
-        title={t("en", "careTeam.remove.title")}
-        text={t("en", "careTeam.remove.about")}
-        yes={t("en", "record.removeYes")}
-        no={t("en", "record.removeNo")}
-        why={(err) =>
-          mayHaveWorked(err)
-            ? t("en", "careTeam.remove.unsure")
-            : whyFailed(err, t("en", "record.removeFailed"))
-        }
-        onYes={async () => {
-          try {
-            await api.deleteCareTeamMember(id);
-          } catch (err) {
-            // Gone already is what they want.
-            if (!isNotFound(err)) throw err;
-          }
-          go.back();
-        }}
-      />
+      {(phone && number) || portal ? (
+        <Buttons>
+          {phone && number ? (
+            <Button
+              look="second"
+              role="link"
+              icon={ICONS.phone}
+              label={t("en", "careTeam.phone.call", { phone })}
+              onPress={() => void callNumber(number)}
+            />
+          ) : null}
+          {portal ? (
+            <Button
+              look="second"
+              role="link"
+              icon={ICONS.website}
+              label={t("en", "phone.openSite", { site: new URL(portal).host })}
+              onPress={() => void onPortal(portal)}
+            />
+          ) : null}
+        </Buttons>
+      ) : null}
+      {practice || phone || address || notes ? (
+        <Facts>
+          <Fact name={t("en", "careTeam.practice")} value={practice} />
+          <Fact name={t("en", "careTeam.phone")} value={phone} copies />
+          <Fact name={t("en", "careTeam.address")} value={address} copies />
+          <Fact name={t("en", "field.notes")} value={notes} />
+        </Facts>
+      ) : null}
+      <Buttons>
+        <Button
+          look="second"
+          label={t("en", "record.change")}
+          onPress={() => go.to("CareTeamEdit", { id })}
+        />
+        <RemoveForGood
+          title={t("en", "careTeam.remove.title")}
+          text={t("en", "careTeam.remove.about")}
+          unsure={t("en", "careTeam.remove.unsure")}
+          remove={() => api.deleteCareTeamMember(id)}
+          look={() => api.getCareTeamMember(id)}
+        />
+      </Buttons>
+      <Closing>{t("en", "phone.help.added", { date: day(createdAt) })}</Closing>
     </>
   );
 }
@@ -247,19 +267,15 @@ export function CareTeamEditScreen({ route }: ScreenProps<{ id?: string }>) {
     () => (id ? loadOne(id) : Promise.resolve({ member: null })),
     t("en", "careTeam.loadFailed"),
   );
-  return (
-    <Screen intro={t("en", "form.onlyName")}>
-      <WhenLoaded of={loaded}>
-        {({ member }) =>
-          id && !member ? (
-            <Text>{t("en", "careTeam.notFound")}</Text>
-          ) : (
-            <MemberForm member={member} />
-          )
-        }
-      </WhenLoaded>
-    </Screen>
-  );
+  const { data } = loaded;
+  if (!data || (id && !data.member)) {
+    return (
+      <Screen head="compact">
+        <WhenLoaded of={loaded}>{() => <Empty text={t("en", "careTeam.notFound")} />}</WhenLoaded>
+      </Screen>
+    );
+  }
+  return <MemberForm member={data.member} />;
 }
 
 function MemberForm({ member }: { member: CareTeamMember | null }) {
@@ -302,7 +318,10 @@ function Fields({
     },
   });
   useCarried(form, carried);
-  const field = (name: (typeof TEXTS)[number]) => ({
+  /** `next`: where the keyboard goes on. */
+  const field = (name: (typeof TEXTS)[number], next?: (typeof TEXTS)[number]) => ({
+    name,
+    next,
     // eslint-disable-next-line security/detect-object-injection -- a fixed set of names
     label: t("en", LABELS[name]),
     // eslint-disable-next-line security/detect-object-injection -- likewise
@@ -312,14 +331,24 @@ function Fields({
     disabled: form.busy,
   });
   return (
-    <>
-      <TextField {...field("name")} autoCapitalize="words" />
-      <TextField {...field("role")} hint={t("en", "careTeam.role.hint")} />
-      <TextField {...field("phone")} keyboardType="phone-pad" />
-      <TextField {...field("practice")} />
+    <Screen
+      head="compact"
+      title={t("en", member ? "careTeam.edit" : "careTeam.add")}
+      intro={t("en", "form.onlyName")}
+      foot={<SaveFoot form={form} label={t("en", "action.save")} />}
+    >
+      {carried ? (
+        <Note>
+          <Said text={t("en", "form.changedElsewhere")} />
+        </Note>
+      ) : null}
+      <TextField {...field("name", "role")} autoCapitalize="words" />
+      <TextField {...field("role", "phone")} hint={t("en", "careTeam.role.hint")} />
+      <TextField {...field("phone", "practice")} keyboardType="phone-pad" />
+      <TextField {...field("practice", "address")} />
       <TextField {...field("address")} lines={3} />
       <TextField
-        {...field("portalUrl")}
+        {...field("portalUrl", "notes")}
         hint={t("en", "careTeam.portalUrl.hint")}
         inputMode="url"
         autoCapitalize="none"
@@ -329,13 +358,13 @@ function Fields({
       <ManyChoices
         label={t("en", "careTeam.primary")}
         hint={t("en", "careTeam.isPrimary.hint")}
+        stacked
         choices={[{ value: "yes", label: t("en", "careTeam.isPrimary") }]}
         values={form.values.isPrimary ? ["yes"] : []}
         disabled={form.busy}
         onChange={(on) => form.set({ isPrimary: on.length > 0 })}
       />
-      <Said text={carried ? t("en", "form.changedElsewhere") : null} />
-      <SaveButton form={form} label={t("en", "action.save")} />
+      <AskIfSaved form={form} />
       {form.isChanged ? (
         <Button
           look="quiet"
@@ -344,6 +373,6 @@ function Fields({
           onPress={form.discard}
         />
       ) : null}
-    </>
+    </Screen>
   );
 }
