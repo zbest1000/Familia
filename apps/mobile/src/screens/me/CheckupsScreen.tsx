@@ -425,7 +425,7 @@ const whyNotChanged = (err: unknown) =>
   whyNotSurelySaved(err, { failed: t("en", "form.failed"), unsure: t("en", "vault.switchUnsure") });
 const whyNotRemoved = (err: unknown) =>
   whyNotSurelySaved(err, {
-    failed: t("en", "form.failed"),
+    failed: t("en", "health.relatives.removeFailed"),
     unsure: t("en", "health.relatives.removeUnsure"),
   });
 

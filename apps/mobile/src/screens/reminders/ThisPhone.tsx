@@ -1,28 +1,30 @@
 import { t } from "@familia/copy";
 import { MOST_ONCE_PLAN_DAYS, MOST_PLAN_DAYS, MOST_PLANNED } from "@familia/domain";
 import { space } from "@familia/tokens";
-import { useSyncExternalStore } from "react";
-import { Alert, Linking, Platform, View } from "react-native";
+import { useState, useSyncExternalStore } from "react";
+import { Linking, Platform } from "react-native";
 
 import { keptNow, onKept, refresh } from "../../lib/reminders/keep";
 import { ask, permission } from "../../lib/reminders/phone";
-import { Button, Card, Heading, Problem, Text, useLoad } from "../../ui";
+import { Button, Card, Fold, Heading, Problem, Text, useLoad } from "../../ui";
 
 /** What stands between the reminders and this phone. Nothing if all is well. */
 export function PhoneProblem() {
   const kept = useSyncExternalStore(onKept, keptNow);
   // Loads again when they come back from the settings of the phone.
   const allowed = useLoad(permission);
+  const [isShut, setShut] = useState(false);
 
   async function allow() {
     await ask().catch(() => null);
     await Promise.all([refresh(), allowed.reload()]);
   }
   async function openSettings() {
+    setShut(false);
     try {
       await Linking.openSettings();
     } catch {
-      Alert.alert(t("en", "phone.notOpened"), t("en", "reminders.phone.off.notOpened"));
+      setShut(true);
     }
   }
 
@@ -36,11 +38,13 @@ export function PhoneProblem() {
           {t("en", isRefused ? "reminders.phone.off.settings" : "reminders.phone.off.ask")}
         </Text>
         {isRefused ? (
-          <Button
-            look="second"
-            label={t("en", "reminders.phone.off.open")}
-            onPress={() => void openSettings()}
-          />
+          <>
+            <Problem text={isShut ? t("en", "reminders.phone.off.notOpened") : null} />
+            <Button
+              label={t("en", "reminders.phone.off.open")}
+              onPress={() => void openSettings()}
+            />
+          </>
         ) : (
           <Button label={t("en", "reminders.phone.off.allow")} onPress={() => void allow()} />
         )}
@@ -59,8 +63,7 @@ export function PhoneProblem() {
 /** What this phone can't do, so that nobody waits for a reminder in vain. */
 export function PhoneLimits() {
   return (
-    <View style={{ gap: space.s2 }}>
-      <Heading>{t("en", "reminders.phone.keeps.title")}</Heading>
+    <Fold title={t("en", "reminders.phone.keeps.title")}>
       <Text>
         {t("en", "reminders.phone.keeps", {
           most: MOST_PLANNED,
@@ -71,6 +74,6 @@ export function PhoneLimits() {
       {/* An iPhone goes by its own clock without the app. */}
       {Platform.OS === "android" ? <Text>{t("en", "reminders.phone.keeps.zone")}</Text> : null}
       <Text>{t("en", "reminders.phone.keeps.signOut")}</Text>
-    </View>
+    </Fold>
   );
 }
