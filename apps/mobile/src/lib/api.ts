@@ -7,6 +7,7 @@ import { randomUUID } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 
 import { reachable } from "./address";
+import { removeCardCopy } from "./me/card-copy";
 
 const baseUrl = reachable(
   (Constants.expoConfig?.extra as { apiBaseUrl?: string } | undefined)?.apiBaseUrl ??
@@ -96,7 +97,11 @@ function removeStored(): Promise<void> {
   return inTurn(async () => {
     await SecureStore.setItemAsync(OVER_KEY, "1").catch(() => undefined);
     const keys = [ACCESS_KEY, REFRESH_KEY, USER_KEY];
-    const removed = await Promise.allSettled(keys.map((key) => SecureStore.deleteItemAsync(key)));
+    const removed = await Promise.allSettled([
+      ...keys.map((key) => SecureStore.deleteItemAsync(key)),
+      // What they kept here of their health goes with the session.
+      removeCardCopy(),
+    ]);
     if (removed.some(({ status }) => status === "rejected")) {
       throw new Error("could not remove all of the session");
     }

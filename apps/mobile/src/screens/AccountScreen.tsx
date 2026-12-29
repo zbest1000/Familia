@@ -7,6 +7,7 @@ import { openWebsite, SUPPORT_EMAIL, writeToSupport } from "../lib/website";
 import { Button } from "../ui/Button";
 import { Screen } from "../ui/Screen";
 
+import { KeptCard } from "./me/KeptCard";
 import { SignOutButton } from "./SignOutButton";
 
 import type { AccountState } from "../lib/account";
@@ -69,7 +70,9 @@ export function AccountUnknownScreen({ why, check }: { why: string; check: Check
       checkLabel={t("en", "page.tryAgain")}
       // Why is above already.
       check={async () => ((await check()) ? t("en", "phone.stillFailed") : null)}
-    />
+    >
+      <KeptCard />
+    </Instead>
   );
 }
 
