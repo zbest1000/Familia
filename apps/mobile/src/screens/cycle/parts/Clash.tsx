@@ -1,0 +1,48 @@
+import { t } from "@familia/copy";
+import { space } from "@familia/tokens";
+import { StyleSheet } from "react-native";
+
+import { Button, Card, Problem, Text } from "../../../ui";
+
+/**
+ * What they fill in was changed somewhere else meanwhile, and only they know which one is right.
+ * It stands at the top of the page, and there is no `SaveFoot` until it is answered.
+ */
+export function Clash({
+  text,
+  theirs,
+  problem,
+  busy,
+  save,
+  onSave,
+  onTheirs,
+}: {
+  text: string;
+  /** What is saved now, in words. */
+  theirs: string;
+  problem: string | null;
+  busy: boolean;
+  save: string;
+  onSave: () => void;
+  onTheirs: () => void;
+}) {
+  return (
+    <Card style={styles.card}>
+      <Text>{text}</Text>
+      <Text strong>
+        {theirs ? t("en", "form.clash.there", { value: theirs }) : t("en", "form.clash.nothing")}
+      </Text>
+      {/* Only something new, such as that saving failed again. */}
+      <Problem text={problem === text ? null : problem} />
+      <Button label={save} busy={busy} onPress={onSave} />
+      <Button
+        look="second"
+        label={t("en", "form.clash.theirs")}
+        disabled={busy}
+        onPress={onTheirs}
+      />
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({ card: { gap: space.s3 } });

@@ -10,9 +10,21 @@ import {
 import { space } from "@familia/tokens";
 import { StyleSheet, View } from "react-native";
 
-import { Card, Empty, Heading, Screen, Text, WhenLoaded } from "../../ui";
+import {
+  Empty,
+  Fact,
+  Facts,
+  Lead,
+  Part,
+  Row,
+  Rows,
+  Screen,
+  Text,
+  useLargeText,
+  WhenLoaded,
+} from "../../ui";
 
-import { Estimates, useDayInWords } from "./Estimates";
+import { Estimates, useDayInWords, useShortDay } from "./Estimates";
 import { useCycle } from "./use-cycle";
 
 /** "28 days" */
@@ -28,7 +40,7 @@ const NOTES = {
 
 export function PastCyclesScreen() {
   return (
-    <Screen intro={t("en", "cycle.past.explained")}>
+    <Screen intro={t("en", "cycle.past.explained")} parts>
       <WhenLoaded of={useCycle()}>
         {(calendar) =>
           calendar.on ? <Past calendar={calendar} /> : <Empty text={t("en", "cycle.past.off")} />
@@ -38,92 +50,108 @@ export function PastCyclesScreen() {
   );
 }
 
-function Fact({ name, value, more }: { name: string; value: string; more?: string | null }) {
-  return (
-    // One stop for a screen reader, which says the value after its name.
-    <View accessible style={styles.fact}>
-      <Text>{name}</Text>
-      <Text style={styles.strong}>{value}</Text>
-      {more ? (
-        <Text variant="bodySmall" emphasis="secondary">
-          {more}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
+/** "28", with "days" behind it in smaller letters. */
+const asLead = (days: number) => ({
+  number: String(days),
+  unit: t("en", days === 1 ? "phone.body.unit.oneDay" : "phone.body.unit.days"),
+});
 
 function Past({ calendar }: { calendar: CycleCalendar }) {
   const inWords = useDayInWords();
+  const isLarge = useLargeText();
   const { lastStart, cycles, usual, estimate } = summarizeCycles(calendar.days, todayHere());
   const notYet = t("en", "cycle.past.notYet");
+  const [cycleName, periodName] = [
+    t("en", "cycle.past.usualCycle"),
+    t("en", "cycle.past.usualPeriod"),
+  ];
   return (
     <>
-      <Card style={styles.card}>
-        <Fact
-          name={t("en", "cycle.past.usualCycle")}
-          value={usual ? lengthOf(usual.cycleDays) : notYet}
-          more={
-            usual && usual.shortest !== usual.longest
-              ? t("en", "cycle.past.between", {
-                  shortest: usual.shortest,
-                  longest: usual.longest,
-                })
-              : null
-          }
-        />
-        <Fact
-          name={t("en", "cycle.past.usualPeriod")}
-          value={usual ? lengthOf(usual.periodDays) : notYet}
-        />
-        <Fact
-          name={t("en", "cycle.past.lastStart")}
-          value={lastStart ? inWords(lastStart) : t("en", "cycle.past.noPeriod")}
-        />
-      </Card>
-      {usual ? (
-        <Text variant="bodySmall" emphasis="secondary">
-          {t("en", "cycle.past.how")}
-        </Text>
-      ) : null}
-
-      <Heading>{t("en", "cycle.past.list")}</Heading>
-      {cycles.length === 0 ? (
-        <Text>{t("en", "cycle.past.none")}</Text>
-      ) : (
-        <Card style={styles.card}>
-          {[...cycles].reverse().map(({ start, end, days, periodDays, leftOut }) => (
-            <View key={start} accessible style={styles.fact}>
-              <Text style={styles.strong}>
-                {t("en", "cycle.past.range", { start: inWords(start), end: inWords(end) })}
-              </Text>
-              <Text>
-                {t("en", "cycle.past.lengths", {
-                  cycle: lengthOf(days),
-                  period: lengthOf(periodDays),
-                })}
-              </Text>
-              {leftOut ? (
-                <Text variant="bodySmall" emphasis="secondary">
-                  {/* eslint-disable-next-line security/detect-object-injection -- one of three names */}
-                  {NOTES[leftOut]}
-                </Text>
-              ) : null}
+      <View style={styles.usual}>
+        {usual ? (
+          <View style={isLarge ? styles.below : styles.beside}>
+            <View style={!isLarge && styles.half}>
+              <Lead
+                above={cycleName}
+                {...asLead(usual.cycleDays)}
+                below={
+                  usual.shortest === usual.longest
+                    ? undefined
+                    : t("en", "cycle.past.between", {
+                        shortest: usual.shortest,
+                        longest: usual.longest,
+                      })
+                }
+              />
             </View>
-          ))}
-        </Card>
-      )}
+            <View style={!isLarge && styles.half}>
+              <Lead above={periodName} {...asLead(usual.periodDays)} />
+            </View>
+          </View>
+        ) : null}
+        <Facts>
+          {usual ? null : <Fact name={cycleName} value={notYet} />}
+          {usual ? null : <Fact name={periodName} value={notYet} />}
+          <Fact
+            name={t("en", "cycle.past.lastStart")}
+            value={lastStart ? inWords(lastStart) : t("en", "cycle.past.noPeriod")}
+          />
+        </Facts>
+        {usual ? (
+          <Text variant="bodySmall" emphasis="secondary">
+            {t("en", "cycle.past.how")}
+          </Text>
+        ) : null}
+      </View>
 
-      <Heading>{t("en", "cycle.estimates")}</Heading>
-      <Card>
+      <Part title={t("en", "cycle.past.list")}>
+        {cycles.length === 0 ? (
+          <Text emphasis="secondary">{t("en", "cycle.past.none")}</Text>
+        ) : (
+          <Rows>
+            {[...cycles].reverse().map((cycle) => (
+              <OneCycle key={cycle.start} cycle={cycle} />
+            ))}
+          </Rows>
+        )}
+      </Part>
+
+      <Part title={t("en", "cycle.estimates")}>
         <Estimates estimate={estimate} />
-      </Card>
+      </Part>
     </>
   );
 }
 
+/** From when to when, how long at the right, and why it is not used if it isn't. */
+function OneCycle({ cycle: { start, end, days, periodDays, leftOut } }: { cycle: Cycle }) {
+  const inWords = useDayInWords();
+  const short = useShortDay();
+  const isInOneYear = start.slice(0, 4) === end.slice(0, 4);
+  const range = t("en", "cycle.past.range", {
+    start: isInOneYear ? short(start) : inWords(start),
+    end: inWords(end),
+  });
+  // eslint-disable-next-line security/detect-object-injection -- one of three names
+  const why = leftOut ? [NOTES[leftOut]] : [];
+  return (
+    <Row
+      title={range}
+      note={[t("en", "phone.body.period", { length: lengthOf(periodDays) }), ...why]}
+      value={lengthOf(days)}
+      // Which of the two lengths is which.
+      accessibilityLabel={[
+        `${range}.`,
+        t("en", "cycle.past.lengths", { cycle: lengthOf(days), period: lengthOf(periodDays) }),
+        ...why,
+      ].join(" ")}
+    />
+  );
+}
+
 const styles = StyleSheet.create({
-  card: { gap: space.s4 },
-  fact: { gap: space.s1 },
-  strong: { fontWeight: "500" },
+  usual: { gap: space.s4 },
+  beside: { flexDirection: "row", gap: space.s4 },
+  below: { gap: space.s4 },
+  half: { flex: 1 },
 });

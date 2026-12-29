@@ -1,16 +1,27 @@
-import { t } from "@familia/copy";
+import { t, type CopyKey } from "@familia/copy";
 import { shiftMonth, weeksOfMonth, type CycleDay, type CycleEstimate } from "@familia/domain";
-import { ink, kind, space } from "@familia/tokens";
-import { Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
+import { space } from "@familia/tokens";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { useLocale, useMe } from "../../lib/signed-in";
-import { Heading, Icon, ICONS, Button, Row, Rows, Text } from "../../ui";
-import { looks as shared, MIN_TARGET } from "../../ui/looks";
+import {
+  colors,
+  fitsWeek,
+  Heading,
+  Meaning,
+  MonthHead,
+  Row,
+  Rows,
+  Text,
+  useLargeText,
+  Week,
+  Weekdays,
+  type DayLook,
+} from "../../ui";
 
-import { fitsGrid, looksOf, marksOf, weekStartIn, type Look } from "./month-looks";
+import { hasNote, looksOf, marksOf, placeOf, weekStartIn, type Look } from "./month-looks";
+import { MonthDay, useDaySize } from "./parts/MonthDay";
 import { say } from "./parts/use-page";
-
-const BACK = "M15 6l-6 6 6 6";
 
 type Props = {
   month: string;
@@ -27,6 +38,9 @@ type Props = {
 /** One day, as it is drawn and as it is said. */
 type Shown = { day: string; name: string; marks: string[]; looks: Look[]; hasDot: boolean };
 
+/** A month never has more, and each one has room for all of them: so nothing moves. */
+const WEEKS = 6;
+
 /**
  * A month in weeks. If the text of the phone is so large that seven days don't fit beside each
  * other, it is a list. Days to come can't be opened: nobody knows yet how they will be.
@@ -35,6 +49,7 @@ export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }
   const locale = useLocale();
   const { country } = useMe();
   const { width, fontScale } = useWindowDimensions();
+  const isLarge = useLargeText();
   const inUtc = (options: Intl.DateTimeFormatOptions) => {
     const format = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" });
     return (day: string) => format.format(new Date(`${day}T00:00:00.000Z`));
@@ -47,10 +62,10 @@ export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }
   function shownAs(day: string): Shown {
     const entry = entries.get(day);
     const looks = looksOf(day, entry, estimate);
-    const hasDot = entry !== undefined && !looks.includes("period");
+    const hasDot = hasNote(entry);
     const marks = marksOf(looks, {
       isToday: day === today,
-      hasEntry: entry !== undefined,
+      hasDot,
       isUnsaved: unsaved.includes(day),
     });
     return { day, name: nameOf(day), marks: marks.map((mark) => t("en", mark)), looks, hasDot };
@@ -60,152 +75,96 @@ export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }
     say(titleOf(next));
   }
 
+  const thisMonth = today.slice(0, 7);
+  const isHere = month === thisMonth;
+  const hint = (
+    <Text variant="bodySmall" emphasis="secondary">
+      {t("en", "phone.body.tapDay")}
+    </Text>
+  );
   const start = weekStartIn(country);
-  const weeks = weeksOfMonth(month, start);
+  const weeks = weeksOfMonth(month, start).map((week) => week.map((day) => day && shownAs(day)));
+  const shown = weeks.flat().filter((day): day is Shown => !!day);
   return (
     <View style={styles.month}>
-      <View style={styles.top}>
-        <Heading>{titleOf(month)}</Heading>
-        <View style={styles.ways}>
-          {month === today.slice(0, 7) ? null : (
-            <Button
-              look="second"
-              label={t("en", "cycle.month.today")}
-              onPress={() => goTo(today.slice(0, 7))}
-            />
-          )}
-          <Arrow
-            lines={BACK}
-            label={t("en", "cycle.month.before")}
-            onPress={() => goTo(shiftMonth(month, -1))}
-          />
-          <Arrow
-            lines={ICONS.goOn}
-            label={t("en", "cycle.month.after")}
-            onPress={() => goTo(shiftMonth(month, 1))}
-          />
-        </View>
+      <View>
+        <MonthHead
+          // Large text would break some of the names and not others, and the arrows would move.
+          title={isLarge ? titleOf(month).replace(/ (?=\S+$)/, "\n") : titleOf(month)}
+          before={{
+            label: t("en", "cycle.month.before"),
+            onPress: () => goTo(shiftMonth(month, -1)),
+          }}
+          after={{ label: t("en", "cycle.month.after"), onPress: () => goTo(shiftMonth(month, 1)) }}
+          today={
+            isHere ? null : { label: t("en", "phone.body.goToday"), onPress: () => goTo(thisMonth) }
+          }
+        />
+        {/* In the room of "Go to today", which this month doesn't need. */}
+        {isHere && !isLarge ? <View style={styles.hint}>{hint}</View> : null}
       </View>
-      <Text variant="bodySmall" emphasis="secondary">
-        {t("en", "phone.cycle.tapDay")}
-      </Text>
-      {fitsGrid(width, fontScale) ? (
+      {fitsWeek(width, fontScale) ? (
         <>
           <View style={styles.grid}>
-            <Weekdays start={start} nameOf={inUtc({ weekday: "narrow" })} />
-            {weeks.map((week, at) => (
-              <View key={at} style={styles.week}>
-                {week.map((day, column) =>
-                  day ? (
-                    <Cell key={day} {...shownAs(day)} {...{ today, onOpen }} />
-                  ) : (
-                    <View key={column} style={styles.place} />
-                  ),
-                )}
-              </View>
+            <Weekdays names={weekdayNames(start, inUtc({ weekday: "narrow" }))} />
+            {Array.from({ length: WEEKS }, (_, at) => (
+              <Days key={at} days={weeks.at(at) ?? []} {...{ today, onOpen }} />
             ))}
           </View>
-          <Legend looks={estimate && !estimate.isOver ? (estimate.fertile ? 3 : 2) : 1} />
+          <Legend days={shown} isHere={isHere} />
+          {isHere && isLarge ? hint : null}
         </>
       ) : (
-        <DayList
-          days={weeks
-            .flat()
-            .filter((day): day is string => day !== null && day <= today)
-            .reverse()
-            .map(shownAs)}
-          onOpen={onOpen}
-        />
+        <DayList days={shown.filter(({ day }) => day <= today).reverse()} onOpen={onOpen} />
       )}
     </View>
   );
 }
 
-function Arrow({ lines, label, onPress }: { lines: string; label: string; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      android_ripple={{ color: ink[200], borderless: true }}
-      style={styles.arrow}
-    >
-      <Icon lines={lines} />
-    </Pressable>
+const weekdayNames = (start: number, nameOf: (day: string) => string): string[] =>
+  // 4 January 1970 was a Sunday.
+  Array.from({ length: 7 }, (_, at) =>
+    nameOf(`1970-01-${String(4 + start + at).padStart(2, "0")}`),
   );
-}
 
-/** Only to look at: the name of each day has its day of the week. */
-function Weekdays({ start, nameOf }: { start: number; nameOf: (day: string) => string }) {
-  return (
-    <View
-      style={styles.week}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      {Array.from({ length: 7 }, (_, at) => (
-        <View key={at} style={styles.place}>
-          <Text variant="bodySmall" style={styles.weekday}>
-            {/* 4 January 1970 was a Sunday. */}
-            {nameOf(`1970-01-${String(4 + start + at).padStart(2, "0")}`)}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function Cell({
-  day,
-  name,
-  marks,
-  looks,
-  hasDot,
+/** One week, or the empty room of one. */
+function Days({
+  days,
   today,
   onOpen,
-}: Shown & { today: string; onOpen: (day: string) => void }) {
-  const label = [name, ...marks].join(", ");
-  const isPeriod = looks.includes("period");
-  const color = isPeriod ? shared.light : day > today ? styles.toCome : undefined;
-  const inside = (
-    <>
-      <Text style={StyleSheet.flatten([styles.number, color, day === today && styles.today])}>
-        {String(Number(day.slice(8)))}
-      </Text>
-      <View style={styles.dots}>{hasDot ? <View style={styles.dot} /> : null}</View>
-    </>
-  );
-  if (day > today) {
-    return (
-      <View style={styles.place}>
-        <View
-          accessible
-          accessibilityRole="text"
-          accessibilityLabel={label}
-          style={[styles.day, lookOf(looks)]}
-        >
-          {inside}
-        </View>
-      </View>
-    );
-  }
+}: {
+  days: readonly (Shown | null | "")[];
+  today: string;
+  onOpen: (day: string) => void;
+}) {
+  const { high } = useDaySize();
+  const isPeriod = (one: Shown | null | "" | undefined) => !!one && one.looks.includes("period");
+  if (days.length === 0) return <View style={{ minHeight: high }} />;
   return (
-    <View style={styles.place}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        onPress={() => onOpen(day)}
-        style={({ pressed }) => [styles.day, lookOf(looks), pressed && styles.pressed]}
-      >
-        {inside}
-      </Pressable>
-    </View>
+    <Week>
+      {days.map((one, at) =>
+        one ? (
+          <MonthDay
+            key={one.day}
+            day={Number(one.day.slice(8))}
+            label={[one.name, ...one.marks].join(", ")}
+            looks={one.looks}
+            place={placeOf(at > 0 && isPeriod(days[at - 1]), isPeriod(days[at + 1]))}
+            hasDot={one.hasDot}
+            isToday={one.day === today}
+            onPress={one.day > today ? undefined : () => onOpen(one.day)}
+          />
+        ) : (
+          <View key={at} style={styles.nothing} />
+        ),
+      )}
+    </Week>
   );
 }
 
-/** The same in rows, in words. Without the days to come: the estimates are in words below. */
+/** The same in rows, in words. Without the days to come: the estimate is in words above. */
 function DayList({ days, onOpen }: { days: Shown[]; onOpen: (day: string) => void }) {
-  if (days.length === 0) return <Text>{t("en", "phone.cycle.noDays")}</Text>;
+  if (days.length === 0) return <Text>{t("en", "phone.body.noDays")}</Text>;
   return (
     <>
       <Heading level={3}>{t("en", "phone.cycle.list")}</Heading>
@@ -223,95 +182,49 @@ function DayList({ days, onOpen }: { days: Shown[]; onOpen: (day: string) => voi
   );
 }
 
-/** What the looks mean. Only those that the calendar can show now. */
-function Legend({ looks }: { looks: number }) {
-  const all = (["period", "estimatedPeriod", "fertile"] as const).slice(0, looks);
+/** At most as wide as the page, so that long words go on below. */
+const Sign = ({ look, means }: { look: DayLook; means: CopyKey }) => (
+  <View style={styles.sign}>
+    <Meaning look={look} text={t("en", means)} />
+  </View>
+);
+
+/** What the signs mean. Only those that are in this month. */
+function Legend({ days, isHere }: { days: readonly Shown[]; isHere: boolean }) {
+  const has = (look: Look) => days.some(({ looks }) => looks.includes(look));
+  const hasDots = days.some(({ hasDot }) => hasDot);
+  if (!isHere && !hasDots && days.every(({ looks }) => looks.length === 0)) return null;
   return (
     <View style={styles.legend}>
-      <Text variant="bodySmall" style={styles.legendTitle}>
-        {t("en", "cycle.legend")}
-      </Text>
-      {all.map((look) => (
-        <View key={look} style={styles.meaning}>
-          <View style={[styles.sign, lookOf([look])]} />
-          <Text variant="bodySmall" style={styles.words}>
-            {t("en", `cycle.legend.${look}`)}
-          </Text>
+      {has("period") ? <Sign look={{ period: "alone" }} means="cycle.legend.period" /> : null}
+      {isHere ? (
+        // Its ring alone: there is one sun on a page, and that is on the day itself.
+        <View style={styles.meaning}>
+          <View style={styles.ringPlace}>
+            <View style={styles.ring} />
+          </View>
+          <Text variant="bodySmall">{t("en", "phone.ui.today")}</Text>
         </View>
-      ))}
-      <View style={styles.meaning}>
-        <View style={styles.sign}>
-          <View style={styles.dot} />
-        </View>
-        <Text variant="bodySmall" style={styles.words}>
-          {t("en", "cycle.legend.entry")}
-        </Text>
-      </View>
+      ) : null}
+      {hasDots ? <Sign look={{ hasNote: true }} means="cycle.legend.entry" /> : null}
+      {has("estimatedPeriod") ? (
+        <Sign look={{ estimated: true }} means="cycle.legend.estimatedPeriod" />
+      ) : null}
+      {has("fertile") ? <Sign look={{ fertile: true }} means="cycle.legend.fertile" /> : null}
     </View>
   );
 }
 
-function lookOf(looks: readonly Look[]): ViewStyle | undefined {
-  if (looks.length > 1) return styles.both;
-  // eslint-disable-next-line security/detect-object-injection -- one of three names
-  return looks[0] && styles[looks[0]];
-}
-
 const styles = StyleSheet.create({
-  month: { gap: space.s3 },
-  top: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: space.s2,
-  },
-  ways: { flexDirection: "row", flexWrap: "wrap", gap: space.s2 },
-  arrow: {
-    minWidth: MIN_TARGET,
-    minHeight: MIN_TARGET,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: ink[400],
-  },
-  // To the edges of the phone, so that seven days are wide enough to press.
-  grid: { marginHorizontal: -space.s4 },
-  week: { flexDirection: "row" },
-  place: { flex: 1, padding: 1 },
-  weekday: { textAlign: "center", color: ink[600], fontWeight: "500" },
-  day: {
-    minHeight: 52,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  pressed: { opacity: 0.6 },
-  number: { color: ink[900], textAlign: "center" },
-  toCome: { color: ink[700] },
-  today: { fontWeight: "700", textDecorationLine: "underline" },
-  dots: { height: 6, justifyContent: "center" },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: ink[900] },
-  period: { backgroundColor: kind.conditions.deep },
-  // Drawn differently, and not only in another color.
-  estimatedPeriod: { borderWidth: 2, borderStyle: "dashed", borderColor: kind.conditions.deep },
-  // The soft green alone can hardly be seen on white.
-  fertile: {
-    borderWidth: 1,
-    borderColor: kind.visits.deep,
-    backgroundColor: kind.visits.soft,
-  },
-  // Of the two borders, the dashed one.
-  both: {
-    borderWidth: 2,
-    borderStyle: "dashed",
-    borderColor: kind.conditions.deep,
-    backgroundColor: kind.visits.soft,
-  },
-  legend: { gap: space.s2 },
-  legendTitle: { fontWeight: "500" },
+  month: { gap: space.s4 },
+  // With 8 dp at each side, so that seven days are wide enough to press. `fitsWeek` counts it.
+  grid: { marginHorizontal: -space.s2 },
+  nothing: { flex: 1 },
+  legend: { flexDirection: "row", flexWrap: "wrap", columnGap: space.s5, rowGap: space.s2 },
+  sign: { maxWidth: "100%" },
+  // As high as that room, which `MonthHead` always keeps.
+  hint: { height: 48, marginTop: -48, alignItems: "center", justifyContent: "center" },
   meaning: { flexDirection: "row", alignItems: "center", gap: space.s2 },
-  sign: { width: 24, height: 24, borderRadius: 6, alignItems: "center", justifyContent: "center" },
-  words: { flexShrink: 1 },
+  ringPlace: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
+  ring: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.sunRing },
 });

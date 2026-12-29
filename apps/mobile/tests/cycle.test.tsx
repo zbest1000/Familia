@@ -9,7 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MainNavigator } from "../src/navigation/MainNavigator";
 import { unsavedDays } from "../src/screens/cycle/drafts";
-import { fitsGrid, looksOf, marksOf, weekStartIn } from "../src/screens/cycle/month-looks";
+import { hasNote, looksOf, marksOf, placeOf, weekStartIn } from "../src/screens/cycle/month-looks";
+import { fitsWeek } from "../src/ui";
 
 import { button, close, press, pressablesWithoutNameOrRoom, root, show, words } from "./helpers";
 
@@ -132,6 +133,7 @@ describe("turning it on and off", () => {
   it("can be turned off again, which keeps the entries and hides them", async () => {
     THREE_PERIODS.forEach(put);
     await open();
+    await press("Settings");
     await press("Turn it off");
     expect(words()).toContain("Your earlier entries are still saved.");
     expect(words()).not.toContain("December 2026");
@@ -139,6 +141,7 @@ describe("turning it on and off", () => {
 
   it("says so if a change can't be saved", async () => {
     await open();
+    await press("Settings");
     api.changeCycleSettings.mockRejectedValue(new Error("offline"));
     await press("Show it on Home");
     expect(words()).toContain("We couldn't change this. Try again.");
@@ -157,6 +160,7 @@ describe("turning it on and off", () => {
     await press("Mood: Sad");
     await back();
     expect(words()).toContain("Not saved yet\nDecember 20, 2026");
+    await press("Settings");
     await press("Delete all entries");
     expect(words()).toContain("Delete everything in this calendar?");
     expect(api.deleteAllCycleDays).not.toHaveBeenCalled();
@@ -167,7 +171,13 @@ describe("turning it on and off", () => {
     await press("Delete all entries");
     api.deleteAllCycleDays.mockRejectedValueOnce(new Error("offline"));
     await press("Delete all entries");
+    // No answer came: they may be deleted, so it doesn't say that they are not.
+    expect(words()).toContain("We don't know if it was deleted.");
+    expect(words()).not.toContain("We couldn't delete it.");
+    api.deleteAllCycleDays.mockRejectedValueOnce(await refusal(400));
+    await press("Delete all entries");
     expect(words()).toContain("We couldn't delete it. Try again.");
+    expect(() => button("Look again")).toThrow();
     await press("Delete all entries");
     expect(words()).toContain("All entries are deleted.");
     expect(words()).not.toMatch(/Not saved yet|Delete all entries/);
@@ -232,6 +242,101 @@ describe("the month", () => {
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
 
+  /** The days that are drawn, week by week: each with its number and the styles of its ground. */
+  const flat = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flat))
+      : ((style as Record<string, unknown> | null) ?? {});
+  const drawn = (label: string) => {
+    const [cell] = root().findAll(
+      (node) => typeof node.type === "string" && node.props.accessibilityLabel === label,
+    );
+    const [ground] = cell?.findAll((node) => typeof node.type === "string" && node !== cell) ?? [];
+    return flat(ground?.props.style);
+  };
+
+  it("draws each sign in a form of its own, and days beside each other as one band", async () => {
+    THREE_PERIODS.forEach(put);
+    for (const date of ["2026-12-13", "2026-12-14", "2026-12-15"]) {
+      put(day(date, { bleeding: "medium" }));
+    }
+    await open({ testersOnly: true });
+    // A Saturday ends its week, and the band goes on in the next one.
+    const alone = drawn("Saturday, December 12, 2026, period");
+    expect(alone.borderRadius).toBeGreaterThan(0);
+    const [first, middle, last] = [
+      "Sunday, December 13",
+      "Monday, December 14",
+      "Wednesday, December 16",
+    ].map((name) => drawn(`${name}, 2026, period`));
+    expect(first?.borderTopLeftRadius).toBeGreaterThan(0);
+    expect(first).toMatchObject({ marginRight: 0 });
+    expect(first?.borderTopRightRadius).toBeUndefined();
+    expect(middle).toMatchObject({ marginHorizontal: 0 });
+    expect(last?.borderTopRightRadius).toBeGreaterThan(0);
+    expect(last).toMatchObject({ marginLeft: 0 });
+    // Without a color: a solid ground, a solid edge, and a dashed one.
+    expect(first?.borderWidth).toBeUndefined();
+    const fertile = drawn(
+      "Monday, December 21, 2026, estimated day you may be able to get pregnant",
+    );
+    expect(fertile).toMatchObject({ borderWidth: 1 });
+    expect(fertile.borderStyle).toBeUndefined();
+    await press("Month after");
+    const estimated = drawn("Saturday, January 9, 2027, estimated period");
+    expect(estimated).toMatchObject({ borderStyle: "dashed", borderWidth: 1.5 });
+    expect(estimated.backgroundColor).toBeUndefined();
+  });
+
+  it("is always six weeks high, so that nothing moves from month to month", async () => {
+    await open();
+    /** How high all of it is that stands between the letters of the week and the signs. */
+    const rows = () => {
+      const grid = root().find(
+        (node) => typeof node.type === "string" && flat(node.props.style).marginHorizontal === -8,
+      );
+      return grid.children.length;
+    };
+    const before = rows();
+    // February 2026 has four weeks, and August 2026 has six.
+    for (let month = 12; month > 1; month--) {
+      expect(rows()).toBe(before);
+      await press("Month before");
+    }
+  });
+
+  it("explains only the signs of this month", async () => {
+    THREE_PERIODS.forEach(put);
+    await open({ testersOnly: true });
+    expect(words()).toContain("Period you entered");
+    expect(words()).toContain("Estimated days you may be able to get pregnant");
+    expect(words()).not.toMatch(/Estimated next period|You wrote something/);
+    await press("Month after");
+    expect(words()).toContain("Estimated next period");
+    expect(words()).not.toMatch(/Period you entered|Estimated days|You wrote something/);
+    await press("Month after");
+    expect(words()).not.toMatch(/Estimated next period|Period you entered/);
+  });
+
+  it("begins with the estimate, and what it is not good for stands directly below", async () => {
+    THREE_PERIODS.forEach(put);
+    await open();
+    expect(words()).toContain(
+      "Your next period may start around\nJanuary 9\nEstimates can be wrong. Don't use them as birth control.",
+    );
+    expect(labels()).toContain("Your next period may start around January 9");
+    expect(words().indexOf("birth control")).toBeLessThan(words().indexOf("December 2026"));
+  });
+
+  it("is still a grid at 200 % on a small phone, with the month on two lines", async () => {
+    Object.assign(window, { width: 360, fontScale: 2 });
+    THREE_PERIODS.forEach(put);
+    await open();
+    expect(words()).toContain("December\n2026");
+    expect(button("Saturday, December 12, 2026, period")).toBeTruthy();
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+
   it("is a list in words when the text is too large for seven days in a row", async () => {
     Object.assign(window, { fontScale: 3 });
     THREE_PERIODS.forEach(put);
@@ -254,9 +359,10 @@ describe("what no doctor has reviewed", () => {
   it("is there in a test version, with its source", async () => {
     THREE_PERIODS.forEach(put);
     await open({ testersOnly: true });
-    expect(words()).toContain("Your next period may be from January 9, 2027 to January 13, 2027.");
+    expect(labels()).toContain("Your next period may start around January 9");
+    expect(words()).toContain("The next period may last until around January 13.");
     expect(words()).toContain(
-      "You may be able to get pregnant from December 21, 2026 to December 28, 2026.",
+      "You may be able to get pregnant from December 21, 2026 to December 28, 2026.\nEstimates can be wrong. Don't use them as birth control.",
     );
     expect(words()).toContain("Not yet reviewed by a doctor.");
     expect(words()).toContain("World Health Organization");
@@ -267,10 +373,11 @@ describe("what no doctor has reviewed", () => {
   it.each([false, undefined])("is nowhere in any other version (%s)", async (testersOnly) => {
     THREE_PERIODS.forEach(put);
     await open({ testersOnly } as never);
-    expect(words()).toContain("Your next period may be from January 9, 2027");
+    expect(labels()).toContain("Your next period may start around January 9");
     expect(words()).not.toMatch(/pregnant|reviewed|World Health/);
     expect(labels().join()).not.toContain("pregnant");
     await press("Your cycles, What your entries add up to");
+    expect(words()).toContain("Your next period may be from January 9, 2027 to January 13, 2027.");
     expect(words()).not.toMatch(/pregnant|reviewed|World Health/);
   });
 });
@@ -279,7 +386,7 @@ describe("one day", () => {
   it("is written down, changed and deleted", async () => {
     await open();
     await press("Saturday, December 12, 2026");
-    expect(words()).toMatch(/^December 12, 2026\n/);
+    expect(words()).toMatch(/^Saturday\nDecember 12, 2026\n/);
     await press("Save this day");
     expect(words()).toContain("Nothing is chosen yet.");
     expect(api.saveCycleDay).not.toHaveBeenCalled();
@@ -299,7 +406,8 @@ describe("one day", () => {
     // Back at the month, which has it.
     expect(said).toHaveBeenLastCalledWith("Saved.");
     expect(words()).toContain("December 2026");
-    await press("Saturday, December 12, 2026, period");
+    // With all that it shows: the band and the dot.
+    await press("Saturday, December 12, 2026, period, you wrote something");
     expect(isOn("Bleeding: Heavy") && isOn("Mood: Sad")).toBe(true);
     // Spotting is not a period.
     await press("Bleeding: Spotting");
@@ -314,6 +422,43 @@ describe("one day", () => {
     await press("Delete this day");
     expect(said).toHaveBeenLastCalledWith("What you wrote for this day is deleted.");
     expect(button("Saturday, December 12, 2026")).toBeTruthy();
+  });
+
+  it("is not called deleted or kept while nobody knows, and can be looked for again", async () => {
+    put(day("2026-12-20", { bleeding: "light" }));
+    await open();
+    await press("Write something for today");
+    await press("Delete this day");
+    // Back answers no, and the day stays open.
+    await back();
+    expect(words()).not.toContain("Delete what you wrote for this day?");
+    expect(isOn("Bleeding: Light")).toBe(true);
+    await press("Delete this day");
+    api.deleteCycleDay.mockRejectedValueOnce(new Error("offline"));
+    await press("Delete this day");
+    expect(words()).toContain("We don't know if it was deleted.");
+    expect(words()).toContain("Delete what you wrote for this day?");
+    // It is still there.
+    await press("Look again");
+    expect(words()).toContain("Delete what you wrote for this day?");
+    expect(said).not.toHaveBeenLastCalledWith("What you wrote for this day is deleted.");
+    // Now it is not, so nothing is sent again.
+    there.days = [];
+    await press("Look again");
+    expect(api.deleteCycleDay).toHaveBeenCalledTimes(1);
+    expect(said).toHaveBeenLastCalledWith("What you wrote for this day is deleted.");
+    expect(words()).toContain("December 2026");
+  });
+
+  it("says that nothing is chosen where they press Save, and how to delete the day", async () => {
+    put(day("2026-12-20", { bleeding: "light" }));
+    await open();
+    await press("Write something for today");
+    expect(words()).toMatch(/^Today, Sunday\nDecember 20, 2026\n/);
+    await press("Bleeding: Light");
+    await press("Save this day");
+    expect(words()).toContain("Nothing is chosen. To take this day away, use “Delete this day”");
+    expect(api.saveCycleDay).not.toHaveBeenCalled();
   });
 
   it("keeps what is not saved while they look at other days, and says for which", async () => {
@@ -354,6 +499,9 @@ describe("one day", () => {
     await press("Save this day");
     expect(words()).toContain("This day was changed somewhere else.");
     expect(words()).toContain("Saved somewhere else: Light, Pain 4");
+    // One question at the top, with the only button that saves.
+    expect(words().indexOf("Saved somewhere else")).toBeLessThan(words().indexOf("Bleeding"));
+    expect(words().split("Save this day")).toHaveLength(2);
     expect(isOn("Mood: Happy")).toBe(true);
     // Saving again is now on purpose.
     api.saveCycleDay.mockRejectedValueOnce(await refusal(500));
@@ -425,11 +573,13 @@ describe("past cycles", () => {
     THREE_PERIODS.forEach(put);
     await openPast();
     expect(words()).toMatch(/^Your cycles\n/);
-    expect(words()).toContain("Usual cycle length\n28 days\nUsual period length\n5 days");
+    expect(words()).toContain("Usual cycle length\n28\ndays\nUsual period length\n5\ndays");
     expect(words()).toContain("Last period started\nDecember 12, 2026");
     expect(words()).toMatch(
-      /November 14, 2026 to December 11, 2026\nCycle: 28 days\. Period: 5 days\.\nOctober 17/,
+      /November 14 to December 11, 2026\nPeriod: 5 days\n28 days\nOctober 17/,
     );
+    // Said as a sentence, with what each length is.
+    expect(labels()).toContain("November 14 to December 11, 2026. Cycle: 28 days. Period: 5 days.");
   });
 
   it("say why one is not used, and nothing about the person", async () => {
@@ -479,6 +629,7 @@ describe("on Home", () => {
     const [row] = labels().filter((label) => label.startsWith("Your period calendar, "));
     expect(row).toContain("birth control");
     await press(String(row));
+    await press("Settings");
     await press("Show it on Home");
     // The API does not answer any more. The old card must not be there meanwhile.
     api.getCycleSettings.mockReturnValue(new Promise(() => {}));
@@ -509,14 +660,29 @@ describe("the rules of the month", () => {
 
   it("every look has words", () => {
     expect(
-      marksOf(["estimatedPeriod", "fertile"], { isToday: true, hasEntry: true, isUnsaved: true }),
+      marksOf(["estimatedPeriod", "fertile"], { isToday: true, hasDot: true, isUnsaved: true }),
     ).toEqual([
       ...["cycle.mark.today", "cycle.mark.estimatedPeriod", "cycle.mark.fertile"],
       ...["cycle.mark.entry", "cycle.mark.unsaved"],
     ]);
-    expect(marksOf(["period"], { isToday: false, hasEntry: true, isUnsaved: false })).toEqual([
+    expect(marksOf(["period"], { isToday: false, hasDot: false, isUnsaved: false })).toEqual([
       "cycle.mark.period",
     ]);
+  });
+
+  it("a period has a dot only if they wrote more than how much they bleed", () => {
+    expect(hasNote(undefined)).toBe(false);
+    expect(hasNote(day("2026-12-12", { bleeding: "heavy" }))).toBe(false);
+    expect(hasNote(day("2026-12-12", { bleeding: "heavy", pain: 0 }))).toBe(true);
+    expect(hasNote(day("2026-12-12", { bleeding: "spotting" }))).toBe(true);
+    expect(hasNote(day("2026-12-12", { mood: ["calm"] }))).toBe(true);
+  });
+
+  it("a day knows its place in a band", () => {
+    expect(placeOf(false, false)).toBe("alone");
+    expect(placeOf(false, true)).toBe("first");
+    expect(placeOf(true, true)).toBe("middle");
+    expect(placeOf(true, false)).toBe("last");
   });
 
   it("weeks start on a day that is right for each country that people can choose", () => {
@@ -529,15 +695,14 @@ describe("the rules of the month", () => {
   });
 
   it("is a grid only where each day is wide enough to press and to read", () => {
-    expect(fitsGrid(390, 1)).toBe(true);
+    expect(fitsWeek(390, 1)).toBe(true);
     // The largest text of an Android phone, on a usual one.
-    expect(fitsGrid(360, 2)).toBe(true);
-    expect(fitsGrid(300, 1)).toBe(false);
-    // With the gap between the days, seven of 44 points need 322.
-    expect(fitsGrid(320, 1)).toBe(false);
-    expect(fitsGrid(321, 1)).toBe(false);
-    expect(fitsGrid(322, 1)).toBe(true);
-    expect(fitsGrid(390, 3.1)).toBe(false);
+    expect(fitsWeek(360, 2)).toBe(true);
+    expect(fitsWeek(300, 1)).toBe(false);
+    // Seven of 44 points and 8 at each side need 324.
+    expect(fitsWeek(323, 1)).toBe(false);
+    expect(fitsWeek(324, 1)).toBe(true);
+    expect(fitsWeek(390, 3.1)).toBe(false);
   });
 
   it("only what says something else than what is saved counts as not saved", () => {

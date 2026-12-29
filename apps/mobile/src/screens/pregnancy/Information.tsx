@@ -6,25 +6,23 @@ import {
   type PregnancyProgress,
   type Trimester,
 } from "@familia/domain";
-import { ink, space } from "@familia/tokens";
+import { space } from "@familia/tokens";
 import { StyleSheet, View } from "react-native";
 
 import { useMe } from "../../lib/signed-in";
-import { Card, Heading, Text } from "../../ui";
-
-import { Fold } from "./Fold";
+import { Card, colors, Fold, Heading, Part, Rows, Text } from "../../ui";
 
 import type { ReactNode } from "react";
 
 /** For everyone, always the same, whatever the person answered: the app doesn't judge answers. */
 export const IfSomethingWorriesYou = () => (
-  <View style={styles.worry}>
+  <Card tone="soft">
     <Text>{t("en", "pregnancy.worry")}</Text>
-  </View>
+  </Card>
 );
 
 const Source = ({ of }: { of: CopyKey }) => (
-  <Text variant="bodySmall" emphasis="secondary">
+  <Text variant="legal" emphasis="secondary">
     {t("en", "pregnancy.info.source", { source: t("en", of) })}
   </Text>
 );
@@ -39,7 +37,7 @@ function Unreviewed({ children }: { children: ReactNode }) {
 }
 
 const NotReviewed = () => (
-  <Text variant="bodySmall" style={styles.strong}>
+  <Text variant="bodySmall" strong>
     {t("en", "pregnancy.info.notReviewed")}
   </Text>
 );
@@ -56,7 +54,7 @@ export const AboutMovement = () => (
 );
 
 /**
- * `closed`: once nothing is followed any more. `isOver`: without the signs of a pregnancy that
+ * All of them, open, with a line in red at the left. `closed`: once nothing is followed any more. `isOver`: without the signs of a pregnancy that
  * goes on. Only if the person said that it ended: who just stops here may still be pregnant.
  */
 export function WarningSigns({
@@ -71,12 +69,14 @@ export function WarningSigns({
     <View style={styles.few}>
       <NotReviewed />
       <Text>{t("en", "pregnancy.signs.about")}</Text>
-      {signs.map(({ id }) => (
-        <View key={id} accessible style={styles.sign}>
-          <Text>{"\u2022"}</Text>
-          <Text style={styles.words}>{t("en", `pregnancy.sign.${id}`)}</Text>
-        </View>
-      ))}
+      <View style={styles.signs}>
+        {signs.map(({ id }) => (
+          <View key={id} accessible style={styles.sign}>
+            <Text>{"\u2022"}</Text>
+            <Text style={styles.words}>{t("en", `pregnancy.sign.${id}`)}</Text>
+          </View>
+        ))}
+      </View>
       <Text>{t("en", "pregnancy.signs.notAll")}</Text>
       <Text>{t("en", "pregnancy.signs.after")}</Text>
       <Text variant="bodySmall" emphasis="secondary">
@@ -88,17 +88,15 @@ export function WarningSigns({
   const title = t("en", "pregnancy.signs.title");
   return (
     <Unreviewed>
-      <Card style={styles.few}>
-        {closed ? (
-          // So that it is there and nobody has to read it.
-          <Fold title={title}>{list}</Fold>
-        ) : (
-          <>
-            <Heading>{title}</Heading>
-            {list}
-          </>
-        )}
-      </Card>
+      {closed ? (
+        // So that it is there and nobody has to read it.
+        <Fold title={title}>{list}</Fold>
+      ) : (
+        <View style={styles.now}>
+          <Heading>{title}</Heading>
+          {list}
+        </View>
+      )}
     </Unreviewed>
   );
 }
@@ -118,50 +116,68 @@ function when({ fromWeek, toWeek }: Item): string {
     : t("en", "pregnancy.offered.weeks", { from: fromWeek, to: toWeek });
 }
 
-/** Whether a part is open from the start: the one they are in, and one with something for now. */
-function isForNow(trimester: Trimester | null, progress: PregnancyProgress | null): boolean {
-  if (trimester === null) return true;
-  if (!progress) return false;
-  return (
-    trimester === progress.trimester ||
-    COMMONLY_OFFERED.some((item) => item.trimester === trimester && isAround(item, progress.weeks))
-  );
-}
+const hasNow = (items: readonly Item[], progress: PregnancyProgress | null): boolean =>
+  progress !== null && items.some((item) => isAround(item, progress.weeks));
 
-/** What is commonly offered in each part of pregnancy, each with its source. */
+/**
+ * What is commonly offered in each part of pregnancy, each with its source. Open from the start is
+ * the part that they are in, and one with something for now.
+ */
 export const CommonlyOffered = ({ progress }: { progress: PregnancyProgress | null }) => (
   <Unreviewed>
-    <Card style={styles.few}>
-      <Heading>{t("en", "pregnancy.offered.title")}</Heading>
-      <NotReviewed />
-      <Text>{t("en", "pregnancy.info.general")}</Text>
-      {PARTS.map(({ trimester, title }) => (
-        <Fold key={title} title={t("en", title)} startsOpen={isForNow(trimester, progress)}>
-          {COMMONLY_OFFERED.filter((item) => item.trimester === trimester).map((item) => (
-            <View key={item.id} accessible>
-              <Text style={styles.name}>{t("en", `pregnancy.offered.${item.id}`)}</Text>
-              {trimester === null ? null : (
-                <Text variant="bodySmall">
-                  {progress && isAround(item, progress.weeks)
-                    ? `${when(item)}. ${t("en", "pregnancy.offered.now")}`
-                    : when(item)}
-                </Text>
-              )}
-              <Text>{t("en", `pregnancy.offered.${item.id}.about`)}</Text>
-              <Source of={`pregnancy.offered.${item.id}.source`} />
-            </View>
-          ))}
-        </Fold>
-      ))}
-    </Card>
+    <Part title={t("en", "pregnancy.offered.title")}>
+      <Text variant="bodySmall" emphasis="secondary">
+        {t("en", "pregnancy.info.general")}
+      </Text>
+      <Rows>
+        {PARTS.map(({ trimester, title }) => {
+          const items = COMMONLY_OFFERED.filter((item) => item.trimester === trimester);
+          const isNow = trimester !== null && hasNow(items, progress);
+          return (
+            <Fold
+              key={title}
+              title={t("en", title)}
+              summary={isNow ? t("en", "pregnancy.offered.now") : undefined}
+              startsOpen={isNow || (progress !== null && trimester === progress.trimester)}
+            >
+              <NotReviewed />
+              {items.map((item) => (
+                <Offered key={item.id} item={item} progress={progress} />
+              ))}
+            </Fold>
+          );
+        })}
+      </Rows>
+    </Part>
   </Unreviewed>
 );
 
+function Offered({ item, progress }: { item: Item; progress: PregnancyProgress | null }) {
+  const isNow = progress !== null && isAround(item, progress.weeks);
+  return (
+    <View accessible style={styles.offered}>
+      <Text strong>{t("en", `pregnancy.offered.${item.id}`)}</Text>
+      {item.trimester === null ? null : (
+        <Text variant="bodySmall" emphasis="secondary">
+          {isNow ? `${when(item)}. ${t("en", "pregnancy.offered.now")}` : when(item)}
+        </Text>
+      )}
+      <Text>{t("en", `pregnancy.offered.${item.id}.about`)}</Text>
+      <Source of={`pregnancy.offered.${item.id}.source`} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  worry: { backgroundColor: ink[50], borderRadius: 16, padding: space.s4 },
   few: { gap: space.s3 },
-  strong: { fontWeight: "500" },
-  name: { fontWeight: "600" },
+  now: {
+    gap: space.s3,
+    paddingLeft: space.s4,
+    borderLeftWidth: 4,
+    borderLeftColor: colors.alarm,
+  },
+  signs: { gap: space.s2 },
   sign: { flexDirection: "row", gap: space.s2 },
   words: { flexShrink: 1 },
+  offered: { gap: 2 },
 });

@@ -84,6 +84,7 @@ export function DateForm({
         }}
       />
       <DateField
+        name="date"
         label={t("en", `pregnancy.date.${basis}`)}
         hint={t("en", "pregnancy.date.doctorsDate")}
         value={date}
@@ -92,8 +93,9 @@ export function DateForm({
         problem={form.problemOf("date")}
         onChange={(next) => form.set({ date: next })}
       />
-      {whole ? (
-        <Text accessibilityLiveRegion="polite">
+      {/* The due date itself is said in words at its field already. */}
+      {whole && basis === "last_period" ? (
+        <Text strong accessibilityLiveRegion="polite">
           {t("en", "pregnancy.due", { date: day(dueDateFrom(basis, whole)) })}
         </Text>
       ) : null}
@@ -102,4 +104,4 @@ export function DateForm({
   );
 }
 
-const styles = StyleSheet.create({ form: { gap: space.s4 } });
+const styles = StyleSheet.create({ form: { gap: space.s5 } });
