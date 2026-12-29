@@ -8,10 +8,10 @@ import {
 } from "@familia/domain";
 import { space } from "@familia/tokens";
 import { useEffect, useState } from "react";
-import { Alert, Linking, StyleSheet, View } from "react-native";
+import { Linking, StyleSheet, View } from "react-native";
 
 import { api } from "../lib/api";
-import { Button, Card, Heading, Text } from "../ui";
+import { Button, Card, Heading, ICONS, Said, Text } from "../ui";
 
 /**
  * On a visit or a medication: those of the care team whom it names, with their phone numbers.
@@ -37,9 +37,16 @@ export function OnCareTeam({ kind, record }: { kind: RecordKind; record: object 
   return (
     <Card style={styles.card}>
       <Heading>{t("en", "careTeam.onIt")}</Heading>
-      {named.map(({ id, name, phone }) => (
-        <View key={id}>
-          <Text>{name}</Text>
+      {named.map(({ id, name, role, phone }) => (
+        <View key={id} style={styles.one}>
+          <View>
+            <Text strong>{name}</Text>
+            {role ? (
+              <Text variant="bodySmall" emphasis="secondary">
+                {role}
+              </Text>
+            ) : null}
+          </View>
           {phone ? <Phone phone={phone} /> : null}
         </View>
       ))}
@@ -47,21 +54,27 @@ export function OnCareTeam({ kind, record }: { kind: RecordKind; record: object 
   );
 }
 
-/** Calls when it is tapped, or is only the text if it isn't clear what to dial. */
+/** Calls when it is pressed, or is only the text if it isn't clear what to dial. */
 function Phone({ phone }: { phone: string }) {
+  const [isStuck, setStuck] = useState(false);
   const address = phoneLink(phone);
   if (!address) return <Text>{phone}</Text>;
   return (
-    <Button
-      look="quiet"
-      role="link"
-      label={t("en", "careTeam.phone.call", { phone })}
-      onPress={() => {
-        // A tablet may have nothing to call with.
-        Linking.openURL(address).catch(() => Alert.alert(t("en", "phone.notOpened"), phone));
-      }}
-    />
+    <>
+      <Button
+        look="second"
+        role="link"
+        icon={ICONS.phone}
+        label={t("en", "phone.rec.call", { phone })}
+        onPress={() => {
+          setStuck(false);
+          // A tablet may have nothing to call with.
+          Linking.openURL(address).catch(() => setStuck(true));
+        }}
+      />
+      <Said text={isStuck ? t("en", "phone.rec.notCalled", { phone }) : null} />
+    </>
   );
 }
 
-const styles = StyleSheet.create({ card: { gap: space.s2 } });
+const styles = StyleSheet.create({ card: { gap: space.s4 }, one: { gap: space.s2 } });

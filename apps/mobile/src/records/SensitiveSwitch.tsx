@@ -1,14 +1,14 @@
 import { t } from "@familia/copy";
-import { ink, radius, space } from "@familia/tokens";
+import { space } from "@familia/tokens";
 import { useEffect } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, StyleSheet } from "react-native";
 
-import { Text } from "../ui";
-import { MIN_TARGET } from "../ui/looks";
+import { Card, Switch, Text } from "../ui";
 
 /**
- * Whether lists hide the name of a record or a document. `suggested`: the word list turned it
- * on. That is said where they can see it, and to a screen reader, because they did not.
+ * Whether lists hide the name of a record or a document. It is always there, and never in a fold.
+ * `suggested`: the word list turned it on. That is said where they can see it, and to a screen
+ * reader, because they did not.
  */
 export function SensitiveSwitch({
   on,
@@ -32,51 +32,18 @@ export function SensitiveSwitch({
   useEffect(() => {
     if (said) AccessibilityInfo.announceForAccessibility(said);
   }, [said]);
-  const isOff = isFixed || disabled;
   return (
-    <View style={styles.frame}>
-      <Pressable
-        accessibilityRole="switch"
-        accessibilityLabel={t("en", "sensitive.label")}
-        accessibilityHint={t("en", "sensitive.about")}
-        accessibilityState={{ checked: on, disabled: isOff }}
-        disabled={isOff}
-        onPress={() => onChange(!on)}
-        style={styles.row}
-      >
-        <Text style={styles.label}>{t("en", "sensitive.label")}</Text>
-        <View style={[styles.track, on ? styles.trackOn : styles.trackOff]}>
-          <View style={[styles.knob, on ? styles.knobOn : styles.knobOff]} />
-        </View>
-      </Pressable>
-      <Text variant="bodySmall" emphasis="secondary">
-        {t("en", "sensitive.about")}
-      </Text>
+    <Card style={styles.card}>
+      <Switch
+        label={t("en", "sensitive.label")}
+        note={t("en", "sensitive.about")}
+        isOn={on}
+        disabled={isFixed || disabled}
+        onChange={onChange}
+      />
       {said ? <Text variant="bodySmall">{said}</Text> : null}
-    </View>
+    </Card>
   );
 }
 
-const styles = StyleSheet.create({
-  frame: {
-    borderWidth: 1,
-    borderColor: ink[400],
-    borderRadius: radius.md,
-    paddingHorizontal: space.s3,
-    paddingVertical: space.s2,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: space.s3,
-    minHeight: MIN_TARGET,
-  },
-  label: { fontWeight: "500", flexShrink: 1 },
-  track: { width: 48, height: 28, borderRadius: 14, borderWidth: 1, justifyContent: "center" },
-  trackOn: { backgroundColor: ink[900], borderColor: ink[900] },
-  trackOff: { backgroundColor: "#FFFFFF", borderColor: ink[500] },
-  knob: { width: 20, height: 20, borderRadius: 10, marginHorizontal: 3 },
-  knobOn: { backgroundColor: "#FFFFFF", alignSelf: "flex-end" },
-  knobOff: { backgroundColor: ink[500], alignSelf: "flex-start" },
-});
+const styles = StyleSheet.create({ card: { gap: space.s1, paddingVertical: space.s3 } });

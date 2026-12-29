@@ -1,22 +1,40 @@
-import { t } from "@familia/copy";
+import { t, type CopyKey } from "@familia/copy";
 import {
+  dateIn,
   inWords,
   label as labelOf,
   NEEDED,
   textIn,
-  dateIn,
   type FieldSpec,
   type SavedRecord,
 } from "@familia/records";
-import { ink, space } from "@familia/tokens";
+import { space } from "@familia/tokens";
+import { useEffect, useRef, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { Button, Card, DateField, Heading, OneChoice, SaveButton, Text, TextField } from "../ui";
+import {
+  Button,
+  Card,
+  DateField,
+  Fold,
+  Heading,
+  OneChoice,
+  Rows,
+  SavedAlready,
+  SaveFoot,
+  Screen,
+  Text,
+  TextField,
+} from "../ui";
+import { colors } from "../ui/looks";
+import { usePage } from "../ui/page";
 
 import { Cover } from "./Cover";
 import { FromCareTeam } from "./FromCareTeam";
+import { groupsOf, summaryIn } from "./groups";
+import { IntoView } from "./IntoView";
 import { SensitiveSwitch } from "./SensitiveSwitch";
-import { TimeField } from "./TimeField";
+import { TimeField, timeOfField } from "./TimeField";
 import { useDates } from "./use-dates";
 import { useRecordForm, type RecordFormState, type Saved } from "./use-record-form";
 import { useFormShown } from "./use-shown";
@@ -24,12 +42,14 @@ import { useFormShown } from "./use-shown";
 import type { RecordKind } from "@familia/domain";
 
 /**
- * One form for a new record and for a saved one. See `useRecordForm` for what it is given. If it
- * is sensitive, it is covered after they left the app, and when an old draft is opened again.
+ * The page with the form for a new record or for a saved one. See `useRecordForm` for what it is
+ * given. If it is sensitive, it is covered after they left the app, and when an old draft is
+ * opened again: then nothing of it is there, also not a summary or the button that saves.
  */
 export function RecordForm({
   onDiscarded,
   isFromForm = false,
+  above,
   ...about
 }: {
   kind: RecordKind;
@@ -41,103 +61,242 @@ export function RecordForm({
   onDiscarded: () => void;
   /** They come from another form, which put what they typed just now into this one. */
   isFromForm?: boolean;
+  /** What to say first, such as that it could not be loaded again. */
+  above?: ReactNode;
 }) {
   const { kind, id } = about;
   const state = useRecordForm(about);
-  const { fields, record, form, clashes, isGone, set, switched, busy, message } = state;
+  const { record, clashes, isGone, switched, busy, first, earlier, notice } = state;
   const { day } = useDates();
   const { isShown, show } = useFormShown({
     isSaved: state.wasSensitive,
     isTyped: switched.on,
     atFirst: isFromForm || !state.isTyped,
   });
-  // In place of the fields only, so that the form still hears that it was saved.
+  const isNewPage = useRef(true);
+  useEffect(() => {
+    isNewPage.current = false;
+  }, []);
+  // The hook stays above, so that the form still hears that it was saved.
   if (!isShown) {
     return (
-      <Cover
-        title={labelOf(kind, "sensitive")}
-        about="phone.records.hidden"
-        addedOn={record && day(record.createdAt)}
-        onShow={show}
-      />
+      <Screen head="own" resetOn="covered">
+        <Cover
+          title={labelOf(kind, "sensitive")}
+          about="phone.records.hidden"
+          addedOn={record && day(record.createdAt)}
+          onShow={show}
+        />
+      </Screen>
     );
   }
 
-  // The form is long, and what is wrong with a field can be far above the button.
-  const wrong = fields
-    .map(({ name, label }) => ({ label: t("en", label), problem: state.problemWith(name) }))
-    .find(({ problem }) => problem !== null);
-  const said =
-    wrong && clashes.length === 0
-      ? t("en", "phone.records.fix", { field: wrong.label, problem: wrong.problem ?? "" })
-      : message;
-
+  function onDiscard() {
+    state.discard();
+    onDiscarded();
+  }
+  const form = { busy, problem: state.problem, wrong: state.wrong, savedAlready: first };
+  const { open, folds } = groupsOf(kind);
+  const isNew = id === null;
   return (
-    <>
-      {/* eslint-disable-next-line security/detect-object-injection -- one of six names */}
-      <Text emphasis="secondary">{t("en", NEEDED[kind])}</Text>
-      <Card style={styles.fields}>
-        {fields.map((field) => (
-          <View key={field.name} style={styles.field}>
-            <OneField field={field} state={state} isNew={id === null} />
-            <FromCareTeam
-              field={field}
-              texts={form.texts}
+    <Screen
+      head="compact"
+      resetOn="shown"
+      title={t("en", labelOf(kind, isNew ? "add" : "edit"))}
+      // eslint-disable-next-line security/detect-object-injection -- one of six names
+      intro={t("en", NEEDED[kind])}
+      foot={
+        // Nothing can be saved before they have chosen.
+        clashes.length > 0 ? undefined : (
+          <SaveFoot
+            form={{ ...form, submit: state.submit }}
+            label={t("en", isGone ? "form.addAsNew" : "action.save")}
+          />
+        )
+      }
+    >
+      {above}
+      {notice ? (
+        <Notice
+          key={notice.key}
+          text={notice.text}
+          names={notice.names}
+          state={state}
+          stays={isNewPage.current}
+        >
+          {isGone ? (
+            <Button
+              look="second"
+              label={t("en", "form.letGo")}
               disabled={busy}
-              onPick={(texts) => set({ texts })}
+              onPress={onDiscard}
             />
-            {record && clashes.includes(field.name) ? (
-              <Clash
-                field={field}
-                record={record}
-                disabled={busy}
-                onChoose={(which) => state.choose(field.name, which)}
-              />
-            ) : null}
-          </View>
+          ) : null}
+        </Notice>
+      ) : null}
+      <Fields fields={open} state={state} isNew={isNew} />
+      <Rows>
+        {folds.map((fold) => (
+          <Folded key={fold.title} {...fold} state={state} isNew={isNew} />
         ))}
-        <SensitiveSwitch
-          on={switched.on}
-          suggested={switched.suggested}
-          disabled={busy}
-          onChange={(sensitive) => set({ sensitive, chosen: true })}
-        />
+      </Rows>
+      <SensitiveSwitch
+        on={switched.on}
+        suggested={switched.suggested}
+        disabled={busy}
+        onChange={(sensitive) => state.set({ sensitive, chosen: true })}
+      />
+      {earlier ? (
+        <IntoView key="earlier">
+          <EarlierChanges {...earlier} busy={busy} problem={state.problem} />
+        </IntoView>
+      ) : first ? (
+        <IntoView key="first">
+          <SavedAlready form={{ ...form, submit: state.submit }} />
+        </IntoView>
+      ) : null}
+      {state.isTyped && !isGone ? (
+        <Button look="quiet" label={t("en", "form.discard")} disabled={busy} onPress={onDiscard} />
+      ) : null}
+    </Screen>
+  );
+}
+
+/**
+ * What happened to the record while they typed. Where both changed the same, it leads to each
+ * field in which they have to choose. It is the same once they have, so that nothing moves.
+ */
+function Notice({
+  text,
+  names,
+  stays,
+  state: { clashes, fields },
+  children,
+}: {
+  text: string;
+  names: string[];
+  stays: boolean;
+  state: RecordFormState;
+  children: ReactNode;
+}) {
+  const { showField } = usePage();
+  return (
+    <IntoView stays={stays}>
+      <Card style={styles.notice}>
+        <Text>{text}</Text>
+        {fields
+          .filter(({ name }) => names.includes(name))
+          .map(({ name, label }) => {
+            const hint = clashes.includes(name) ? t("en", "form.clash.choose") : undefined;
+            return (
+              <Button
+                key={name}
+                look="quiet"
+                label={t("en", label)}
+                accessibilityHint={hint}
+                onPress={() => showField(name, hint ?? t("en", label))}
+              />
+            );
+          })}
+        {children}
       </Card>
-      {state.earlier ? (
-        <EarlierChanges {...state.earlier} busy={busy} problem={state.message} />
-      ) : (
-        <SaveButton
-          form={{ busy, problem: said, savedAlready: state.first, submit: state.submit }}
-          label={t("en", isGone ? "form.addAsNew" : "action.save")}
-        />
-      )}
-      {state.isTyped ? (
-        <Button
-          look="second"
-          label={t("en", isGone ? "form.letGo" : "form.discard")}
+    </IntoView>
+  );
+}
+
+/** Some of the fields, with what they can be filled in from and what was changed elsewhere. */
+function Fields({
+  fields,
+  state,
+  isNew,
+  isAlone = false,
+}: {
+  fields: FieldSpec[];
+  state: RecordFormState;
+  isNew: boolean;
+  /** Its question is the title of the fold already. */
+  isAlone?: boolean;
+}) {
+  const { record, form, clashes, set, busy } = state;
+  return fields.map((field, at) => (
+    <View key={field.name} style={styles.field}>
+      <OneField
+        field={field}
+        next={nextOf(fields[at + 1])}
+        state={state}
+        isNew={isNew}
+        hidesLabel={isAlone}
+      />
+      <FromCareTeam
+        field={field}
+        texts={form.texts}
+        disabled={busy}
+        onPick={(texts) => set({ texts })}
+      />
+      {record && clashes.includes(field.name) ? (
+        <Clash
+          field={field}
+          record={record}
           disabled={busy}
-          onPress={() => {
-            state.discard();
-            onDiscarded();
-          }}
+          onChoose={(which) => state.choose(field.name, which)}
         />
       ) : null}
-    </>
+    </View>
+  ));
+}
+
+/** Where Return goes: to the next field, if that is one to type in. It never jumps over a choice. */
+const nextOf = (field: FieldSpec | undefined): string | undefined =>
+  field && ["text", "date", "time"].includes(field.type) ? field.name : undefined;
+
+/** Opens by itself if they have typed in it, if something in it is wrong, or if they must choose. */
+function Folded({
+  title,
+  fields,
+  state,
+  isNew,
+}: Parameters<typeof Fields>[0] & { title: CopyKey }) {
+  const { locale } = useDates();
+  const names = fields.map(({ name }) => name);
+  const words = t("en", title);
+  const [only, ...others] = fields;
+  return (
+    <Fold
+      title={words}
+      summary={summaryIn(fields, state.form, locale)}
+      holds={[...names, ...names.map(timeOfField)]}
+      mustOpen={names.some(
+        (name) =>
+          state.changed.includes(name) ||
+          state.clashes.includes(name) ||
+          state.problemWith(name) !== null,
+      )}
+    >
+      <Fields
+        {...{ fields, state, isNew }}
+        isAlone={only !== undefined && others.length === 0 && t("en", only.label) === words}
+      />
+    </Fold>
   );
 }
 
 function OneField({
   field,
-  state: { record, form, set, busy, problemWith },
+  next,
+  state: { record, form, set, busy, problemWith, wrongPartOf },
   isNew,
+  hidesLabel,
 }: {
   field: FieldSpec;
+  next: string | undefined;
   state: RecordFormState;
   isNew: boolean;
+  hidesLabel: boolean;
 }) {
   const { hasHalves } = useDates();
   const { name, type } = field;
   const shared = {
+    name,
     label: t("en", field.label),
     problem: problemWith(name),
     disabled: busy,
@@ -152,7 +311,7 @@ function OneField({
         set({ dates: { ...form.dates, [name]: value } }),
     };
     return type === "time" ? (
-      <TimeField {...date} hasHalves={hasHalves} />
+      <TimeField {...date} wrongPart={wrongPartOf(name)} hasHalves={hasHalves} />
     ) : (
       <DateField {...date} canBeUnknown />
     );
@@ -161,7 +320,9 @@ function OneField({
     return (
       <TextField
         {...shared}
+        hidesLabel={hidesLabel}
         hint={hint}
+        next={next}
         autoComplete="off"
         value={textIn(form, name)}
         onChange={setText}
@@ -205,7 +366,7 @@ function Clash({
   const label = t("en", field.label);
   return (
     <View style={styles.clash}>
-      <Text variant="bodySmall">
+      <Text>
         {value === null ? t("en", "form.clash.nothing") : t("en", "form.clash.there", { value })}
       </Text>
       {(["mine", "saved"] as const).map((which) => {
@@ -253,14 +414,14 @@ function EarlierChanges({
 }
 
 const styles = StyleSheet.create({
-  fields: { gap: space.s5 },
   field: { gap: space.s1 },
+  notice: { gap: space.s3 },
   clash: {
     gap: space.s2,
-    marginTop: space.s2,
+    marginTop: space.s3,
     paddingLeft: space.s3,
     borderLeftWidth: 4,
-    borderLeftColor: ink[900],
+    borderLeftColor: colors.text,
   },
   question: { gap: space.s3 },
 });

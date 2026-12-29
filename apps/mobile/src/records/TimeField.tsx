@@ -1,80 +1,152 @@
 import { t, type CopyKey } from "@familia/copy";
 import { space } from "@familia/tokens";
-import { StyleSheet, TextInput, View } from "react-native";
+import { useRef, type RefObject } from "react";
+import { StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 
-import { DateField, OneChoice, Text } from "../ui";
-import { looks } from "../ui/looks";
+import { DateField, OneChoice, Text, useFindable } from "../ui";
+import { fieldLook, useFocus, Wrong } from "../ui/field-parts";
+import { cursor } from "../ui/looks";
+import { readFrom } from "../ui/page";
 
 import type { DateParts } from "@familia/domain";
 
+/** As wide as the month and the day above it. */
+const WIDTH = 64;
+
+/** What a time has, besides its date. */
+export type TimePart = "hour" | "minute" | "clock";
+
+/** The name by which the page finds the line with the time, below the date. */
+export const timeOfField = (name: string): string => `${name}-time`;
+
 /**
  * A date with a time, if they know it, on the clock of the person's country. The form has it that
- * way already (`onClock`).
+ * way already (`onClock`). If the time is wrong, that is said below the time, and the page goes there.
  */
 export function TimeField({
+  name,
   label,
   value,
   onChange,
   problem,
+  wrongPart,
   hasHalves,
   disabled,
 }: {
+  name: string;
   label: string;
   value: DateParts;
   onChange: (value: DateParts) => void;
   problem: string | null;
+  /** The part of the time that the problem is about. Null if it is about the date. */
+  wrongPart: TimePart | null;
   /** Whether the clock there has AM and PM. */
   hasHalves: boolean;
   disabled: boolean;
 }) {
+  const hour = useRef<TextInput>(null);
+  const minute = useRef<TextInput>(null);
+  const wrong = useRef<View>(null);
+  const time = useFindable(timeOfField(name), label, () => {
+    if (wrongPart === "hour") hour.current?.focus();
+    else if (wrongPart === "minute") minute.current?.focus();
+    // AM or PM is not typed, so there is only something to read.
+    else readFrom(wrong);
+  });
+  const problemOfTime = wrongPart ? problem : null;
+
   function change(some: Partial<DateParts>) {
     const next = { ...value, ...some, unknown: false };
     if (!hasHalves) next.clock = next.hour || next.minute ? "24" : "";
     onChange(next);
   }
-  const box = (part: "hour" | "minute", name: CopyKey) => (
-    <View style={styles.part}>
+  const box = (part: "hour" | "minute", title: CopyKey, input: RefObject<TextInput | null>) => (
+    <Box
+      input={input}
+      title={t("en", title)}
+      question={label}
+      problem={wrongPart === part ? problem : null}
+      disabled={disabled}
+      // eslint-disable-next-line security/detect-object-injection -- one of two names
+      value={value[part]}
+      onType={(text) => change({ [part]: text })}
+    />
+  );
+  return (
+    <View style={styles.field}>
+      <DateField
+        {...{ name, label, value, onChange, disabled }}
+        problem={wrongPart ? null : problem}
+        canBeUnknown
+      />
+      <View ref={time} collapsable={false} style={styles.time}>
+        <View style={styles.parts}>
+          {box("hour", "date.hour", hour)}
+          {box("minute", "date.minute", minute)}
+          {hasHalves ? (
+            <OneChoice
+              label={`${label}: ${t("en", "date.half")}`}
+              hidesLabel
+              choices={[
+                { value: "am", label: t("en", "date.am") },
+                { value: "pm", label: t("en", "date.pm") },
+              ]}
+              value={value.clock}
+              onChange={(clock) => change({ clock: (clock ?? "") as DateParts["clock"] })}
+              disabled={disabled}
+            />
+          ) : null}
+        </View>
+        {problemOfTime ? <Wrong ref={wrong} text={problemOfTime} /> : null}
+      </View>
+    </View>
+  );
+}
+
+function Box({
+  input,
+  title,
+  question,
+  value,
+  onType,
+  problem,
+  disabled,
+}: {
+  input: RefObject<TextInput | null>;
+  title: string;
+  question: string;
+  value: string;
+  onType: (text: string) => void;
+  problem: string | null;
+  disabled: boolean;
+}) {
+  const { isFocused, ...focus } = useFocus();
+  const { fontScale } = useWindowDimensions();
+  return (
+    <View style={[styles.part, { width: WIDTH * Math.max(1, fontScale) }]}>
       <Text variant="label" emphasis="secondary">
-        {t("en", name)}
+        {title}
       </Text>
       <TextInput
-        accessibilityLabel={`${label}: ${t("en", name)}`}
+        ref={input}
+        {...cursor}
+        {...focus}
+        accessibilityLabel={`${question}: ${title}`}
         accessibilityHint={problem ?? undefined}
         editable={!disabled}
         inputMode="numeric"
         maxLength={2}
-        // eslint-disable-next-line security/detect-object-injection -- one of two names
-        value={value[part]}
-        onChangeText={(text) => change({ [part]: text.replace(/\D/g, "") })}
-        style={[looks.field, problem ? looks.fieldWrong : undefined]}
+        value={value}
+        onChangeText={(text) => onType(text.replace(/\D/g, ""))}
+        style={fieldLook({ focused: isFocused, wrong: !!problem, disabled })}
       />
-    </View>
-  );
-  return (
-    <View style={styles.field}>
-      <DateField {...{ label, value, onChange, problem, disabled }} canBeUnknown />
-      <View style={styles.parts}>
-        {box("hour", "date.hour")}
-        {box("minute", "date.minute")}
-      </View>
-      {hasHalves ? (
-        <OneChoice
-          label={`${label}: ${t("en", "date.half")}`}
-          choices={[
-            { value: "am", label: t("en", "date.am") },
-            { value: "pm", label: t("en", "date.pm") },
-          ]}
-          value={value.clock}
-          onChange={(clock) => change({ clock: (clock ?? "") as DateParts["clock"] })}
-          disabled={disabled}
-        />
-      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  field: { gap: space.s2 },
-  parts: { flexDirection: "row", flexWrap: "wrap", gap: space.s2 },
-  part: { flexGrow: 1, flexBasis: 88, gap: space.s1 },
+  field: { gap: space.s3 },
+  time: { gap: space.s1 },
+  parts: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", gap: space.s2 },
+  part: { gap: space.s1, maxWidth: "100%" },
 });

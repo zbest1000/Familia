@@ -1,4 +1,4 @@
-import { t, type CopyKey } from "@familia/copy";
+import { t } from "@familia/copy";
 import { isSensitive, TEXT_LIMITS } from "@familia/domain";
 import {
   DOCUMENT_KINDS,
@@ -19,59 +19,67 @@ import {
 } from "@familia/sdk";
 import { space } from "@familia/tokens";
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Linking, StyleSheet } from "react-native";
+import { AccessibilityInfo, Linking, StyleSheet, View } from "react-native";
 
 import { api } from "../lib/api";
 import { useDrafts } from "../lib/drafts";
 import { whyFailed, whyNotSurelySaved } from "../lib/why-failed";
 import { useGo } from "../navigation/go";
-import { Cover } from "../records/Cover";
-import { Known, knownStyles } from "../records/Known";
-import {
-  asUpload,
-  hasCamera,
-  pick,
-  throwAway,
-  throwAwayAll,
-  titleOf,
-  type Picked,
-  type Way,
-} from "../records/picked";
+import { IntoView } from "../records/IntoView";
+import { OnePage } from "../records/OnePage";
+import { asUpload, throwAway, throwAwayAll, titleOf, type Picked } from "../records/picked";
+import { PickFile } from "../records/PickFile";
 import { DOCUMENTS } from "../records/routes";
 import { SavedCard } from "../records/SavedCard";
 import { SensitiveSwitch } from "../records/SensitiveSwitch";
 import { useDates } from "../records/use-dates";
 import { useShown } from "../records/use-shown";
 import {
+  Add,
   Button,
-  Card,
   Empty,
-  Heading,
+  Fact,
+  Facts,
   OneChoice,
   Problem,
   Row,
   Rows,
-  SaveButton,
+  SaveFoot,
   Screen,
   Text,
   TextField,
   useForm,
   useLoad,
   WhenLoaded,
+  type Loaded,
 } from "../ui";
 
 import type { ScreenProps } from "../features/types";
 
+type Found = { document: StoredDocument | null };
+
 export function DocumentListScreen() {
   const go = useGo();
   const loaded = useLoad(() => api.listDocuments(), t("en", "vault.loadFailed"));
+  const onAdd = () => go.to(DOCUMENTS.add);
   return (
-    <Screen intro={t("en", "vault.intro")}>
-      <Button label={t("en", "vault.uploadTitle")} onPress={() => go.to(DOCUMENTS.add)} />
+    <Screen
+      intro={t("en", "vault.intro")}
+      refresh={loaded.refresh}
+      action={
+        <Add
+          label={t("en", "phone.ui.add")}
+          name={t("en", "phone.rec.document.add")}
+          onPress={onAdd}
+        />
+      }
+    >
       <WhenLoaded of={loaded}>
         {(documents) =>
           documents.length === 0 ? (
-            <Empty text={t("en", "vault.empty")} />
+            <Empty kind="documents" text={t("en", "vault.empty")}>
+              <Button label={t("en", "vault.uploadTitle")} onPress={onAdd} />
+            </Empty>
           ) : (
             <Rows>
               {documents.map((document) => (
@@ -88,29 +96,31 @@ export function DocumentListScreen() {
 /** Of a sensitive one, only that there is one, and when it was uploaded. */
 function Item({ document }: { document: StoredDocument }) {
   const go = useGo();
-  const { day, moment } = useDates();
+  const { day } = useDates();
   const { id, title, createdAt } = document;
-  const isHidden = isSensitive(document);
+  const added = t("en", "records.addedOn", { date: day(createdAt) });
+  const onPress = () => go.to(DOCUMENTS.one, { id });
+  if (isSensitive(document)) {
+    return <Row kind="covered" title={t("en", "vault.sensitive")} note={added} onPress={onPress} />;
+  }
+  const line = [kindOf(document), fileOf(document), added].filter(Boolean).join(" · ");
+  const missing = missingOf(document);
+  return <Row title={title} note={missing ? [line, ...missing] : line} onPress={onPress} />;
+}
+
+/**
+ * If a part of its text could not be read, or all of it. That we read it, or that we don't read
+ * such files, is only on its page: in a list it would be the same in nearly every row.
+ */
+function missingOf(document: StoredDocument): string[] | null {
   const { state, isPartial } = readingOf(document);
-  const note = isHidden
-    ? [t("en", "records.addedOn", { date: day(createdAt) })]
-    : [
-        kindOf(document),
-        t("en", "vault.uploaded", { file: fileOf(document), time: moment(createdAt), state }),
-        isPartial && t("en", "vault.savedWhole"),
-      ];
-  return (
-    <Row
-      title={isHidden ? t("en", "vault.sensitive") : title}
-      note={note.filter(Boolean).join(" · ")}
-      onPress={() => go.to(DOCUMENTS.one, { id })}
-    />
-  );
+  if (isPartial) return [state, t("en", "vault.savedWhole")];
+  return document.extractionState === "extraction_unavailable" ? [state] : null;
 }
 
 export function DocumentScreen({ route }: ScreenProps<{ id: string }>) {
   const { id } = route.params;
-  const loaded = useLoad<{ document: StoredDocument | null }>(
+  const loaded = useLoad<Found>(
     async () => {
       try {
         return { document: await api.getDocument(id) };
@@ -121,59 +131,54 @@ export function DocumentScreen({ route }: ScreenProps<{ id: string }>) {
     },
     t("en", "vault.oneLoadFailed"),
   );
+  const document = loaded.data?.document;
+  if (document) return <OneDocument document={document} loaded={loaded} />;
   return (
     <Screen head="own">
-      <WhenLoaded of={loaded}>
-        {({ document }) =>
-          document ? (
-            <Details document={document} reload={loaded.reload} />
-          ) : (
-            <Empty text={t("en", "vault.notFound")} />
-          )
-        }
-      </WhenLoaded>
+      <WhenLoaded of={loaded}>{() => <Empty text={t("en", "vault.notFound")} />}</WhenLoaded>
     </Screen>
   );
 }
 
-function Details({ document, reload }: { document: StoredDocument; reload: () => Promise<void> }) {
+function OneDocument({ document, loaded }: { document: StoredDocument; loaded: Loaded<Found> }) {
   const { day, moment } = useDates();
   const isHidden = isSensitive(document);
-  const { isShown, show, hide } = useShown(isHidden);
-  if (!isShown) {
-    return (
-      <Cover
-        title="vault.sensitive"
-        about="phone.documents.hidden"
-        addedOn={day(document.createdAt)}
-        onShow={show}
-      />
-    );
-  }
+  const shown = useShown(isHidden);
   const { state, isPartial } = readingOf(document);
-  const kind = kindOf(document);
+  const added = day(document.createdAt);
   return (
-    <>
-      <Heading level={1}>{document.title}</Heading>
-      {isHidden ? (
-        <Button look="second" label={t("en", "phone.records.hide")} onPress={hide} />
-      ) : null}
-      <Card style={knownStyles.list}>
-        {kind ? <Known name="vault.kind" value={kind} /> : null}
-        <Known name="vault.size" value={fileOf(document)} />
-        <Known name="vault.uploadedOn" value={moment(document.createdAt)} />
-        <Known
-          name="vault.text"
-          value={state}
-          {...(isPartial && { more: t("en", "vault.savedWhole") })}
-        />
-        {isHidden ? (
-          <Known name="record.isSensitive" value={t("en", "record.isSensitive.yes")} />
-        ) : null}
-      </Card>
-      <OpenFile id={document.id} />
-      <Sensitivity document={document} reload={reload} onMarked={show} />
-    </>
+    <OnePage
+      about={{
+        kind: "documents",
+        title: document.title,
+        line: [kindOf(document), added].filter(Boolean).join(" · "),
+      }}
+      cover={{ title: "vault.sensitive", about: "phone.documents.hidden", addedOn: added }}
+      isSensitive={isHidden}
+      shown={shown}
+    >
+      <WhenLoaded of={loaded}>
+        {() => (
+          <>
+            <OpenFile id={document.id} />
+            <Facts>
+              <Fact name={t("en", "vault.size")} value={fileOf(document)} />
+              <Fact name={t("en", "vault.uploadedOn")} value={moment(document.createdAt)} />
+              <Fact
+                name={t("en", "vault.text")}
+                value={state}
+                about={isPartial ? t("en", "vault.savedWhole") : undefined}
+              />
+              <Fact
+                name={t("en", "record.isSensitive")}
+                value={isHidden ? t("en", "record.isSensitive.yes") : null}
+              />
+            </Facts>
+            <Sensitivity document={document} reload={loaded.reload} onMarked={shown.show} />
+          </>
+        )}
+      </WhenLoaded>
+    </OnePage>
   );
 }
 
@@ -199,7 +204,7 @@ function OpenFile({ id }: { id: string }) {
   }
 
   return (
-    <>
+    <View style={styles.together}>
       <Problem text={problem} />
       <Button
         role="link"
@@ -212,7 +217,7 @@ function OpenFile({ id }: { id: string }) {
       <Text variant="bodySmall" emphasis="secondary">
         {t("en", "phone.documents.copyStays")}
       </Text>
-    </>
+    </View>
   );
 }
 
@@ -266,7 +271,7 @@ function Sensitivity({
   }
 
   return (
-    <>
+    <View style={styles.together}>
       <Button
         look="second"
         label={t("en", isHidden ? "vault.show" : "vault.hide")}
@@ -274,8 +279,8 @@ function Sensitivity({
         onPress={() => void onSwitch()}
       />
       {said?.isProblem ? <Problem text={said.text} /> : null}
-      {said && !said.isProblem ? <Text>{said.text}</Text> : null}
-    </>
+      {said && !said.isProblem ? <Text strong>{said.text}</Text> : null}
+    </View>
   );
 }
 
@@ -283,12 +288,6 @@ const DRAFT = "document:new";
 
 const tooLarge = () =>
   t("en", "vault.tooLarge", { megabytes: String(MAX_DOCUMENT_BYTES / 1024 / 1024) });
-
-const WAYS: { way: Way; label: CopyKey }[] = [
-  { way: "camera", label: "phone.documents.camera" },
-  { way: "photos", label: "phone.documents.photos" },
-  { way: "files", label: "phone.documents.files" },
-];
 
 /** Uploads a photo or a file. What was chosen and typed stays while they look at other screens. */
 export function AddDocumentScreen() {
@@ -340,7 +339,7 @@ export function AddDocumentScreen() {
 
   if (isDone) {
     return (
-      <Screen>
+      <Screen head="own">
         <SavedCard
           // Without its title, which may be one to hide.
           text={t("en", "left.document.saved")}
@@ -353,135 +352,64 @@ export function AddDocumentScreen() {
     );
   }
   return (
-    <Screen intro={t("en", "vault.intro")}>
-      <Card style={styles.fields}>
-        <PickFile
-          file={values.file}
-          problem={form.problemOf("file")}
-          disabled={busy}
-          onPick={(file) => {
-            // The one that is there now, also if it was picked while they were in the camera.
-            const before = drafts.latest(DRAFT).values as DocumentForm<Picked> | undefined;
-            if (before?.file && before.file.uri !== file?.uri) throwAway(before.file);
-            setUnsure(false);
-            set({ file });
-          }}
-        />
-        <OneChoice
-          label={t("en", "vault.kindLabel")}
-          choices={DOCUMENT_KINDS.map((one) => ({
-            value: one,
-            label: t("en", `vault.kind.${one}`),
-          }))}
-          value={values.kind || undefined}
-          onChange={(kind) => set({ kind: kind ?? "" })}
-          disabled={busy}
-        />
-        <TextField
-          label={t("en", "vault.titleLabel")}
-          autoComplete="off"
-          value={values.title}
-          onChange={(title) => set({ title })}
-          problem={form.problemOf("title")}
-          disabled={busy}
-        />
-        <SensitiveSwitch
-          on={on}
-          suggested={suggested}
-          isFixed={isFixed}
-          disabled={busy}
-          onChange={(sensitive) => set({ sensitive, chosen: true })}
-        />
-      </Card>
-      <SaveButton
-        form={{
-          ...form,
-          problem: form.problem ?? form.problemOf("file") ?? form.problemOf("title"),
+    <Screen
+      head="compact"
+      title={t("en", "vault.uploadTitle")}
+      intro={t("en", "vault.intro")}
+      foot={<SaveFoot form={form} label={t("en", "vault.upload")} />}
+    >
+      <PickFile
+        name="file"
+        file={values.file}
+        problem={form.problemOf("file")}
+        disabled={busy}
+        onPick={(file) => {
+          // The one that is there now, also if it was picked while they were in the camera.
+          const before = drafts.latest(DRAFT).values as DocumentForm<Picked> | undefined;
+          if (before?.file && before.file.uri !== file?.uri) throwAway(before.file);
+          setUnsure(false);
+          set({ file });
         }}
-        label={t("en", "vault.upload")}
+      />
+      <OneChoice
+        label={t("en", "vault.kindLabel")}
+        choices={DOCUMENT_KINDS.map((one) => ({
+          value: one,
+          label: t("en", `vault.kind.${one}`),
+        }))}
+        value={values.kind || undefined}
+        onChange={(kind) => set({ kind: kind ?? "" })}
+        disabled={busy}
+      />
+      <TextField
+        name="title"
+        label={t("en", "vault.titleLabel")}
+        autoComplete="off"
+        value={values.title}
+        onChange={(title) => set({ title })}
+        problem={form.problemOf("title")}
+        disabled={busy}
+      />
+      <SensitiveSwitch
+        on={on}
+        suggested={suggested}
+        isFixed={isFixed}
+        disabled={busy}
+        onChange={(sensitive) => set({ sensitive, chosen: true })}
       />
       {isUnsure && form.problem ? (
-        <Button
-          look="second"
-          label={t("en", "left.document.page")}
-          disabled={busy}
-          onPress={() => go.to(DOCUMENTS.list)}
-        />
+        // The foot says that nobody knows. This is where they can see it.
+        <IntoView>
+          <Button
+            look="second"
+            label={t("en", "left.document.page")}
+            disabled={busy}
+            onPress={() => go.to(DOCUMENTS.list)}
+          />
+        </IntoView>
       ) : null}
     </Screen>
   );
 }
 
-/** The ways to a file, and what is chosen. */
-function PickFile({
-  file,
-  problem,
-  disabled,
-  onPick,
-}: {
-  file: Picked | null;
-  problem: string | null;
-  disabled: boolean;
-  onPick: (file: Picked | null) => void;
-}) {
-  const [isPicking, setPicking] = useState(false);
-  const [why, setWhy] = useState<CopyKey | null>(null);
-  const isOff = disabled || isPicking;
-
-  async function onWay(way: Way) {
-    setPicking(true);
-    setWhy(null);
-    let failed: CopyKey | null = null;
-    try {
-      const answer = await pick(way);
-      if (answer === "noCamera") failed = "phone.documents.noCamera";
-      else if (answer === "wrongType") failed = "phone.documents.wrongType";
-      else if (answer !== "nothing") onPick(answer);
-    } catch {
-      failed = "phone.documents.notPicked";
-    }
-    if (failed) AccessibilityInfo.announceForAccessibility(t("en", failed));
-    setWhy(failed);
-    setPicking(false);
-  }
-
-  const name = file && (file.hasName ? file.name : t("en", "phone.documents.photo"));
-  return (
-    <>
-      <Text variant="bodySmall" style={styles.label}>
-        {t("en", "vault.fileLabel")}
-      </Text>
-      {name ? <Text>{t("en", "phone.documents.chosen", { name })}</Text> : null}
-      <Problem text={why ? t("en", why) : problem} />
-      {why === "phone.documents.noCamera" ? (
-        <Button
-          look="second"
-          label={t("en", "phone.documents.settings")}
-          onPress={() => void Linking.openSettings()}
-        />
-      ) : null}
-      {WAYS.filter(({ way }) => way !== "camera" || hasCamera()).map(({ way, label }) => (
-        <Button
-          key={way}
-          look="second"
-          label={t("en", label)}
-          disabled={isOff}
-          onPress={() => void onWay(way)}
-        />
-      ))}
-      {file ? (
-        <Button
-          look="quiet"
-          label={t("en", "phone.documents.takeBack")}
-          disabled={isOff}
-          onPress={() => onPick(null)}
-        />
-      ) : null}
-    </>
-  );
-}
-
-const styles = StyleSheet.create({
-  fields: { gap: space.s4 },
-  label: { fontWeight: "500" },
-});
+const styles = StyleSheet.create({ together: { gap: space.s3 } });

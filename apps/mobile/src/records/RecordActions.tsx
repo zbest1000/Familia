@@ -11,15 +11,17 @@ import {
 import { draftKey, formOf, problemOf, valueOf, type SavedRecord } from "@familia/records";
 import { changedSince, isNotFound, mayHaveWorked } from "@familia/sdk";
 import { space } from "@familia/tokens";
-import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AccessibilityInfo, StyleSheet, View, type Text as RNText } from "react-native";
 
 import { useDrafts } from "../lib/drafts";
 import { whyFailed } from "../lib/why-failed";
 import { useGo } from "../navigation/go";
-import { Button, Card, DateField, Heading, Problem, Text, useBack } from "../ui";
+import { AskSheet, Button, Buttons, Card, DateField, Problem, Text, useBack } from "../ui";
+import { readFrom } from "../ui/page";
 
 import { callsFor } from "./calls";
+import { IntoView } from "./IntoView";
 import { recordRoutes } from "./routes";
 
 const stopIn = (record: SavedRecord): DateParts =>
@@ -33,13 +35,13 @@ function suggestedStop(record: SavedRecord): { parts: DateParts; isSaved: boolea
   return { parts: partsOfDate({ value: today, precision: "day" }), isSaved: false };
 }
 
-/** What was heard about a request: said below the question, or below the buttons once it is over. */
+/** What was heard about a request: said in the question, or above the buttons once it is over. */
 type Outcome = { text: string; isProblem: boolean } | null;
 
 /**
- * What can be done with a record: change it, mark a medication as completed, and remove it. If
- * the answer to one of the last two is lost, it says so, and offers to look again. As on the
- * website.
+ * What can be done with a record: change it, mark a medication as completed, which asks for the
+ * day in its place, and remove it, which asks in a sheet. If the answer to one of the last two is
+ * lost, it says so, and offers to look again. As on the website.
  */
 export function RecordActions({
   kind,
@@ -103,7 +105,10 @@ export function RecordActions({
     // What they were changing in it has nowhere to go.
     drafts.forget(draftKey(kind, id));
     AccessibilityInfo.announceForAccessibility(t("en", "left.removal.done"));
-    if (isHere.current) go.back();
+    if (!isHere.current) return;
+    // The sheet goes before the page does, or an iPhone would leave it over the next one.
+    ask(null);
+    go.back();
   }
 
   /** After a lost answer: only "gone" is certain. */
@@ -186,63 +191,48 @@ export function RecordActions({
     if (isHere.current) setBusy(false);
   }
 
-  if (asking) {
-    const isRemoval = asking === "remove";
+  if (asking === "complete") {
     return (
-      <Card style={styles.card}>
-        <Heading>{t("en", isRemoval ? "record.removeTitle" : "record.completeTitle")}</Heading>
-        <Text>
-          {t(
-            "en",
-            isRemoval
-              ? "record.removeAbout"
-              : `record.completeAbout.${stop.isSaved ? "saved" : "today"}`,
-          )}
-        </Text>
-        {isRemoval ? null : (
-          <DateField
-            label={t("en", "record.stopped")}
-            value={stop.parts}
-            onChange={(parts) => {
-              setStop({ ...stop, parts });
-              setWrongStop(null);
-            }}
-            problem={wrongStop}
-            canBeUnknown
-            disabled={busy}
-          />
-        )}
-        <Problem text={outcome?.text ?? null} />
-        <Button
-          label={t("en", isRemoval ? "record.removeYes" : "action.save")}
-          busy={busy}
-          onPress={() => void run(isRemoval ? onRemove : onComplete)}
+      <Question title={t("en", "record.completeTitle")}>
+        <Text>{t("en", `record.completeAbout.${stop.isSaved ? "saved" : "today"}`)}</Text>
+        <DateField
+          label={t("en", "record.stopped")}
+          value={stop.parts}
+          onChange={(parts) => {
+            setStop({ ...stop, parts });
+            setWrongStop(null);
+          }}
+          problem={wrongStop}
+          quick
+          canBeUnknown
+          disabled={busy}
         />
+        <Problem text={outcome?.text ?? null} />
+        <Button label={t("en", "action.save")} busy={busy} onPress={() => void run(onComplete)} />
         {isUnsure ? (
           <Button
             look="second"
             label={t("en", "record.lookAgain")}
             disabled={busy}
-            onPress={() => void run(isRemoval ? lookIfRemoved : lookIfCompleted)}
+            onPress={() => void run(lookIfCompleted)}
           />
         ) : null}
         <Button
           look="second"
-          // It can't be kept any more if it is being removed.
-          label={t("en", isRemoval && !isUnsure ? "record.removeNo" : "action.notNow")}
+          label={t("en", "action.notNow")}
           disabled={busy}
           onPress={() => ask(null)}
         />
-      </Card>
+      </Question>
     );
   }
 
   const canComplete = kind === "medications" && ["active", "unknown"].includes(record.status);
   return (
-    <>
-      {outcome?.isProblem ? <Problem text={outcome.text} /> : null}
-      {outcome && !outcome.isProblem ? <Text>{outcome.text}</Text> : null}
-      <View style={styles.buttons}>
+    <View style={styles.actions}>
+      {asking === null && outcome?.isProblem ? <Problem text={outcome.text} /> : null}
+      {outcome && !outcome.isProblem ? <Text strong>{outcome.text}</Text> : null}
+      <Buttons>
         <Button
           label={t("en", "record.change")}
           onPress={() => go.to(recordRoutes(kind).edit, { kind, id })}
@@ -254,13 +244,46 @@ export function RecordActions({
             onPress={() => ask("complete")}
           />
         ) : null}
-        <Button look="second" label={t("en", "record.remove")} onPress={() => ask("remove")} />
-      </View>
-    </>
+      </Buttons>
+      <Button look="quiet" label={t("en", "record.remove")} onPress={() => ask("remove")} />
+      <AskSheet
+        isOpen={asking === "remove"}
+        // Never the name of the record: it may be a sensitive one.
+        title={t("en", "record.removeTitle")}
+        text={t("en", "record.removeAbout")}
+        yes={t("en", "record.removeYes")}
+        // It can't be kept any more if it is being removed.
+        no={t("en", isUnsure ? "action.notNow" : "record.removeNo")}
+        busy={busy}
+        problem={outcome?.text ?? null}
+        again={
+          isUnsure
+            ? { label: t("en", "record.lookAgain"), onPress: () => void run(lookIfRemoved) }
+            : undefined
+        }
+        onYes={() => void run(onRemove)}
+        onNo={() => ask(null)}
+      />
+    </View>
+  );
+}
+
+/** In place of the buttons. The page goes to it, and a screen reader begins at its title. */
+function Question({ title, children }: { title: string; children: ReactNode }) {
+  const heading = useRef<RNText>(null);
+  return (
+    <IntoView onThere={() => readFrom(heading)}>
+      <Card style={styles.card}>
+        <Text ref={heading} variant="h2" accessibilityRole="header">
+          {title}
+        </Text>
+        {children}
+      </Card>
+    </IntoView>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { gap: space.s3 },
-  buttons: { flexDirection: "row", flexWrap: "wrap", gap: space.s3 },
+  card: { gap: space.s4 },
+  actions: { gap: space.s3 },
 });
