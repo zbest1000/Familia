@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 
 import { useAccount } from "../lib/account";
 import { bootstrapSession, onAuthChange, storeAgain } from "../lib/api";
+import { KeepGlance, useForgetGlance, useRestGlance } from "../lib/glance/KeepGlance";
 import { draftsInMemory, forgetInMemory } from "../lib/in-memory";
 import { KeepsCardCopy } from "../lib/me/follow-card";
 import { notice } from "../lib/notice";
@@ -14,11 +15,13 @@ import {
   AccountNotReadyScreen,
   AccountUnknownScreen,
 } from "../screens/AccountScreen";
-import { KeptCardOver } from "../screens/me/KeptCard";
+import { KeptCardOver, OpensCopy } from "../screens/me/KeptCard";
 import { Loading, Notices } from "../ui";
 
 import { AuthStack } from "./AuthStack";
 import { MainNavigator } from "./MainNavigator";
+import { useAddresses } from "./open-from";
+import { OpenFrom } from "./OpenFrom";
 import { Pages } from "./Pages";
 
 /**
@@ -30,6 +33,7 @@ function SignedIn() {
   const { view } = account;
   const cantBeUsed = view.is === "known" && view.me.accountState !== "ready";
   useForgetReminders(cantBeUsed);
+  useRestGlance(cantBeUsed);
   useEffect(() => {
     if (cantBeUsed) forgetInMemory();
   }, [cantBeUsed]);
@@ -41,19 +45,40 @@ function SignedIn() {
 }
 
 function ForAccount({ view, check }: ReturnType<typeof useAccount>) {
-  if (view.is === "loading") return <AccountLoadingScreen check={check} />;
-  if (view.is === "failed") return <AccountUnknownScreen why={view.why} check={check} />;
+  if (view.is === "loading") {
+    return (
+      <>
+        <AccountLoadingScreen check={check} />
+        <OpensCopy waitsFirst />
+      </>
+    );
+  }
+  if (view.is === "failed") {
+    return (
+      <>
+        <AccountUnknownScreen why={view.why} check={check} />
+        <OpensCopy />
+      </>
+    );
+  }
   const { me } = view;
   if (me.accountState !== "ready") {
-    return <AccountNotReadyScreen state={me.accountState} check={check} />;
+    return (
+      <>
+        <AccountNotReadyScreen state={me.accountState} check={check} />
+        <OpensCopy />
+      </>
+    );
   }
   return (
     <Pages whose={me.id}>
       <SignedInAs me={me} drafts={draftsInMemory(me.id)}>
         <KeepsCardCopy />
         <MainNavigator />
-        {/* After the screens, so that a notification can open one of them. */}
+        <KeepGlance />
+        {/* After the screens, so that a notification or a widget can open one of them. */}
         <KeepReminders />
+        <OpenFrom />
       </SignedInAs>
     </Pages>
   );
@@ -93,6 +118,8 @@ export function RootNavigator() {
   const [signedIn, setSignedIn] = useState(false);
   // At a start without anyone. Signing out removes them too: see lib/at-sign-out.ts.
   useForgetReminders(hydrated && !signedIn);
+  useForgetGlance(hydrated && !signedIn);
+  useAddresses();
   useZoneOfPhone(signedIn);
   useStoreAgain(signedIn);
 

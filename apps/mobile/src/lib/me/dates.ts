@@ -19,6 +19,8 @@ export function datesIn(country: string | null) {
     locale,
     /** The day of a moment, where the phone is. */
     day: format({ dateStyle: "long" }),
+    /** The same where there is little room: "28 Dec 2026". */
+    shortDay: format({ dateStyle: "medium" }),
     moment: format({ dateStyle: "long", timeStyle: "short" }),
     /** With the seconds, where they tell two things apart. */
     second: format({ dateStyle: "long", timeStyle: "medium" }),

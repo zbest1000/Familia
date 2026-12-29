@@ -430,6 +430,41 @@ describe("starting", () => {
     expect([...store.kept.keys()]).toEqual(["familia.deviceId"]);
   });
 
+  it.each(["signedOut", "ended"] as const)(
+    "says why the session is over, also at the next start: %s",
+    async (why) => {
+      answer((path) =>
+        path === "/auth/signout" ? new Response(null, { status: 204 }) : json(401),
+      );
+      const heard = async () => {
+        const told = vi.fn<(userId: string | null, why: string) => Promise<void>>();
+        told.mockRejectedValue(new Error("it can't be removed"));
+        (await import("../src/lib/at-sign-out")).atSignOut(told);
+        return told;
+      };
+      await session.bootstrapSession();
+      const first = await heard();
+      if (why === "signedOut") await session.signOut();
+      else await session.api.me().catch(() => undefined);
+      await vi.waitFor(() => expect(first).toHaveBeenCalledWith("ada", why));
+      // It could not be removed, so the next start tries again, and still knows why.
+      await vi.waitFor(() => expect(store.kept.get("familia.sessionOver")).toBe(why));
+      vi.resetModules();
+      session = await import("../src/lib/api");
+      const second = await heard();
+      await session.bootstrapSession();
+      expect(second).toHaveBeenCalledWith("ada", why);
+    },
+  );
+
+  it("takes a mark of an older version for a sign-out, after which nothing may stay", async () => {
+    store.kept.set("familia.sessionOver", "1");
+    const told = vi.fn(async () => {});
+    (await import("../src/lib/at-sign-out")).atSignOut(told);
+    await session.bootstrapSession();
+    expect(told).toHaveBeenCalledWith("ada", "signedOut");
+  });
+
   const TOKENS = ["familia.accessToken", "familia.refreshToken", "familia.userId"];
   const offline = () => {
     throw new TypeError("Network request failed");

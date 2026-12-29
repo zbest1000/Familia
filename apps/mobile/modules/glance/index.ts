@@ -1,0 +1,107 @@
+// What JavaScript can do with the part of the app that is written in Swift and Kotlin: the files for
+// widgets and Siri, and the way to the watch. See section 8.6 of
+// docs/superpowers/specs/2026-12-30-widgets-watch-siri-design.md. The native code isn't there yet:
+// until it is, `canKeep` is false and nothing here does anything. A test has it as
+// tests/glance-module.ts.
+
+import { requireOptionalNativeModule } from "expo";
+import { Platform } from "react-native";
+
+export type Kept = "glance" | "waiting" | "doses" | "whose" | "settled";
+/** What was pressed on the watch, something the watch says, or something of the phone itself. */
+export type GlanceEvent = "action" | "fromWatch" | "unlocked" | "zoneChanged";
+
+/** What each of them fails with, as `code`. */
+export type Why = "locked" | "noRoom" | "noWatch" | "notHere" | "failed";
+
+/**
+ * What came from the watch or Siri. `id` is the name of its file, so that one whose content nobody
+ * can read can be removed too: section 8.6 doesn't have it yet. `triedAt`: when it was first sent.
+ */
+export type KeptAction = { id: string; json: string; triedAt: string | null };
+
+/** The same by name in Swift and Kotlin. On Android only `drawAgainAt` is there. */
+export type Native = {
+  read(what: Kept): Promise<string | null>;
+  write(what: Kept, json: string): Promise<void>;
+  remove(what: Kept): Promise<void>;
+  actions(): Promise<KeptAction[]>;
+  noteTry(id: string): Promise<void>;
+  removeAction(id: string): Promise<void>;
+  tell(id: string, went: string): Promise<void>;
+  reloadWidgets(): Promise<void>;
+  isUnlocked(): Promise<boolean>;
+  /** Asks iOS for time, and gives what `endTime` needs to say that the job is done. */
+  beginTime(): Promise<number>;
+  endTime(id: number): Promise<void>;
+  watch(): Promise<{ isPaired: boolean; hasApp: boolean }>;
+  sendToWatch(state: string): Promise<void>;
+  sendCard(card: string | null): Promise<void>;
+  /** In milliseconds. */
+  drawAgainAt(when: number | null): Promise<void>;
+  addListener(
+    event: GlanceEvent,
+    hear: (said: { json: string | null }) => void,
+  ): { remove: () => void };
+};
+
+const native = requireOptionalNativeModule<Native>("FamiliaGlance");
+const iPhone = Platform.OS === "ios" ? native : null;
+
+/** False on Android and in a build without the module. */
+export const canKeep: boolean = iPhone !== null;
+
+async function here(): Promise<Native> {
+  if (iPhone) return iPhone;
+  const why: Why = "notHere";
+  throw Object.assign(new Error("This build has no module for widgets"), { code: why });
+}
+
+// iPhone only. Without the module, each of these fails with "notHere".
+
+/** Null if it isn't there. It fails if it can't be read. */
+export const read = async (what: Kept): Promise<string | null> => (await here()).read(what);
+/** Whole or not at all. */
+export const write = async (what: Kept, json: string): Promise<void> =>
+  (await here()).write(what, json);
+export const remove = async (what: Kept): Promise<void> => (await here()).remove(what);
+/** What came from the watch and Siri and isn't settled. */
+export const actions = async (): Promise<KeptAction[]> => (await here()).actions();
+export const noteTry = async (id: string): Promise<void> => (await here()).noteTry(id);
+export const removeAction = async (id: string): Promise<void> => (await here()).removeAction(id);
+/** Tells a shortcut that is waiting for this action. */
+export const tell = async (id: string, went: string): Promise<void> =>
+  (await here()).tell(id, went);
+export const reloadWidgets = async (): Promise<void> => (await here()).reloadWidgets();
+export const isUnlocked = async (): Promise<boolean> => (await here()).isUnlocked();
+
+/** Asks iOS for time to finish `job` if the app goes to the back. */
+export async function withTime<T>(job: () => Promise<T>): Promise<T> {
+  const phone = await here();
+  const id = await phone.beginTime();
+  try {
+    return await job();
+  } finally {
+    // It is only about time: what the job did counts all the same.
+    await phone.endTime(id).catch(() => undefined);
+  }
+}
+
+export const watch = async (): Promise<{ isPaired: boolean; hasApp: boolean }> =>
+  (await here()).watch();
+/** On both ways that iOS has, since a closed watch app is not surely woken. Fails without one. */
+export const sendToWatch = async (state: string): Promise<void> =>
+  (await here()).sendToWatch(state);
+/** The card as a file. Null cancels one that is on its way. */
+export const sendCard = async (card: string | null): Promise<void> => (await here()).sendCard(card);
+
+/** Gives what stops it. Without the module nothing is ever heard. */
+export function on(event: GlanceEvent, hear: (json: string | null) => void): () => void {
+  const listener = iPhone?.addListener(event, ({ json }) => hear(json));
+  return () => listener?.remove();
+}
+
+/** Android only: when the widgets change next. Elsewhere it does nothing. */
+export async function drawAgainAt(when: Date | null): Promise<void> {
+  if (Platform.OS === "android") await native?.drawAgainAt(when && when.getTime());
+}

@@ -111,7 +111,18 @@ export const AppState = {
     [...whereItIs].forEach((heard) => heard(state));
   },
 };
-export const Linking = { openURL: async () => true, openSettings: async () => {} };
+const addresses = new Set<(said: { url: string }) => void>();
+export const Linking = {
+  openURL: async () => true,
+  openSettings: async () => {},
+  getInitialURL: async (): Promise<string | null> => null,
+  addEventListener: (_: "url", fn: (said: { url: string }) => void) => {
+    addresses.add(fn);
+    return { remove: () => addresses.delete(fn) };
+  },
+  /** Only here: a widget, Siri or another app opens an address of this one. */
+  say: (url: string) => addresses.forEach((fn) => fn({ url })),
+};
 /** A test for the other one changes `OS`. */
 export const Platform = { OS: "ios", Version: 26 };
 

@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "turn": "5f0c1c9e-7a53-4c0e-9d0b-0d6a3f1b2c11",
+  "card": {
+    "updatedAt": "2026-12-28T10:00:00.000Z",
+    "updatedInWords": "28 December 2026",
+    "name": "Ana Example",
+    "bornInWords": "1 January 1980",
+    "emergency": { "number": "000", "countryInWords": "Exampleland", "isReviewed": false },
+    "parts": [
+      {
+        "title": "Allergies",
+        "none": null,
+        "rows": [{ "text": "Example allergy A", "severe": "Severe", "note": null }]
+      },
+      {
+        "title": "Medications",
+        "none": "None on this card. That does not mean there are none.",
+        "rows": []
+      }
+    ],
+    "bloodType": "O+",
+    "contacts": [{ "name": "Ben Example", "note": "Brother", "phone": "000 000" }]
+  }
+}

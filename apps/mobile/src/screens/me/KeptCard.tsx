@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getUserId } from "../../lib/api";
 import { readCardCopy, type CardCopy } from "../../lib/me/card-copy";
 import { datesIn } from "../../lib/me/dates";
+import { useOpened } from "../../navigation/open-from";
 import { colors, HEADER, ICONS, RoundButton, Screen, Text } from "../../ui";
 import { Around } from "../../ui/page";
 
@@ -176,11 +177,45 @@ export function KeptCardOver({ children }: { children: ReactNode }) {
     [card.wasOpen],
   );
   if (card.copy) {
+    const close = () => setCard({ copy: null, wasOpen: true });
     return (
-      <KeptCardScreen copy={card.copy} onClose={() => setCard({ copy: null, wasOpen: true })} />
+      <>
+        <KeptCardScreen copy={card.copy} onClose={close} />
+        <WhileOpen onClose={close} />
+      </>
     );
   }
   return <OpenCard value={over}>{children}</OpenCard>;
+}
+
+/** What a widget or Siri opens while the card covers everything else. */
+function WhileOpen({ onClose }: { onClose: () => void }) {
+  useOpened((page) => {
+    if (page === "card") return true;
+    // Whatever comes from below the card opens it.
+    onClose();
+    return false;
+  });
+  return null;
+}
+
+/**
+ * Where the app can't show the pages of the person, a widget or Siri still opens the copy of their
+ * card, if they keep one. `waitsFirst`: the app is about to know more, so the card itself may come.
+ */
+export function OpensCopy({ waitsFirst = false }: { waitsFirst?: boolean }) {
+  const copy = useKeptCard();
+  const isLong = useIsLong();
+  return copy && (isLong || !waitsFirst) ? <OpensThis copy={copy} /> : null;
+}
+function OpensThis({ copy }: { copy: CardCopy }) {
+  const { open } = useOpenCard();
+  useOpened((page) => {
+    if (page !== "card") return false;
+    open(copy);
+    return true;
+  });
+  return null;
 }
 
 /** As high as the header of the navigator. */

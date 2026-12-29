@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { AppState } from "react-native";
 
 import { api, getUserId } from "../api";
+import { heardOfCard } from "../glance/keep";
 import { notice } from "../notice";
 import { useMe } from "../signed-in";
 
@@ -33,6 +34,7 @@ export async function followCard(
 ): Promise<CardCopy | null> {
   if (turn < newest) return copyOf(owner);
   newest = turn;
+  heardOfCard(card?.updatedAt ?? null);
   const isTheirs = () => getUserId() === owner;
   const before = await copyOf(owner);
   try {

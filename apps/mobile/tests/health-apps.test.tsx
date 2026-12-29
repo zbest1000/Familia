@@ -522,7 +522,7 @@ describe("while it brings something in", () => {
     const mine = healthSyncOf(nativeHealth as HealthSource, { userId: me.id, weightUnit: "kg" });
     await mine.turnOn("steps");
     await vi.waitFor(() => expect(api.ingestWearableSamples).toHaveBeenCalled());
-    await forgetAll(me.id);
+    await forgetAll(me.id, "signedOut");
     // The same person is back before the answer comes.
     arrive();
     await mine.bringIn();

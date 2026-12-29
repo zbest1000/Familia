@@ -36,7 +36,7 @@ The phone app: React Native through Expo (SDK 57), TypeScript and React Navigati
 - Reminders are shown by the phone itself (`expo-notifications`, local ones only). The API says which come next (`getReminderPlan`), and `src/lib/reminders/keep.ts` plans them: when the app opens, after each request that saved something, and never more than 64, which is what an iPhone keeps. A notification never says what a reminder is about. `withoutPush` in `app.config.js` takes out what the package needs for messages from the servers of Google and Apple. All of them go when the person signs out.
 - An iPhone moves the reminders to another time zone by itself. On Android `native/ZoneChangedReceiver.kt` does so while the app is closed, and `followZone` when it is opened, also without a connection. The receiver uses classes of `expo-notifications` that are not documented, so build the app and look at it again when that package changes.
 - Checkups and visits are planned up to a year ahead, and the others 14 days. The last notification asks to open the app. If nothing comes again and again, one is added for that where the plan ends.
-- Whatever a feature keeps on the phone goes when the person signs out or the session ends, in one place: `src/lib/at-sign-out.ts`. Today that is the copy of the emergency card, the planned reminders, and what is turned on for health apps. A feature that keeps something new calls `atSignOut` beside the code that keeps it. If something can't be removed, the next start tries again before it shows anything.
+- Whatever a feature keeps on the phone goes when the person signs out or the session ends, in one place: `src/lib/at-sign-out.ts`. It is told whether they signed out or the session only ended. Today that is the copy of the emergency card, the planned reminders, what widgets show, and what is turned on for health apps. A feature that keeps something new calls `atSignOut` beside the code that keeps it. If something can't be removed, the next start tries again before it shows anything.
 - Tokens for signing in are kept with `expo-secure-store`. If some of them can't be removed after signing out, the next start does not use them, and removes them before it shows anything.
 - An iPhone lets the app read and write `expo-secure-store` only while it is unlocked, but the app can run while it is locked. So `bootstrapSession` can say "cantRead", which is not the same as nobody: `RootNavigator` then removes nothing, and reads again when the app comes to the front. A token is renewed only if a test value can be kept first. What could not be kept is kept later by `storeAgain`. Call it, too, when something else says that the phone was unlocked.
 - Colors and spacing come from `@familia/tokens`.
@@ -54,6 +54,14 @@ pnpm android # or: pnpm ios
 That makes the app and installs it on the emulator or on a phone at the cable, which needs Android Studio, or Xcode on a Mac. After that `pnpm start` is enough, until a package with native code or `app.json` changes. **The app does not run in Expo Go**: it reads the health app of the phone, for which Expo Go has no code.
 
 To make an app that can be installed, see [BUILD.md](BUILD.md).
+
+## Widgets, watch and Siri
+
+The [design](../../docs/superpowers/specs/2026-12-30-widgets-watch-siri-design.md) has the whole plan. The native parts are not there yet, so no row leads to the page (`src/features/glance.ts`), and an iPhone keeps nothing for them.
+
+- `src/lib/glance/keep.ts` writes what they show and wipes it. Other people see them, so everything about health is off until the person turns it on, and nothing ever has the name of a medicine. The shape of the files is in `packages/domain/src/glance.ts`, with examples in `packages/domain/fixtures/glance` that the types in Swift are tested with too. A new field needs a new version.
+- `modules/glance` is the interface of the native part. In a test, use `vi.mock("expo", () => import("./glance-module"))`: `tests/glance-module.ts` is an iPhone that has it.
+- Widgets and Siri open one of three addresses: `familia://check-in`, `familia://card` and `familia://doses` (`src/navigation/open-from.ts`). Any app can open them too, so they have no values and never save anything.
 
 ## Health apps
 

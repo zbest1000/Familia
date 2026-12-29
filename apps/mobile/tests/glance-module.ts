@@ -1,0 +1,63 @@
+// The part of the app that is written in Swift and Kotlin, on a pretend phone. A test takes it with
+// `vi.mock("expo", () => import("./glance-module"))`. By name it is the same as the real one: see
+// `Native` in modules/glance/index.ts.
+
+import type { GlanceEvent, Kept, KeptAction, Native, Why } from "../modules/glance";
+
+const fresh = () => ({
+  files: new Map<Kept, string>(),
+  /** By their ID. */
+  actions: new Map<string, Omit<KeptAction, "id">>(),
+  /** What each call fails with, by its name, or by its name and file: "write glance". */
+  fails: new Map<string, Why>(),
+  /** What was called, in order. */
+  calls: [] as string[],
+  /** How many jobs have asked for time and have not said that they are done. */
+  open: 0,
+});
+export const phone = fresh();
+export const newPhone = (): void => void Object.assign(phone, fresh());
+
+const hearing = new Map<GlanceEvent, Set<(said: { json: string | null }) => void>>();
+export const say = (event: GlanceEvent, json: string | null = null): void =>
+  hearing.get(event)?.forEach((hear) => hear({ json }));
+
+async function call(name: string, what = ""): Promise<void> {
+  const all = `${name} ${what}`.trim();
+  phone.calls.push(all);
+  const code = phone.fails.get(all) ?? phone.fails.get(name);
+  if (code) throw Object.assign(new Error(code), { code });
+}
+
+const native: Native = {
+  read: async (what) => (await call("read", what), phone.files.get(what) ?? null),
+  write: async (what, json) => (await call("write", what), void phone.files.set(what, json)),
+  remove: async (what) => (await call("remove", what), void phone.files.delete(what)),
+  actions: async () => {
+    await call("actions");
+    return [...phone.actions].map(([id, one]) => ({ id, ...one }));
+  },
+  noteTry: async (id) => {
+    await call("noteTry");
+    const one = phone.actions.get(id);
+    if (one) phone.actions.set(id, { ...one, triedAt: one.triedAt ?? new Date().toISOString() });
+  },
+  removeAction: async (id) => (await call("removeAction"), void phone.actions.delete(id)),
+  tell: async () => call("tell"),
+  reloadWidgets: async () => call("reloadWidgets"),
+  isUnlocked: async () => (await call("isUnlocked"), true),
+  beginTime: async () => (await call("beginTime"), ++phone.open),
+  endTime: async () => (await call("endTime"), void phone.open--),
+  watch: async () => (await call("watch"), { isPaired: false, hasApp: false }),
+  sendToWatch: async () => call("sendToWatch"),
+  sendCard: async () => call("sendCard"),
+  drawAgainAt: async (when) => call("drawAgainAt", String(when)),
+  addListener: (event, hear) => {
+    const all = hearing.get(event) ?? new Set();
+    hearing.set(event, all.add(hear));
+    return { remove: () => void all.delete(hear) };
+  },
+};
+
+export const requireOptionalNativeModule = (name: string) =>
+  name === "FamiliaGlance" ? native : null;
