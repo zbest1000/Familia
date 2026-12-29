@@ -14,19 +14,34 @@ import {
 import { isNotFound } from "@familia/sdk";
 import { space } from "@familia/tokens";
 import { useState } from "react";
-import { AccessibilityInfo, Alert, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { turnedOn } from "../../lib/reminders/keep";
 import { zoneHere } from "../../lib/reminders/phone";
-import { momentInWords, nameOf, scheduleInWords } from "../../lib/reminders/words";
+import { nameOf, nextInWords, scheduleInWords, timeAndDays } from "../../lib/reminders/words";
 import { useLocale } from "../../lib/signed-in";
 import { whyNotSurelySaved } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
-import { Button, Card, Empty, Heading, Problem, Screen, Text, useLoad, WhenLoaded } from "../../ui";
+import {
+  Add,
+  Card,
+  Empty,
+  Heading,
+  Part,
+  Problem,
+  Row,
+  Rows,
+  Screen,
+  Switch,
+  Text,
+  useDayInWords,
+  useLoad,
+  WhenLoaded,
+} from "../../ui";
 
-import { OnOff } from "./OnOff";
 import { PhoneLimits, PhoneProblem } from "./ThisPhone";
+import { TimeRow } from "./TimeRow";
 
 import type { ScreenProps } from "../../features/types";
 
@@ -46,8 +61,14 @@ export function RemindersScreen({ route }: ScreenProps<Partial<Tapped>>) {
     t("en", "reminders.loadFailed"),
   );
   return (
-    <Screen intro={t("en", "reminders.phone.intro")}>
-      <Text emphasis="secondary">{t("en", "reminders.phone.private")}</Text>
+    <Screen parts intro={t("en", "phone.care.reminders.intro")} refresh={loaded.refresh}>
+      <View style={styles.card}>
+        {/* Always in sight, also if the reminders can't be loaded. */}
+        <Text strong>{t("en", "phone.care.dontRely")}</Text>
+        <Text variant="bodySmall" emphasis="secondary">
+          {t("en", "reminders.phone.private")}
+        </Text>
+      </View>
       <WhenLoaded of={loaded}>
         {(data) => (
           <Lists
@@ -96,33 +117,52 @@ function Lists({
   const isHere = all.timeZone === zoneHere();
   return (
     <>
+      {all.reminders.some(({ isOn }) => isOn) ? <PhoneProblem /> : null}
       {tapped.local !== null ? (
-        <Card style={{ gap: space.s2 }}>
+        <Card style={styles.card}>
           <Heading>{t("en", "reminders.phone.now")}</Heading>
           {now.map((reminder) => (
-            <Text key={reminder.id}>{nameOf(reminder)}</Text>
+            <Text key={reminder.id} variant="value">
+              {nameOf(reminder)}
+            </Text>
           ))}
           {now.length === 0 ? <Text>{t("en", "reminders.phone.now.gone")}</Text> : null}
         </Card>
       ) : null}
-      {all.reminders.some(({ isOn }) => isOn) ? <PhoneProblem /> : null}
-
-      <Heading>{t("en", "reminders.mine")}</Heading>
-      {mine.length === 0 ? <Empty text={t("en", "reminders.none")} /> : null}
-      {mine.map((reminder) => (
-        <OwnCard key={reminder.id} {...{ reminder, onChanged }} />
-      ))}
-      <Button label={t("en", "reminders.add")} onPress={() => go.to("NewReminder")} />
-
-      <Heading>{t("en", "reminders.automatic")}</Heading>
-      <Text>{t("en", "reminders.automatic.about")}</Text>
-      {AutomaticReminderKind.options.map((kind) => (
-        <AutomaticCard
-          key={kind}
-          reminder={all.reminders.find((one) => one.kind === kind)}
-          {...{ kind, isHere, onChanged }}
-        />
-      ))}
+      <Part
+        title={t("en", "reminders.mine")}
+        action={
+          <Add
+            label={t("en", "phone.ui.add")}
+            name={t("en", "reminders.add")}
+            onPress={() => go.to("NewReminder")}
+          />
+        }
+      >
+        {mine.length === 0 ? (
+          <Empty text={t("en", "reminders.none")} />
+        ) : (
+          <Rows>
+            {mine.map((reminder) => (
+              <OwnRow key={reminder.id} {...{ reminder, onChanged }} />
+            ))}
+          </Rows>
+        )}
+      </Part>
+      <Part title={t("en", "reminders.automatic")}>
+        <Text variant="bodySmall" emphasis="secondary">
+          {t("en", "reminders.automatic.about")}
+        </Text>
+        <Rows>
+          {AutomaticReminderKind.options.map((kind) => (
+            <AutomaticRow
+              key={kind}
+              reminder={all.reminders.find((one) => one.kind === kind)}
+              {...{ kind, isHere, onChanged }}
+            />
+          ))}
+        </Rows>
+      </Part>
       <PhoneLimits />
     </>
   );
@@ -153,7 +193,8 @@ function useChange(onChanged: (all: Reminders) => void) {
   return { busy, problem, send };
 }
 
-function OwnCard({
+/** One that they made. It leads to its form, and the switch beside it turns it on and off. */
+function OwnRow({
   reminder,
   onChanged,
 }: {
@@ -162,61 +203,42 @@ function OwnCard({
 }) {
   const locale = useLocale();
   const go = useGo();
+  const nextOne = useNext();
   const { busy, problem, send } = useChange(onChanged);
   const { id, schedule, isOn, byEmail } = reminder;
   if (!schedule) return null;
   const title = nameOf(reminder);
-  const when = scheduleInWords(locale, schedule);
-  const name = t("en", "reminders.named", { name: title, schedule: when });
+  const { time, days } = timeAndDays(locale, schedule);
+  const next = nextOne(isOn, isOn ? nextOf(schedule) : null);
+  const email = byEmail ? [t("en", "reminders.phone.byEmail")] : [];
+  // Several can be alike but for their times.
+  const name = t("en", "reminders.named", {
+    name: title,
+    schedule: scheduleInWords(locale, schedule),
+  });
 
   async function turn(on: boolean) {
     if ((await send(() => api.changeReminder(id, { isOn: on }))) && on) await turnedOn();
   }
-  const askToDelete = () =>
-    Alert.alert(t("en", "reminders.delete.title"), t("en", "reminders.delete.about"), [
-      { text: t("en", "reminders.delete.no"), style: "cancel" },
-      {
-        text: t("en", "reminders.delete"),
-        style: "destructive",
-        onPress: () => void send(() => api.deleteReminder(id)),
-      },
-    ]);
-
   return (
-    <Card style={{ gap: space.s2 }}>
-      <Heading level={3}>{title}</Heading>
-      <Text>{when}</Text>
-      <Next isOn={isOn} next={isOn ? nextOf(schedule) : null} />
-      <OnOff
-        label={t("en", "reminders.on")}
-        name={t("en", "reminders.on.label", { name })}
-        {...{ isOn, busy }}
-        onChange={(on) => void turn(on)}
+    <>
+      <TimeRow
+        title={title}
+        time={time}
+        notes={[days, next, ...email]}
+        label={[t("en", "reminders.change.label", { name }), next, ...email].join(", ")}
+        onPress={() => go.to("ChangeReminder", { id })}
+        beside={
+          <Switch hidesLabel label={name} {...{ isOn, busy }} onChange={(on) => void turn(on)} />
+        }
       />
-      {byEmail ? <Text emphasis="secondary">{t("en", "reminders.phone.byEmail")}</Text> : null}
-      <Problem text={problem} />
-      <View style={styles.buttons}>
-        <Button
-          look="second"
-          label={t("en", "reminders.change")}
-          accessibilityLabel={t("en", "reminders.change.label", { name })}
-          disabled={busy}
-          onPress={() => go.to("ChangeReminder", { id })}
-        />
-        <Button
-          look="second"
-          label={t("en", "reminders.delete")}
-          accessibilityLabel={t("en", "reminders.delete.label", { name })}
-          disabled={busy}
-          onPress={askToDelete}
-        />
-      </View>
-    </Card>
+      <WhyNot text={problem} />
+    </>
   );
 }
 
 /** One that takes its times from the records. `reminder` is undefined before it was ever on. */
-function AutomaticCard({
+function AutomaticRow({
   kind,
   reminder,
   isHere,
@@ -228,6 +250,7 @@ function AutomaticCard({
   isHere: boolean;
   onChanged: (all: Reminders) => void;
 }) {
+  const nextOne = useNext();
   const { busy, problem, send } = useChange(onChanged);
   const { isOn = false, byEmail = false, next = null } = reminder ?? {};
   const name = t("en", `reminders.automatic.${kind}`);
@@ -237,33 +260,42 @@ function AutomaticCard({
     if ((await send(() => api.switchAutomaticReminder(input))) && on) await turnedOn();
   }
   return (
-    <Card style={{ gap: space.s2 }}>
-      <Heading level={3}>{name}</Heading>
-      <Text>{t("en", `reminders.automatic.${kind}.about`)}</Text>
-      {isOn && !isHere ? null : <Next isOn={isOn} next={next} />}
-      <OnOff
-        label={t("en", "reminders.on")}
-        name={t("en", "reminders.on.label", { name })}
-        {...{ isOn, busy }}
-        onChange={(on) => void turn(on)}
+    <>
+      <Row
+        title={name}
+        note={[
+          t("en", `reminders.automatic.${kind}.about`),
+          ...(isOn && !isHere ? [] : [nextOne(isOn, next)]),
+          ...(byEmail ? [t("en", "reminders.phone.byEmail")] : []),
+        ]}
+        beside={
+          <Switch hidesLabel label={name} {...{ isOn, busy }} onChange={(on) => void turn(on)} />
+        }
       />
-      {byEmail ? <Text emphasis="secondary">{t("en", "reminders.phone.byEmail")}</Text> : null}
-      <Problem text={problem} />
-    </Card>
+      <WhyNot text={problem} />
+    </>
   );
 }
 
-function Next({ isOn, next }: { isOn: boolean; next: ReminderMoment | null }) {
+/** Why it couldn't be changed, below its row. */
+const WhyNot = ({ text }: { text: string | null }) =>
+  text ? (
+    <View style={styles.problem}>
+      <Problem text={text} />
+    </View>
+  ) : null;
+
+/** When one comes next, or that it is off. */
+function useNext() {
   const locale = useLocale();
-  let text = t("en", "reminders.isOff");
-  if (isOn) {
-    text = next
-      ? t("en", "reminders.next", { when: momentInWords(locale, next) })
-      : t("en", "reminders.noNext");
-  }
-  return <Text emphasis="secondary">{text}</Text>;
+  const dayInWords = useDayInWords();
+  return (isOn: boolean, next: ReminderMoment | null): string => {
+    if (!isOn) return t("en", "reminders.isOff");
+    return next ? nextInWords(locale, dayInWords, next) : t("en", "reminders.noNext");
+  };
 }
 
 const styles = StyleSheet.create({
-  buttons: { flexDirection: "row", flexWrap: "wrap", gap: space.s3 },
+  card: { gap: space.s2 },
+  problem: { paddingHorizontal: space.s4, paddingBottom: space.s3 },
 });

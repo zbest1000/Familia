@@ -15,16 +15,16 @@ import {
   type DateParts,
 } from "@familia/domain";
 import { checkupProblem, isNotFound, type CheckupProblem } from "@familia/sdk";
-import { Text } from "@familia/ui-mobile";
+import { space } from "@familia/tokens";
 import { useRef, type ReactNode } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { whyNotWhole, whyWrongText } from "../../lib/me/fields";
 import { useForm, type Form } from "../../lib/use-form";
-import { Button, DateField, Heading, OneChoice, SaveButton, TextField, useBack } from "../../ui";
+import { Button, DateField, OneChoice, SaveButton, Text, TextField, useBack } from "../../ui";
 
-import { styles } from "./parts";
+import { FormTitle } from "./care-parts";
 
 export type FormProps = {
   /** Takes the list as it is now. */
@@ -111,9 +111,13 @@ function Frame({
   children: ReactNode;
 }) {
   return (
-    <View style={styles.apart}>
-      <Heading level={3}>{t("en", title)}</Heading>
-      {hint ? <Text variant="bodySmall">{t("en", hint)}</Text> : null}
+    <View style={styles.form}>
+      <FormTitle>{t("en", title)}</FormTitle>
+      {hint ? (
+        <Text variant="bodySmall" emphasis="secondary">
+          {t("en", hint)}
+        </Text>
+      ) : null}
       {children}
       <SaveButton form={form} label={t("en", "action.save")} />
       <Button
@@ -163,6 +167,8 @@ export function DoneForm({ checkup, ...props }: FormProps & { checkup: Checkup }
   return (
     <Frame title="checkups.done.title" form={form} onClose={onClose}>
       <DateField
+        name="on"
+        quick
         label={t("en", "checkups.done.date")}
         hint={t("en", "date.hint")}
         value={values.on}
@@ -187,6 +193,7 @@ export function DoneForm({ checkup, ...props }: FormProps & { checkup: Checkup }
         />
       ) : null}
       <DateField
+        name="nextOn"
         label={t("en", "checkups.done.nextTitle")}
         hint={t("en", "checkups.done.nextHint")}
         value={values.nextOn}
@@ -217,15 +224,18 @@ function NextFields({ form }: { form: Form<Values> }) {
   return (
     <>
       <TextField
+        name="interval"
         label={t("en", "checkups.change.interval")}
         hint={t("en", "checkups.change.intervalHint")}
         value={values.interval}
         onChange={(interval) => set({ interval })}
         inputMode="numeric"
+        maxLength={3}
         problem={form.problemOf("interval")}
         disabled={busy}
       />
       <DateField
+        name="nextOn"
         label={t("en", "checkups.change.next")}
         hint={t("en", "checkups.done.nextHint")}
         value={values.nextOn}
@@ -290,6 +300,7 @@ export function AddForm(props: FormProps) {
   return (
     <Frame title="checkups.add.title" hint="checkups.add.hint" form={form} onClose={onClose}>
       <TextField
+        name="name"
         label={t("en", "checkups.add.name")}
         value={form.values.name}
         onChange={(name) => form.set({ name })}
@@ -300,3 +311,5 @@ export function AddForm(props: FormProps) {
     </Frame>
   );
 }
+
+const styles = StyleSheet.create({ form: { gap: space.s5 } });

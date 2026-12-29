@@ -1,8 +1,7 @@
 // The screens under Me to make and change reminders, and to turn them on.
 
 import { FamiliaClient } from "@familia/sdk";
-import { Alert, Linking, Platform } from "react-native";
-import { act } from "react-test-renderer";
+import { Linking, Platform } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { forget } from "../src/lib/reminders/keep";
@@ -15,12 +14,15 @@ import {
   close,
   comeBack,
   field,
+  moved,
   press,
   pressablesWithoutNameOrRoom,
+  setPhone,
   show,
   type,
   words,
 } from "./helpers";
+import { alone } from "./navigation";
 import { phone } from "./notifications";
 
 import type { Reminder, Reminders } from "@familia/domain";
@@ -52,6 +54,7 @@ const one = (some: Partial<Reminder> = {}): Reminder => ({
   ...some,
 });
 const all = (...reminders: Reminder[]): Reminders => ({ timeZone: zone, reminders });
+/** The name of its switch. The row beside it begins with "Change:". */
 const WALK = "Take a walk, Every day at 08:00 and 20:30";
 
 /** The error of the API, as the SDK gives it. */
@@ -60,6 +63,7 @@ async function refusal(status: number, body: object = {}): Promise<unknown> {
   const client = new FamiliaClient({ baseUrl: "http://api.example.com/", fetch });
   return client.deleteReminder("a").catch((err: unknown) => err);
 }
+const DONT_RELY = "Don't rely on it alone for an important medicine.";
 const Screen = ({ local = null, at = zone }: { local?: string | null; at?: string }) => (
   <RemindersScreen route={{ params: { local, zone: at } }} />
 );
@@ -83,17 +87,53 @@ describe("the list", () => {
     await show(<Screen />);
     expect(words()).toContain("You have no reminders yet.");
     for (const name of ["Dose times", "Checkups", "Visits"]) {
-      expect(button(`On: ${name}`).props.accessibilityState.checked).toBe(false);
+      expect(button(name).props.accessibilityState.checked).toBe(false);
     }
     expect(phone.asked).toBe(0);
+    // Nothing has to be opened to read it.
+    expect(words()).toContain(DONT_RELY);
+  });
+
+  it("says between which times one comes again and again, and on which days", async () => {
+    const schedule = {
+      ...{ kind: "every" as const, minutes: 90, from: "09:00", to: "17:00", weekdays: [1, 2] },
+    };
+    api.getReminders.mockResolvedValue(all(one({ schedule })));
+    await show(<Screen />);
+    expect(words()).toMatch(
+      /Take a walk\nEvery 90 minutes\n09:00 to 17:00, Monday and Tuesday\nNext: .+\n/,
+    );
+  });
+
+  it("has room for the largest text", async () => {
+    await setPhone({ width: 360, fontScale: 2 });
+    api.getReminders.mockResolvedValue(all(one()));
+    await show(<Screen />);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    await show(<ReminderFormScreen route={{ params: { id: "a" } }} />);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
 
   it("says what each is and when it comes next", async () => {
     api.getReminders.mockResolvedValue(all(one(), one({ id: "b", kind: "water", isOn: false })));
     await show(<Screen />);
-    expect(words()).toMatch(/Take a walk\nEvery day at 08:00 and 20:30\nNext: .+(08:00|20:30)\n/);
-    expect(words()).toMatch(/Drink water\n.+\nThis reminder is off\./);
+    expect(words()).toMatch(
+      /Take a walk\n08:00 and 20:30\nEvery day\nNext: (Today|Tomorrow) at (08:00|20:30)\n/,
+    );
+    expect(words()).toMatch(/Drink water\n08:00 and 20:30\nEvery day\nThis reminder is off\./);
+    // All of it in one sentence for a screen reader.
+    const said = "Change: Drink water, Every day at 08:00 and 20:30, This reminder is off.";
+    expect(button(said)).toBeTruthy();
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+
+  it("also tells a screen reader that one comes by email", async () => {
+    api.getReminders.mockResolvedValue(all(one({ isOn: false, byEmail: true })));
+    await show(<Screen />);
+    const email =
+      "This one comes by email too. You can change that on the website, under Reminders.";
+    expect(words()).toContain(email);
+    expect(button(`Change: ${WALK}, This reminder is off., ${email}`)).toBeTruthy();
   });
 
   it("can fail, and be loaded again", async () => {
@@ -101,6 +141,7 @@ describe("the list", () => {
     await show(<Screen />);
     expect(words()).toContain("We couldn't load your reminders.");
     expect(words()).not.toContain("You have no reminders yet.");
+    expect(words()).toContain(DONT_RELY);
     await press("Try again");
     expect(words()).toContain("You have no reminders yet.");
   });
@@ -137,9 +178,12 @@ describe("the list", () => {
   it("tells people with Android to open the app after they travelled", async () => {
     const about = "When you travel to another time zone";
     await show(<Screen />);
+    await press("How this phone keeps them");
+    expect(words()).toContain("When you sign out, this phone stops reminding you.");
     expect(words()).not.toContain(about);
     Platform.OS = "android";
     await show(<Screen />);
+    await press("How this phone keeps them");
     expect(words()).toContain(about);
   });
 });
@@ -150,12 +194,12 @@ describe("a switch", () => {
     api.getReminders.mockResolvedValue(all(one({ isOn: false })));
     api.changeReminder.mockResolvedValueOnce(all(one()));
     await show(<Screen />);
-    await press(`On: ${WALK}`);
+    await press(WALK);
     expect(api.changeReminder).toHaveBeenCalledWith("a", { isOn: true });
     expect(phone.asked).toBe(1);
-    expect(button(`On: ${WALK}`).props.accessibilityState.checked).toBe(true);
+    expect(button(WALK).props.accessibilityState.checked).toBe(true);
     api.changeReminder.mockResolvedValueOnce(all(one({ isOn: false })));
-    await press(`On: ${WALK}`);
+    await press(WALK);
     expect(words()).toContain("This reminder is off.");
     expect(phone.asked).toBe(1);
   });
@@ -165,11 +209,11 @@ describe("a switch", () => {
     const dose = one({ id: "d", kind: "dose", schedule: null, next });
     api.switchAutomaticReminder.mockResolvedValue(all(dose));
     await show(<Screen />);
-    await press("On: Dose times");
+    await press("Dose times");
     expect(api.switchAutomaticReminder).toHaveBeenCalledWith({
       ...{ kind: "dose", timeZone: zone, isOn: true },
     });
-    expect(words()).toMatch(/Next: .*2999.* 09:00/);
+    expect(words()).toMatch(/Next: .*2999 at 09:00/);
     expect(api.getReminderPlan).toHaveBeenCalled();
   });
 
@@ -182,9 +226,9 @@ describe("a switch", () => {
       [new TypeError("Network request failed"), "We don't know if this was saved."],
     ] as const) {
       api.changeReminder.mockRejectedValueOnce(err);
-      await press(`On: ${WALK}`);
+      await press(WALK);
       expect(words()).toContain(text);
-      expect(button(`On: ${WALK}`).props.accessibilityState.checked).toBe(true);
+      expect(button(WALK).props.accessibilityState.checked).toBe(true);
     }
   });
 });
@@ -216,6 +260,17 @@ describe("a phone that may not show any", () => {
     expect(words()).not.toContain("Notifications are turned off");
   });
 
+  it("says so if the settings can't be opened", async () => {
+    phone.may = { status: "denied", canAskAgain: false };
+    api.getReminders.mockResolvedValue(all(one()));
+    vi.spyOn(Linking, "openSettings").mockRejectedValueOnce(new Error("no"));
+    await show(<Screen />);
+    // It is above the list.
+    expect(words().split("Your reminders")[0]).toContain("Notifications are turned off");
+    await press("Open the settings");
+    expect(words()).toContain("We couldn't open the settings.");
+  });
+
   it("notices on Android that only the reminders are turned off", async () => {
     Platform.OS = "android";
     phone.channels.push("reminders");
@@ -231,25 +286,37 @@ describe("a phone that may not show any", () => {
     api.changeReminder.mockResolvedValue(all(one()));
     api.getReminderPlan.mockRejectedValueOnce(new TypeError("Network request failed"));
     await show(<Screen />);
-    await press(`On: ${WALK}`);
+    await press(WALK);
     expect(words()).toContain("This phone may still remind you as before your last change.");
     await press("Try again");
     expect(words()).not.toContain("This phone may still remind you");
   });
 });
 
-it("asks before it deletes one", async () => {
-  const asked = vi.spyOn(Alert, "alert");
+it("asks before it deletes one, and says if nobody knows whether it is gone", async () => {
   api.getReminders.mockResolvedValue(all(one()));
-  api.deleteReminder.mockResolvedValue(all());
-  await show(<Screen />);
-  await press(`Delete: ${WALK}`);
+  await show(<ReminderFormScreen route={{ params: { id: "a" } }} />);
+  await press("Delete");
   expect(api.deleteReminder).not.toHaveBeenCalled();
-  const buttons = asked.mock.calls[0]?.[2] ?? [];
-  expect(buttons.map(({ text }) => text)).toEqual(["Keep it", "Delete"]);
-  await act(async () => buttons[1]?.onPress?.());
-  expect(api.deleteReminder).toHaveBeenCalledWith("a");
-  expect(words()).toContain("You have no reminders yet.");
+  expect(words()).toContain("It can't be brought back.");
+  await press("Keep it");
+  expect(api.deleteReminder).not.toHaveBeenCalled();
+  await press("Delete");
+  const went = vi.spyOn(alone, "goBack");
+  for (const [err, text] of [
+    [await refusal(400), "We couldn't remove"],
+    [new TypeError("Network request failed"), "We don't know if it was removed."],
+  ] as const) {
+    api.deleteReminder.mockRejectedValueOnce(err);
+    await press("Delete");
+    expect(words()).toContain(text);
+  }
+  expect(button("Look again")).toBeTruthy();
+  expect(went).not.toHaveBeenCalled();
+  api.deleteReminder.mockResolvedValue(all());
+  await press("Delete");
+  expect(api.deleteReminder).toHaveBeenLastCalledWith("a");
+  expect(went).toHaveBeenCalledOnce();
 });
 
 describe("the form", () => {
@@ -278,7 +345,7 @@ describe("the form", () => {
         schedule: { kind: "times", times: ["08:00", "20:30"], weekdays: [1, 2, 3, 4, 5, 6] },
       },
     });
-    expect(words()).toContain("Take a walk\nEvery day at 08:00 and 20:30");
+    expect(words()).toMatch(/Take a walk\n08:00 and 20:30\nEvery day\nNext: .+/);
   });
 
   it("asks the phone when the first one is saved", async () => {
@@ -310,6 +377,12 @@ describe("the form", () => {
     expect(words()).toContain("Write a time, such as 8:30 AM or 20:30.");
     expect(api.addReminder).not.toHaveBeenCalled();
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    // It goes to the time that is wrong, and not to the first one.
+    await type("Time 1", "8:00");
+    await press("Add another time");
+    await press("Save");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(moved.focused.at(-1)).toBe("Time 2");
   });
 
   it("changes one, and leaves its email as it is", async () => {

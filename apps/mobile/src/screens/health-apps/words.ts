@@ -14,32 +14,41 @@ export function byDay(days: DayNumber[]): { day: string; app: HealthApp; numbers
   return [...all.values()];
 }
 
+/** What stands on one line: the name at the left, and what the phone has at the right. */
+type Line = { name: string; value: string };
+
 function between(
   locale: string,
-  kind: "heart_rate" | "oxygen",
+  type: "heart_rate" | "oxygen",
   low: number | undefined,
   high: number | undefined,
-): string[] {
+): Line[] {
   if (low === undefined || high === undefined) return [];
   const said = (value: number) => value.toLocaleString(locale);
-  return low === high
-    ? [t("en", `healthApps.value.one.${kind}`, { value: said(low) })]
-    : [t("en", `healthApps.value.${kind}`, { low: said(low), high: said(high) })];
+  const key = type === "oxygen" ? "phone.care.oxygen" : "phone.care.heartRate";
+  const value =
+    low === high
+      ? t("en", `${key}.one`, { value: said(low) })
+      : t("en", key, { low: said(low), high: said(high) });
+  return [{ name: t("en", `healthApps.type.${type}`), value }];
 }
 
-export function numbersInWords(locale: string, numbers: Numbers): string[] {
+export function numbersInWords(locale: string, numbers: Numbers): Line[] {
   const { steps, sleep_minutes: slept } = numbers;
   return [
     ...(steps === undefined
       ? []
-      : [t("en", "healthApps.value.steps", { value: steps.toLocaleString(locale) })]),
+      : [{ name: t("en", "healthApps.type.steps"), value: steps.toLocaleString(locale) }]),
     ...(slept === undefined
       ? []
       : [
-          t("en", "healthApps.value.asleep", {
-            hours: Math.floor(slept / 60),
-            minutes: Math.round(slept % 60),
-          }),
+          {
+            name: t("en", "phone.care.asleep"),
+            value: t("en", "phone.care.asleep.value", {
+              hours: Math.floor(slept / 60),
+              minutes: Math.round(slept % 60),
+            }),
+          },
         ]),
     ...between(locale, "heart_rate", numbers.heart_rate_low, numbers.heart_rate_high),
     ...between(locale, "oxygen", numbers.spo2_low, numbers.spo2_high),
