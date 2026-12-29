@@ -103,6 +103,14 @@ describe("signing out", () => {
     expect(session.getAccessToken()).toBeNull();
   });
 
+  it("removes the copy of the emergency card, every part of it", async () => {
+    answer(() => new Response(null, { status: 204 }));
+    store.kept.set("familia.card", "2").set("familia.card.0", "{").set("familia.card.1", "}");
+    await session.bootstrapSession();
+    await session.signOut();
+    expect([...store.kept.keys()].filter((key) => key.startsWith("familia.card"))).toEqual([]);
+  });
+
   it("says whether the API knows", async () => {
     const told = async (reply: (path: string) => Response) => {
       store.kept = new Map([

@@ -236,6 +236,7 @@ function EditCard({ data, reload }: { data: EmergencyCard; reload: () => Promise
       <Part title={t("en", "emergency.edit.about")}>
         <ManyChoices
           label={t("en", "emergency.edit.about")}
+          hidesLabel
           hint={t("en", "emergency.edit.country")}
           choices={[
             { value: "name", label: `${t("en", "emergency.edit.name")}: ${name}` },
@@ -277,6 +278,7 @@ function EditCard({ data, reload }: { data: EmergencyCard; reload: () => Promise
             ) : (
               <ManyChoices
                 label={t("en", title)}
+                hidesLabel
                 choices={all.map((one) => ({ value: one.id, label: labelOf(one) }))}
                 values={all.filter((one) => isOnCard(choice, one)).map(({ id }) => id)}
                 onChange={(on) =>

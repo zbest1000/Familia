@@ -1,0 +1,346 @@
+// The emergency card: on the screen, on the phone without a connection, and behind its code.
+
+import { Alert, BackHandler, Linking, Share } from "react-native";
+import { act } from "react-test-renderer";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { readCardCopy, removeCardCopy, writeCardCopy } from "../src/lib/me/card-copy";
+import { CallNumber } from "../src/screens/me/CallNumber";
+import { EmergencyCodeScreen } from "../src/screens/me/EmergencyCodeScreen";
+import { EmergencyEditScreen } from "../src/screens/me/EmergencyEditScreen";
+import { EmergencyScreen } from "../src/screens/me/EmergencyScreen";
+import { KeptCard } from "../src/screens/me/KeptCard";
+
+import { close, press, pressablesWithoutNameOrRoom, show, type, words } from "./helpers";
+import { DETAILS, offline, refuse } from "./me";
+import { kept } from "./secure-store";
+
+import type { EmergencyView } from "@familia/domain";
+
+const { api, session } = vi.hoisted(() => ({
+  api: {
+    emergencyCard: vi.fn(),
+    previewEmergencyCard: vi.fn(),
+    saveEmergencyCard: vi.fn(),
+    keepEmergencyCard: vi.fn(),
+    shownEmergencyCard: vi.fn(),
+    emergencyLink: vi.fn(),
+    turnOnEmergencyLink: vi.fn(),
+    turnOffEmergencyLink: vi.fn(),
+    startFreshAuth: vi.fn(),
+    confirmFreshAuth: vi.fn(),
+  },
+  session: { userId: "ada" as string | null },
+}));
+vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
+vi.mock("../src/lib/api", () => ({ api, signOut: vi.fn(), getUserId: () => session.userId }));
+
+const CARD: EmergencyView = {
+  name: "Ada",
+  birthDate: null,
+  bloodType: "O+",
+  allergies: [{ name: "Penicillin", reaction: "Rash", severity: "severe", status: "active" }],
+  medications: [],
+  conditions: [],
+  contacts: [{ name: "Björk 🦉", relation: "Friend", phone: "+44 20 7946 0000" }],
+  country: "GB",
+  updatedAt: "2026-05-01T10:00:00.000Z",
+};
+const CHOICE = {
+  showName: true,
+  showBirthDate: false,
+  bloodType: "O+",
+  items: [{ kind: "allergy", id: "pen", sensitive: false }],
+  contacts: CARD.contacts,
+};
+const candidate = (some: object) => ({
+  ...{ kind: "allergy", id: "pen", name: "Penicillin", severity: "severe", status: "active" },
+  ...{ isSensitive: false, createdAt: "2026-01-01T00:00:00.000Z" },
+  ...some,
+});
+const SAVED = {
+  choice: CHOICE,
+  savedAt: CARD.updatedAt,
+  candidates: [candidate({})],
+  toCheck: { total: 0, chosen: 0 },
+  bloodType: null,
+  card: CARD,
+};
+const NONE = { ...SAVED, choice: null, savedAt: null, card: null };
+const opened = vi.spyOn(Linking, "openURL");
+
+beforeEach(() => {
+  vi.stubEnv("EXPO_PUBLIC_ENV", "preview");
+  session.userId = "ada";
+  kept.clear();
+  api.emergencyCard.mockResolvedValue(SAVED);
+});
+afterEach(async () => {
+  await close();
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+});
+
+describe("the number to call", () => {
+  it("opens the phone's own page for the call, and says that no one reviewed the number", async () => {
+    await show(<CallNumber country="GB" />);
+    expect(words()).toContain("Not yet reviewed");
+    await press("Call 999");
+    expect(opened).toHaveBeenCalledExactlyOnceWith("tel:999");
+  });
+
+  it("is in no app for others while nobody has reviewed it", async () => {
+    vi.stubEnv("EXPO_PUBLIC_ENV", "production");
+    await show(<CallNumber country="GB" />);
+    expect(words()).not.toContain("999");
+  });
+
+  it("is that of another country for someone who travels", async () => {
+    await show(<CallNumber country="GB" />);
+    await press("Choose another country, Country you are in: United Kingdom");
+    await type("Find a country", "germ");
+    await press("Germany");
+    await press("Call 112");
+    expect(opened).toHaveBeenLastCalledWith("tel:112");
+  });
+
+  it("can be read where the phone can't make calls", async () => {
+    opened.mockRejectedValueOnce(new Error("no phone"));
+    const said = vi.spyOn(Alert, "alert");
+    await show(<CallNumber country="GB" />);
+    await press("Call 999");
+    expect(said).toHaveBeenCalledWith(expect.any(String), "The number is 999.");
+  });
+});
+
+describe("the card", () => {
+  it("shows what others see, and everything to press has a name and room", async () => {
+    await show(<EmergencyScreen />, DETAILS);
+    for (const text of ["Penicillin", "O+", "Björk 🦉"]) expect(words()).toContain(text);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    expect(words()).not.toMatch(/family/i);
+  });
+
+  it("offers to make one, and keeps nothing on the phone by itself", async () => {
+    api.emergencyCard.mockResolvedValue(NONE);
+    await show(<EmergencyScreen />, DETAILS);
+    expect(words()).toContain("Make your card");
+    expect(words()).not.toContain("Keep it on this phone");
+    expect(kept.size).toBe(0);
+  });
+
+  it("still has the number to call when the card can't be loaded", async () => {
+    api.emergencyCard.mockImplementation(offline);
+    await show(<EmergencyScreen />, DETAILS);
+    expect(words()).toContain("Call 999");
+    api.emergencyCard.mockResolvedValue(SAVED);
+    await press("Try again");
+    expect(words()).toContain("Penicillin");
+  });
+});
+
+describe("the copy on this phone", () => {
+  const keepIt = async () => {
+    api.keepEmergencyCard.mockResolvedValue({ card: CARD });
+    await show(<EmergencyScreen />, DETAILS);
+    await press("Keep it on this phone");
+  };
+
+  it("is only there after they ask, opens without a connection, and can be removed", async () => {
+    await show(<EmergencyScreen />, DETAILS);
+    expect(kept.size).toBe(0);
+    await keepIt();
+    expect(words()).toContain("A copy of your card is on this phone.");
+    expect(await readCardCopy()).toEqual({ owner: "ada", card: CARD });
+
+    api.emergencyCard.mockImplementation(offline);
+    await show(<EmergencyScreen />, DETAILS);
+    expect(words()).toContain("Penicillin");
+    expect(words()).toContain("This is the copy on this phone.");
+    expect(words()).toContain("Call 999");
+
+    api.emergencyCard.mockResolvedValue(SAVED);
+    await show(<EmergencyScreen />, DETAILS);
+    await press("Remove it from this phone");
+    expect(words()).toContain("The copy is gone from this phone.");
+    expect(kept.size).toBe(0);
+  });
+
+  it("asks for a code first when the API wants to know that it is them", async () => {
+    api.keepEmergencyCard.mockImplementationOnce(() =>
+      refuse(403, { error: "fresh_auth_required", methods: ["totp"] }),
+    );
+    await keepIt();
+    expect(kept.size).toBe(0);
+    api.confirmFreshAuth.mockResolvedValue({});
+    await type("Code from your authenticator app", "123456");
+    await press("Confirm");
+    expect(api.confirmFreshAuth).toHaveBeenCalledWith({ method: "totp", code: "123456" });
+    expect((await readCardCopy())?.owner).toBe("ada");
+  });
+
+  it("follows the card, and goes when there is no card any more", async () => {
+    await keepIt();
+    const newer = { ...CARD, bloodType: "A+", updatedAt: "2026-06-01T10:00:00.000Z" };
+    api.emergencyCard.mockResolvedValue({ ...SAVED, card: newer });
+    await show(<EmergencyScreen />, DETAILS);
+    expect((await readCardCopy())?.card).toEqual(newer);
+    api.emergencyCard.mockResolvedValue(NONE);
+    await show(<EmergencyScreen />, DETAILS);
+    expect(kept.size).toBe(0);
+  });
+
+  it("is never shown to the next person, and is gone once they open their card", async () => {
+    await keepIt();
+    session.userId = "bob";
+    await show(<KeptCard />, DETAILS);
+    expect(words().trim()).toBe("");
+    await show(<EmergencyScreen />, { ...DETAILS, id: "bob" });
+    expect(kept.size).toBe(0);
+  });
+
+  it("opens where nothing else can be shown", async () => {
+    await writeCardCopy({ owner: "ada", card: CARD }, () => true);
+    await show(<KeptCard />, DETAILS);
+    expect(words()).not.toContain("Penicillin");
+    await press("Open my emergency card");
+    expect(words()).toContain("Penicillin");
+    await press("Close the card");
+    expect(words()).not.toContain("Penicillin");
+  });
+
+  it("fits in the small parts that a phone takes, also in other alphabets", async () => {
+    const name = "ペニシリン".repeat(30);
+    const long = {
+      ...CARD,
+      allergies: Array.from({ length: 40 }, () => ({ ...CARD.allergies[0]!, name })),
+    };
+    await writeCardCopy({ owner: "ada", card: long }, () => true);
+    expect(kept.size).toBeGreaterThan(10);
+    for (const part of kept.values()) {
+      expect(part.length).toBeLessThanOrEqual(2048);
+      // So a character is a byte.
+      expect([...part].every((one) => one.charCodeAt(0) < 128)).toBe(true);
+    }
+    expect((await readCardCopy())?.card).toEqual(long);
+    await writeCardCopy({ owner: "ada", card: CARD }, () => true);
+    expect((await readCardCopy())?.card).toEqual(CARD);
+    await removeCardCopy();
+    expect(kept.size).toBe(0);
+  });
+
+  it("is not written, or not left there, when they sign out meanwhile", async () => {
+    const copy = { owner: "ada", card: CARD };
+    await expect(writeCardCopy(copy, () => false)).rejects.toThrow();
+    let asked = 0;
+    await expect(writeCardCopy(copy, () => ++asked < 2)).rejects.toThrow();
+    expect(kept.size).toBe(0);
+    // A removal right after a write waits for it.
+    await Promise.all([writeCardCopy(copy, () => true), removeCardCopy()]);
+    expect(kept.size).toBe(0);
+  });
+
+  it("is no card if a part of it is missing", async () => {
+    await writeCardCopy({ owner: "ada", card: CARD }, () => true);
+    kept.set("familia.card.0", "half");
+    expect(await readCardCopy()).toBeNull();
+  });
+});
+
+describe("changing the card", () => {
+  it("shows it as others see it, and saves it only from there", async () => {
+    api.previewEmergencyCard.mockResolvedValue({ card: CARD });
+    api.saveEmergencyCard.mockResolvedValue({ card: CARD });
+    await show(<EmergencyEditScreen />, DETAILS);
+    await press("Add a person");
+    await press("See the card");
+    expect(words()).toContain("Person 2.");
+    expect(api.previewEmergencyCard).not.toHaveBeenCalled();
+    await press("Remove person 2");
+    await press("See the card");
+    expect(api.saveEmergencyCard).not.toHaveBeenCalled();
+    // The Back button of Android goes to the choices, and not away.
+    await act(async () => {
+      expect((BackHandler as unknown as { press: () => boolean }).press()).toBe(true);
+    });
+    expect(words()).toContain("See the card");
+    await press("See the card");
+    await press("Save the card");
+    expect(api.saveEmergencyCard).toHaveBeenCalledExactlyOnceWith({
+      choice: CHOICE,
+      since: SAVED.savedAt,
+    });
+  });
+
+  it("names a sensitive record only after they ask, and asks again before it is on it", async () => {
+    const secret = candidate({ id: "s", name: "Secretol", isSensitive: true });
+    api.emergencyCard.mockResolvedValue({ ...SAVED, candidates: [candidate({}), secret] });
+    api.previewEmergencyCard.mockResolvedValue({ card: CARD });
+    await show(<EmergencyEditScreen />, DETAILS);
+    expect(words()).not.toContain("Secretol");
+    await press("Show the list");
+    await press("Add Secretol to the card");
+    expect(words()).toContain("Put this on your card?");
+    await press("Add to the card");
+    await press("See the card");
+    expect(api.previewEmergencyCard.mock.lastCall?.[0].items).toContainEqual({
+      ...{ kind: "allergy", id: "s", sensitive: true },
+    });
+  });
+
+  it("is not saved over a card that was changed elsewhere", async () => {
+    api.previewEmergencyCard.mockResolvedValue({ card: CARD });
+    api.saveEmergencyCard.mockImplementation(() => refuse(409, { error: "changed_since" }));
+    await show(<EmergencyEditScreen />, DETAILS);
+    await press("See the card");
+    await press("Save the card");
+    expect(words()).not.toContain("Save the card");
+    await press("Load it again");
+    expect(words()).toContain("See the card");
+  });
+});
+
+describe("the code", () => {
+  const off = { link: null, openings: [] };
+  const on = { link: { createdAt: CARD.updatedAt }, openings: [CARD.updatedAt] };
+  const url = "https://www.example.com/e#made-up";
+  beforeEach(() => {
+    api.shownEmergencyCard.mockResolvedValue({ card: CARD });
+    api.emergencyLink.mockResolvedValue(off);
+    api.turnOnEmergencyLink.mockImplementation(async () => {
+      api.emergencyLink.mockResolvedValue(on);
+      return { url };
+    });
+  });
+
+  it("is made, shown once and sent, and turned off", async () => {
+    const shared = vi.spyOn(Share, "share");
+    await show(<EmergencyCodeScreen />, DETAILS);
+    await press("Turn the code on");
+    expect(words()).toContain(url);
+    await press("Send or save the link");
+    expect(shared).toHaveBeenCalledWith({ message: url });
+    // It can't be shown again.
+    await show(<EmergencyCodeScreen />, DETAILS);
+    expect(words()).not.toContain(url);
+    await press("Switch the code off");
+    expect(api.turnOffEmergencyLink).not.toHaveBeenCalled();
+    api.emergencyLink.mockResolvedValue(off);
+    api.turnOffEmergencyLink.mockResolvedValue({});
+    await press("Switch the code off");
+    expect(api.turnOffEmergencyLink).toHaveBeenCalledOnce();
+  });
+
+  it("needs a card first", async () => {
+    api.shownEmergencyCard.mockResolvedValue({ card: null });
+    await show(<EmergencyCodeScreen />, DETAILS);
+    expect(words()).toContain("Make your card");
+    expect(words()).not.toContain("Turn the code on");
+  });
+
+  it("says so if that can't be loaded", async () => {
+    api.emergencyLink.mockImplementation(offline);
+    await show(<EmergencyCodeScreen />, DETAILS);
+    expect(words()).toContain("Try again");
+  });
+});

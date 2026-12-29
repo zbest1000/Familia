@@ -245,6 +245,7 @@ export function ProfileScreen() {
         />
         <ManyChoices
           label={t("en", "profile.gender")}
+          hidesLabel
           choices={[{ value: "declined", label: t("en", "profile.ratherNotSayGender") }]}
           values={values.genderDeclined ? ["declined"] : []}
           onChange={(on) =>

@@ -2,11 +2,12 @@ import { t } from "@familia/copy";
 import { byYearAndMonth, findWords, newestFirst, wordsOf } from "@familia/domain";
 import { ink, space } from "@familia/tokens";
 import { Card, Text } from "@familia/ui-mobile";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { useDates } from "../../lib/me/dates";
 import { TIMELINE, type TimelineItem, type TimelineKind } from "../../lib/me/timeline";
+import { useLoad } from "../../lib/use-load";
 import { useGo } from "../../navigation/go";
 import {
   Button,
@@ -25,6 +26,7 @@ import { styles } from "./parts";
 
 /** The rows of each kind, or null if they couldn't be loaded. */
 type Loaded = ReadonlyMap<Kind, TimelineItem[] | null>;
+const NOTHING: Loaded = new Map();
 type Found = TimelineItem & { foundIn: string[] };
 
 /** How many rows are there at first, and how many more each time. */
@@ -37,23 +39,38 @@ const SOME = 100;
 export function TimelineScreen() {
   const dates = useDates();
   const go = useGo();
-  const [loaded, setLoaded] = useState<Loaded>(new Map());
-  const [loading, setLoading] = useState(true);
   const [kind, setKind] = useState<Kind | null>(null);
   const [search, setSearch] = useState("");
+  const [isRetrying, setIsRetrying] = useState(false);
+  /** The last good answer for each kind. */
+  const known = useRef<Loaded>(new Map());
 
-  const load = useCallback(
-    async (kinds: TimelineKind[]) => {
-      setLoading(true);
-      const answers = await Promise.all(
-        kinds.map(async (one) => [one.kind, await one.load(dates).catch(() => null)] as const),
-      );
-      setLoaded((before) => new Map([...before, ...answers]));
-      setLoading(false);
-    },
-    [dates],
-  );
-  useEffect(() => void load(TIMELINE), [load]);
+  async function load(kinds: TimelineKind[]): Promise<Loaded> {
+    const answers = await Promise.all(
+      kinds.map(async (one) => {
+        // If it can't be asked again now, what was there stays.
+        const items = await one.load(dates).catch(() => known.current.get(one.kind) ?? null);
+        return [one.kind, items] as const;
+      }),
+    );
+    known.current = new Map([...known.current, ...answers]);
+    return known.current;
+  }
+  /** What "Try again" asks for. All of them when the person comes back to the screen. */
+  const wanted = useRef(TIMELINE);
+  const { data, reload } = useLoad(() => {
+    const kinds = wanted.current;
+    wanted.current = TIMELINE;
+    return load(kinds);
+  });
+  async function onRetry(kinds: TimelineKind[]) {
+    wanted.current = kinds;
+    setIsRetrying(true);
+    await reload();
+    setIsRetrying(false);
+  }
+  const loading = data === null || isRetrying;
+  const loaded: Loaded = data ?? NOTHING;
 
   const missing = TIMELINE.filter((one) => loaded.get(one.kind) === null);
   const all = useMemo(() => [...loaded.values()].flatMap((items) => items ?? []), [loaded]);
@@ -113,7 +130,7 @@ export function TimelineScreen() {
           message={t("en", "timeline.loadFailed", {
             kinds: missing.map((one) => t("en", one.title)).join(", "),
           })}
-          onRetry={() => void load(missing)}
+          onRetry={() => void onRetry(missing)}
         />
       ) : null}
       {says ? <Text accessibilityLiveRegion="polite">{says}</Text> : null}

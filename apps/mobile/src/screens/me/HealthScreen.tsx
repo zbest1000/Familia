@@ -1,6 +1,7 @@
 import { t, type CopyKey } from "@familia/copy";
 import {
   isCurrent,
+  isDenied,
   type AnswerKey,
   type FamilyCondition,
   type FamilyHistoryEntry,
@@ -56,10 +57,33 @@ import { AskFirst, Known, Said, styles } from "./parts";
 
 /** How many records there are that "I have none" can't stand beside. */
 type Records = Record<"allergies" | "medications" | "conditions", number>;
-type Health = { profile: HealthProfile; records: Records };
+type Health = {
+  profile: HealthProfile;
+  records: Records;
+  /** Whether there are any records of a kind, also those that are over. */
+  hasAny: Record<keyof Records, boolean>;
+};
 
-const count = (records: { status: string; verificationStatus?: string }[]) =>
-  records.filter(isCurrent).length;
+type Listed = { status: string; verificationStatus?: string };
+const count = (records: Listed[]) => records.filter(isCurrent).length;
+/** Not one that a doctor has ruled out. */
+const isTheirs = (record: Listed) => !isDenied({ verificationStatus: "", ...record });
+
+/** In how many of the seven groups they said something, as the website counts it. */
+export function countAnswered({ profile, hasAny }: Health): number {
+  const { answers, familyHistory } = profile;
+  // eslint-disable-next-line security/detect-object-injection -- our own names
+  const has = (...keys: AnswerKey[]) => keys.some((key) => answers[key] !== undefined);
+  return [
+    has("sexAtBirth", "organs", "heightCm", "weightKg"),
+    hasAny.allergies || has("noAllergies"),
+    hasAny.medications || has("noMedications"),
+    hasAny.conditions || has("noConditions"),
+    has("smoking"),
+    has("hadCancer", "riskGene"),
+    familyHistory.length > 0 || has("familyHistoryNone"),
+  ].filter(Boolean).length;
+}
 
 async function loadHealth(): Promise<Health> {
   const [profile, allergies, medications, conditions] = await Promise.all([
@@ -75,6 +99,11 @@ async function loadHealth(): Promise<Health> {
       medications: count(medications),
       conditions: count(conditions),
     },
+    hasAny: {
+      allergies: allergies.some(isTheirs),
+      medications: medications.some(isTheirs),
+      conditions: conditions.some(isTheirs),
+    },
   };
 }
 
@@ -83,7 +112,10 @@ export function HealthScreen() {
   const { familyEnabled } = useMe();
   const loaded = useLoad(loadHealth, t("en", "health.loadFailed"));
   return (
-    <Screen intro={t("en", "health.intro")}>
+    <Screen>
+      {loaded.data ? (
+        <Text>{t("en", "health.intro", { count: countAnswered(loaded.data) })}</Text>
+      ) : null}
       <Text>{t("en", familyEnabled ? "health.onlyYou" : "health.onlyYou.noFamily")}</Text>
       <Text>{t("en", "health.optional")}</Text>
       <WhenLoaded of={loaded}>
@@ -288,7 +320,10 @@ function AnswerForm({
     // With when it was answered: what was typed over an older answer is never saved over a newer.
     name: `health:${question}:${JSON.stringify(Reflect.get(answers, question) ?? null)}`,
     start,
-    check: (values) => checkAnswer(question, values, me.dateOfBirth),
+    check: (values) =>
+      JSON.stringify(values) === JSON.stringify(start)
+        ? { field: null, message: t("en", "profile.nothingChanged") }
+        : checkAnswer(question, values, me.dateOfBirth),
     save: async (values) => {
       await api.changeHealthProfile(healthChange(question, values, answers));
       // It belongs to the account, which the profile shows.
@@ -321,7 +356,6 @@ function AnswerForm({
 
   return (
     <View style={styles.apart}>
-      <Heading level={3}>{t("en", QUESTIONS[question])}</Heading>
       <Fields question={question} form={form} hasRelatives={familyHistory.length > 0} />
       {isOutdated ? (
         <>
@@ -521,6 +555,7 @@ function NoAnswer({
   return (
     <OneChoice<string>
       label={t("en", label)}
+      hidesLabel
       choices={[DONT_KNOW, RATHER_NOT]}
       value={value}
       onChange={(next) => onChange((next as NoValue | undefined) ?? null)}
@@ -663,6 +698,7 @@ function SmokingFields({ form }: FieldsProps) {
           />
           <ManyChoices<string>
             label={t("en", "health.smoking.stopped")}
+            hidesLabel
             choices={[RATHER_NOT]}
             values={values.stoppedDeclined ? ["declined"] : []}
             onChange={(on) =>

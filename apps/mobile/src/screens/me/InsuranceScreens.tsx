@@ -13,7 +13,7 @@ import { changedSince, insurancePlanProblem, isNotFound } from "@familia/sdk";
 import { Card, Text } from "@familia/ui-mobile";
 import { useState } from "react";
 import { Image, Modal, Pressable, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { api } from "../../lib/api";
 import { callNumber } from "../../lib/me/call";
@@ -358,17 +358,20 @@ function Photo({ planId, side }: { planId: string; side: PlanSide }) {
       </Pressable>
       {/* `onRequestClose` is the Back button of Android. */}
       <Modal visible={isLarge} animationType="none" onRequestClose={() => setIsLarge(false)}>
-        <SafeAreaView style={photo.whole}>
-          <Image
-            source={{ uri: data }}
-            resizeMode="contain"
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={name}
-            style={photo.fill}
-          />
-          <Button label={t("en", "insurance.card.close")} onPress={() => setIsLarge(false)} />
-        </SafeAreaView>
+        {/* A provider of its own: this is another window, with other bars around it. */}
+        <SafeAreaProvider>
+          <SafeAreaView style={photo.whole}>
+            <Image
+              source={{ uri: data }}
+              resizeMode="contain"
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel={name}
+              style={photo.fill}
+            />
+            <Button label={t("en", "insurance.card.close")} onPress={() => setIsLarge(false)} />
+          </SafeAreaView>
+        </SafeAreaProvider>
       </Modal>
     </>
   );

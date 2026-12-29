@@ -478,6 +478,7 @@ function SaveCodes({
       <Problem text={problem} />
       <ManyChoices
         label={t("en", "secondStep.saveTitle")}
+        hidesLabel
         choices={[{ value: "yes", label: t("en", "secondStep.savedThese") }]}
         values={saved ? ["yes"] : []}
         onChange={(on) => onSaved(on.length > 0)}

@@ -301,7 +301,7 @@ export const mobileMe = {
   "phone.open": "Open",
   "phone.startAgain": "Load it again",
   "phone.openSite": "Open {site}",
-  "phone.openSite.failed": "This phone can't open the website.",
+  "phone.openSite.failed": "This phone has no app for that website.",
   "phone.savedShort": "Saved.",
   "phone.changedElsewhere":
     "This was changed somewhere else meanwhile. This shows what is saved now. Look at it and make your change again.",
