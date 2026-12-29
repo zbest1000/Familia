@@ -10,10 +10,14 @@ import { type SavedRecord, textOf, valueOf } from "./kinds.js";
 
 import type { CopyKey } from "@familia/copy";
 
-/** The result of a test with its unit, or null. */
+/**
+ * The result of a test with its unit, or null. Words such as "Negative" have none: beside "Not
+ * enough blood" a unit makes no sense. What has a number anywhere keeps it, also "about 5".
+ */
 export function testValue(record: object): string | null {
   const [value, unit] = [textOf(record, "value").trim(), textOf(record, "unit").trim()];
-  return value ? `${value} ${unit}`.trim() : null;
+  if (!value) return null;
+  return /\d/.test(value) ? `${value} ${unit}`.trim() : value;
 }
 
 /** Null if nothing is known. */

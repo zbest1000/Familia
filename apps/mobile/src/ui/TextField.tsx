@@ -33,6 +33,8 @@ type Props = Pick<
   hint?: string | undefined;
   /** What is wrong with it, below it. */
   problem?: string | null;
+  /** Only the red edge: what is wrong stands somewhere else, for several fields at once. */
+  isWrong?: boolean;
   /** How many lines it shows. More than one: they can write several, and it grows up to 8. */
   lines?: number;
   disabled?: boolean;
@@ -57,6 +59,7 @@ export function TextField({
   onChange,
   hint,
   problem,
+  isWrong = false,
   lines = 1,
   disabled = false,
   name,
@@ -97,7 +100,7 @@ export function TextField({
           }}
           multiline={lines > 1}
           style={[
-            ...fieldLook({ focused: isFocused, wrong: !!problem, disabled }),
+            ...fieldLook({ focused: isFocused, wrong: isWrong || !!problem, disabled }),
             styles.input,
             big && styles.big,
             lines > 1 && {

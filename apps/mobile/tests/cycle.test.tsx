@@ -3,7 +3,7 @@
 
 import { CountryCode } from "@familia/domain";
 import { FamiliaClient } from "@familia/sdk";
-import { AccessibilityInfo, BackHandler } from "react-native";
+import { AccessibilityInfo, BackHandler, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -683,12 +683,25 @@ describe("one day", () => {
     expect(words()).toMatch(
       /Only you see this\.\nDecember 12 isn't saved yet\nOpen it to save it\.\nThere is no estimate/,
     );
+    // The day has a sign of its own, and the month says what it means.
+    const [date] = root().findAll(
+      ({ type, props }) =>
+        String(type) === "Pressable" &&
+        props.accessibilityLabel === "Saturday, December 12, 2026, not saved yet",
+    );
+    const rings = date?.findAll(
+      ({ type, props }) =>
+        String(type) === "View" && StyleSheet.flatten(props.style)?.borderWidth === 1.5,
+    );
+    expect(rings).toHaveLength(1);
+    expect(words()).toContain("Not saved yet");
     await press("Saturday, December 12, 2026, not saved yet");
     expect(isOn("Mood: Happy")).toBe(true);
     // As it was: then there is nothing to save.
     await press("Mood: Happy");
     await back();
     expect(words()).not.toContain("isn't saved yet");
+    expect(words()).not.toContain("Not saved yet");
   });
 
   it("keeps what they chose if it could not be saved, or nobody knows", async () => {

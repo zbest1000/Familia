@@ -36,8 +36,8 @@ import {
   useLargeText,
   WhenLoaded,
   type TagLook,
+  InRows,
 } from "../../ui";
-import { InRows } from "../../ui/Row";
 
 import { AskQuietly, CareFold, Line, SaidHere, useHasDraft, useWhenLeft } from "./care-parts";
 import { AddForm, DoneForm, NextForm, whyRefused } from "./CheckupForms";

@@ -486,6 +486,14 @@ describe("adding one", () => {
     );
     const inHalf = wide.flatMap((half) => half.findAll(({ props }) => props.children === message));
     expect(inHalf).toEqual([]);
+    // Both are red, as it is about both.
+    const red = root().findAll(
+      ({ type, props }) =>
+        String(type) === "TextInput" &&
+        StyleSheet.flatten(props.style).borderColor === colors.alarm,
+    );
+    expect(red.map(({ props }) => props.value)).toEqual(["76", "118"]);
+    expect(root().findAllByType(Wrong)).toHaveLength(1);
     // The page went to it, and says there what is wrong.
     expect(moved.focused).toEqual(["Lower number"]);
     await type("Lower number. " + message, "60");

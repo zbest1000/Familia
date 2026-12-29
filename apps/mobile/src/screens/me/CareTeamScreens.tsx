@@ -17,10 +17,12 @@ import { useDates } from "../../lib/me/dates";
 import { whyWrongText } from "../../lib/me/fields";
 import { changedIn, useCarried, useVersions } from "../../lib/me/versions";
 import { notice } from "../../lib/notice";
+import { inOneLine } from "../../lib/one-line";
 import { sayNext } from "../../lib/say-next";
 import { useForm } from "../../lib/use-form";
 import { useLoad } from "../../lib/use-load";
 import { useGo } from "../../navigation/go";
+import { Removal } from "../../records/Removal";
 import {
   Add,
   Button,
@@ -43,8 +45,6 @@ import {
   TextField,
   WhenLoaded,
 } from "../../ui";
-
-import { RemoveForGood } from "./RemoveForGood";
 
 import type { ScreenProps } from "../../features/types";
 
@@ -93,12 +93,12 @@ function Member({
 }) {
   const go = useGo();
   const who = shownName(name);
-  const about = [isPrimary ? t("en", "careTeam.primary") : null, role, practice].filter(Boolean);
+  const about = [isPrimary && t("en", "careTeam.primary"), role, practice];
   const number = phone ? numberOf(phone) : null;
   return (
     <Row
       title={who}
-      note={about.join(" · ") || undefined}
+      note={inOneLine(about) || undefined}
       onPress={() => go.to("CareTeamMember", { id })}
       beside={
         phone && number ? (
@@ -156,7 +156,7 @@ function Details({ member }: { member: CareTeamMember }) {
     <>
       <Lead
         name={shownName(name)}
-        below={[isPrimary ? t("en", "careTeam.primary") : null, role].filter(Boolean).join(" · ")}
+        below={inOneLine([isPrimary && t("en", "careTeam.primary"), role])}
       />
       {(phone && number) || portal ? (
         <Buttons>
@@ -195,13 +195,16 @@ function Details({ member }: { member: CareTeamMember }) {
           label={t("en", "record.change")}
           onPress={() => go.to("CareTeamEdit", { id })}
         />
-        <RemoveForGood
-          title={t("en", "careTeam.remove.title")}
-          text={t("en", "careTeam.remove.about")}
-          unsure={t("en", "careTeam.remove.unsure")}
-          done={t("en", "phone.help.member.removed")}
+        <Removal
+          words={{
+            title: "careTeam.remove.title",
+            about: "careTeam.remove.about",
+            unsure: "careTeam.remove.unsure",
+            done: "phone.help.member.removed",
+          }}
           remove={() => api.deleteCareTeamMember(id)}
           look={() => api.getCareTeamMember(id)}
+          onGone={go.back}
         />
       </View>
       <Closing>{t("en", "phone.help.added", { date: day(createdAt) })}</Closing>

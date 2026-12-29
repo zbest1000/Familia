@@ -4,7 +4,8 @@ import { useMemo } from "react";
 
 import { api } from "../../lib/api";
 import { useDates } from "../../lib/me/dates";
-import { groupsOf, inOneLine, resultInRow } from "../../lib/me/records";
+import { groupsOf, resultInRow } from "../../lib/me/records";
+import { inOneLine } from "../../lib/one-line";
 import { useLoad } from "../../lib/use-load";
 import { useGo } from "../../navigation/go";
 import { recordRoutes } from "../../records/routes";

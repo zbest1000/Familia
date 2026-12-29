@@ -1,8 +1,9 @@
 import { t } from "@familia/copy";
 import { space } from "@familia/tokens";
-import { useContext, useState, type ComponentProps, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { inOneLine } from "../lib/one-line";
 import {
   Button,
   colorsOf,
@@ -16,9 +17,7 @@ import {
   type Kind,
 } from "../ui";
 import { colors, corners, MOST_WIDE, tagColors } from "../ui/looks";
-import { Around } from "../ui/page";
 
-import { inOneLine } from "./about";
 import { Cover } from "./Cover";
 
 import type { useShown } from "./use-shown";
@@ -40,28 +39,14 @@ type About = {
  */
 export function OnePage({
   done = null,
-  ...page
-}: ComponentProps<typeof Page> & {
-  /** What was just done here and changed the head: the page goes to its top, and says it there. */
-  done?: string | null;
-}) {
-  const around = useContext(Around);
-  // `Screen` says it as it does what was done on the page before, with all of the head in view.
-  const said = (page.shown.isShown ? done : null) ?? around.said ?? null;
-  return (
-    <Around value={{ ...around, said }}>
-      <Page {...page} />
-    </Around>
-  );
-}
-
-function Page({
   about,
   cover,
   isSensitive,
   shown: { isShown, show, hide },
   children,
 }: {
+  /** What was just done here and changed the head: the page goes to its top, and says it there. */
+  done?: string | null;
   about: About;
   cover: Omit<ComponentProps<typeof Cover>, "onShow">;
   isSensitive: boolean;
@@ -87,6 +72,7 @@ function Page({
     <Screen
       head="own"
       resetOn="shown"
+      said={done ?? undefined}
       parts
       top={<Head {...about} onHide={onHide} onEnd={setHeadEnds} />}
       onScroll={(y) => setScrolled(y > headEnds)}

@@ -11,6 +11,8 @@ import {
 } from "@familia/domain";
 import { dateIn, RECORD_FIELDS, textIn, type FieldSpec, type Form } from "@familia/records";
 
+import { inOneLine } from "../lib/one-line";
+
 type Fold = { title: CopyKey; names: string[] };
 
 const NOTES: Fold = { title: "phone.rec.notes", names: ["notes"] };
@@ -85,12 +87,12 @@ export function summaryIn(fields: FieldSpec[], form: Form, locale: string): stri
   });
   const [first] = said;
   if (!first) return undefined;
-  const all = said.map(({ words }) => words).join(" · ");
+  const all = inOneLine(said.map(({ words }) => words));
   if (all.length <= LONG) return all;
   if (said.length === 1) return `${all.slice(0, LONG - 1).trimEnd()}…`;
   // That it ended is never hidden behind a number.
   const ends = said.filter(({ isEnd }) => isEnd).map(({ words }) => words);
-  return [t("en", "phone.rec.filled", { count: said.length }), ...ends].join(" · ");
+  return inOneLine([t("en", "phone.rec.filled", { count: said.length }), ...ends]);
 }
 
 function saidOf(field: FieldSpec, form: Form, locale: string): string | null {

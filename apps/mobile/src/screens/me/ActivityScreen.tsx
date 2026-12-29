@@ -6,6 +6,7 @@ import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { dayOf, wholeDayInWords } from "../../lib/dates";
+import { inOneLine } from "../../lib/one-line";
 import { useLocale, useMe } from "../../lib/signed-in";
 import { useLoad } from "../../lib/use-load";
 import { whyFailed } from "../../lib/why-failed";
@@ -167,11 +168,11 @@ function Group({ activity, entries }: Omit<SameKind<Entry>, "key">) {
   if (entries.length === 1) return <Row title={title} note={newest} />;
   const again = t("en", "phone.acct.again", { count: entries.length });
   return (
-    <Fold title={title} summary={`${newest} · ${again}`}>
+    <Fold title={title} summary={inOneLine([newest, again])}>
       <View style={styles.times}>
         {bySecond(entries.map((one) => timeOf(one, "medium"))).map(({ time, count }, at) => (
           <Text key={at} variant="bodySmall" emphasis="secondary">
-            {count === 1 ? time : `${time} · ${t("en", "phone.acct.times", { count })}`}
+            {inOneLine([time, count > 1 && t("en", "phone.acct.times", { count })])}
           </Text>
         ))}
       </View>

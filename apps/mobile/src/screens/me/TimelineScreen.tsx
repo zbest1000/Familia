@@ -5,8 +5,9 @@ import { useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { useDates } from "../../lib/me/dates";
-import { inOneLine, marksInLine } from "../../lib/me/records";
+import { marksInLine } from "../../lib/me/records";
 import { screenOf, TIMELINE, type TimelineItem, type TimelineKind } from "../../lib/me/timeline";
+import { inOneLine } from "../../lib/one-line";
 import { useLoad } from "../../lib/use-load";
 import { useGo } from "../../navigation/go";
 import {

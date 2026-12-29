@@ -2,7 +2,7 @@ import { t } from "@familia/copy";
 import { useState } from "react";
 import { AccessibilityInfo } from "react-native";
 
-import { inOneLine } from "../../lib/me/records";
+import { inOneLine } from "../../lib/one-line";
 import { sayNext } from "../../lib/say-next";
 import { useGo } from "../../navigation/go";
 import { Button, Saved, Screen, Text, useDayInWords } from "../../ui";

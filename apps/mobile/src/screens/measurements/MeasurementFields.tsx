@@ -95,12 +95,18 @@ function ReadingFields({ fields, set, problemOf, disabled }: Props) {
         </Text>
         <View style={isLarge ? styles.below : styles.beside}>
           <View style={!isLarge && styles.half}>
-            <TextField {...shared("systolic")} inputMode="numeric" next="diastolic" />
+            <TextField
+              {...shared("systolic")}
+              isWrong={ofBoth !== null}
+              inputMode="numeric"
+              next="diastolic"
+            />
           </View>
           <View style={!isLarge && styles.half}>
             <TextField
               {...lower}
               problem={ofBoth ? null : lower.problem}
+              isWrong={ofBoth !== null}
               // The page goes here if they are the wrong way round, and then that is said at once.
               accessibilityLabel={ofBoth ? `${lower.label}. ${ofBoth}` : lower.label}
               inputMode="numeric"

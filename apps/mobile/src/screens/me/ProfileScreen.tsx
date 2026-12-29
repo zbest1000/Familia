@@ -34,7 +34,6 @@ import {
   Foot,
   OneChoice,
   Part,
-  Said,
   SaveFoot,
   Screen,
   Text,
@@ -185,6 +184,7 @@ export function ProfileScreen() {
     return (
       <Screen
         resetOn="facts"
+        said={said ?? undefined}
         action={
           <Button
             look="second"
@@ -198,7 +198,6 @@ export function ProfileScreen() {
           />
         }
       >
-        <Said text={said} />
         <Known me={me} />
       </Screen>
     );

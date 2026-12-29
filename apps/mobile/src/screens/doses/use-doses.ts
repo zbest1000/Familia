@@ -1,8 +1,8 @@
 import { dayOfDose, type DayDose, type DoseState } from "@familia/domain";
 import { useRef, useState, type RefObject } from "react";
 
+import { useHere } from "../../lib/use-here";
 import { useLoad, type Loaded } from "../../ui";
-import { useHere } from "../daily/use-here";
 
 /** What the API has saved about a dose. */
 export type Change =

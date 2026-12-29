@@ -3,12 +3,11 @@ import { isNotFound, isUnauthorized, mayHaveWorked } from "@familia/sdk";
 import { useState } from "react";
 import { AccessibilityInfo } from "react-native";
 
-import { notice } from "../../lib/notice";
-import { sayNext } from "../../lib/say-next";
-import { whyFailed } from "../../lib/why-failed";
-import { AskSheet, Button } from "../../ui";
-
-import { useHere } from "./use-here";
+import { notice } from "../lib/notice";
+import { sayNext } from "../lib/say-next";
+import { useHere } from "../lib/use-here";
+import { whyFailed } from "../lib/why-failed";
+import { AskSheet, Button } from "../ui";
 
 type Words = Record<
   | ("open" | "title" | "about" | "yes" | "no" | "failed" | "unsure" | "notYet" | "done")
@@ -17,25 +16,47 @@ type Words = Record<
   CopyKey
 >;
 
+/** What is said of a record, if the page has no words of its own. Never which one it is. */
+const OF_RECORD: Words = {
+  open: "record.remove",
+  title: "record.removeTitle",
+  about: "record.removeAbout",
+  yes: "record.removeYes",
+  no: "record.removeNo",
+  failed: "record.removeFailed",
+  unsure: "record.removeUnsure",
+  notYet: "record.removeNotYet",
+  done: "left.removal.done",
+  leftFailed: "left.removal.failed",
+  leftUnsure: "left.removal.unsure",
+};
+
 /**
- * Deletes something for good, after a question. If the answer gets lost it looks whether the
- * record is still there, and only says what is certain.
+ * The quiet button below something, that deletes it for good after a question. If the answer gets
+ * lost it looks whether it is still there, and only says what is certain. So it is everywhere.
  */
 export function Removal({
-  words,
+  words: own,
   disabled = false,
   remove,
   look,
+  forget,
+  onAsk,
   onGone,
 }: {
-  words: Words;
+  words?: Partial<Words>;
   disabled?: boolean;
   remove: () => Promise<unknown>;
   /** Loads it. */
   look: () => Promise<unknown>;
+  /** It is gone, also if they have left the page: what they were changing in it has nowhere to go. */
+  forget?: () => void;
+  /** The question opens or closes. */
+  onAsk?: () => void;
   /** Goes to another page, which says that it is done. */
   onGone: () => void;
 }) {
+  const words = { ...OF_RECORD, ...own };
   const [isAsking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -47,6 +68,7 @@ export function Removal({
     setAsking(now);
     setProblem(null);
     setUnsure(false);
+    onAsk?.();
   }
 
   function tell(text: string, unsure: boolean, err?: unknown) {
@@ -61,8 +83,12 @@ export function Removal({
     AccessibilityInfo.announceForAccessibility(text);
   }
   function finish() {
-    if (!isHere()) return;
-    sayNext(t("en", words.done));
+    const done = t("en", words.done);
+    forget?.();
+    if (!isHere()) return AccessibilityInfo.announceForAccessibility(done);
+    // The sheet goes before the page does, or an iPhone would leave it over the next one.
+    setAsking(false);
+    sayNext(done);
     onGone();
   }
 
@@ -107,8 +133,7 @@ export function Removal({
         title={t("en", words.title)}
         text={t("en", words.about)}
         yes={t("en", words.yes)}
-        // It can't be kept any more if it is being deleted.
-        no={t("en", isUnsure ? "action.notNow" : words.no)}
+        no={t("en", words.no)}
         again={
           isUnsure
             ? { label: t("en", "record.lookAgain"), onPress: () => void lookAgain() }

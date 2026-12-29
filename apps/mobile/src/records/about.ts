@@ -24,6 +24,8 @@ import {
   type SavedRecord,
 } from "@familia/records";
 
+import { inOneLine } from "../lib/one-line";
+
 import type { TagLook } from "../ui";
 
 type About = {
@@ -33,9 +35,6 @@ type About = {
   /** A doctor ruled it out, or it is a mistake. That comes before all else about it. */
   isDenied: boolean;
 };
-
-/** Parts of one line. A dot never begins the next one. */
-export const inOneLine = (parts: readonly string[]): string => parts.join("\u00a0· ");
 
 /** The marks are written for the middle of a sentence, and here each stands for itself. */
 const alone = (mark: string): string => mark.charAt(0).toUpperCase() + mark.slice(1);
@@ -94,7 +93,7 @@ export function noteOf(
   const known = kind === "allergies" && tag ? words.slice(1) : words;
   const all = isDenied ? [...marks, ...known] : [...known, ...marks];
   if (isLarge) return linesOf(all);
-  if (!isDenied && all.join(" · ").length <= FITS) return inOneLine(all) || undefined;
+  if (!isDenied && inOneLine(all).length <= FITS) return inOneLine(all) || undefined;
   if (marks.length === 0) return inOneLine(known);
   const lines = [inOneLine(known), inOneLine(marks)];
   return linesOf(isDenied ? lines.reverse() : lines);

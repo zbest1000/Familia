@@ -6,6 +6,7 @@ import { api } from "../../lib/api";
 import { useDrafts } from "../../lib/drafts";
 import { useLocale } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
+import { Removal } from "../../records/Removal";
 import {
   Button,
   Empty,
@@ -18,7 +19,6 @@ import {
   useDayInWords,
   WhenLoaded,
 } from "../../ui";
-import { Removal } from "../daily/Removal";
 import { useSaved } from "../daily/use-saved";
 import { momentInWords } from "../daily/words";
 
@@ -79,11 +79,8 @@ export function OneCheckInScreen({ route }: ScreenProps<{ id: string }>) {
                   disabled={busy}
                   remove={() => api.deleteCheckIn(id)}
                   look={() => api.getCheckIn(id)}
-                  onGone={() => {
-                    // What they were correcting in it has nowhere to go.
-                    forget(draftOf(id));
-                    go.back();
-                  }}
+                  forget={() => forget(draftOf(id))}
+                  onGone={go.back}
                 />
               </View>
             </>

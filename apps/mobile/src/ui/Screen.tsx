@@ -64,6 +64,11 @@ type Props = {
    * an `Empty` of the page has a button, it is not shown.
    */
   action?: ReactNode;
+  /**
+   * What was just done here, for the one line at the top of the page. It takes the place of what was
+   * done on the page before (`sayNext`), and so does null, which says nothing. Undefined leaves it.
+   */
+  said?: string | null | undefined;
   /** Stays below what scrolls, and above the keyboard: `SaveFoot`, or something in a `Foot`. */
   foot?: ReactNode;
   /** When it changes, the page is another one: it begins at the top, and is read from its title. */
@@ -99,6 +104,7 @@ export function Screen({
   kind,
   intro,
   action,
+  said: ofHere,
   foot,
   resetOn,
   refresh,
@@ -122,7 +128,7 @@ export function Screen({
   const kindInHead = head === "page" ? (kind ?? around.kind) : undefined;
   const page = usePageParts(scroll, all, { setFoot, setOffers }, clock, kindInHead);
   useReset(resetOn, scroll, page.title);
-  const said = around.said ?? null;
+  const said = (ofHere === undefined ? around.said : ofHere) ?? null;
   // It stands at the top, and they may have been further down in the list.
   useEffect(() => {
     if (said) scroll.current?.scrollTo({ y: 0, animated: false });

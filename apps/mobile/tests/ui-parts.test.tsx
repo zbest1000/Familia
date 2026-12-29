@@ -49,6 +49,7 @@ import {
   Tag,
   TextField,
   useForm,
+  ICONS,
 } from "../src/ui";
 import { threeTicks } from "../src/ui/LineChart";
 import { tagColors } from "../src/ui/looks";
@@ -308,6 +309,24 @@ describe("what can be pressed", () => {
     expect(styleOf(button("Save"))).not.toHaveProperty("opacity");
   });
 
+  it("a row that acts here has a sign and no arrow, and looks off while it can't be pressed", async () => {
+    const act = vi.fn();
+    const row = (some: object = {}) => (
+      <Row title="Take a photo" icon={ICONS.camera} actsHere onPress={act} {...some} />
+    );
+    await show(row());
+    expect(ofType("Svg")).toHaveLength(1);
+    await press("Take a photo");
+    expect(act).toHaveBeenCalledOnce();
+    await show(row({ disabled: true }));
+    expect(button("Take a photo").props).toMatchObject({
+      ...{ disabled: true, accessibilityState: { disabled: true } },
+    });
+    expect(styleOf(textSaying("Take a photo")).color).toBe(colors.offText);
+    await show(<Row title="Weight" onPress={act} />);
+    expect(ofType("Svg")).toHaveLength(1);
+  });
+
   it("a switch in a row is a button of its own", async () => {
     const [open, change] = [vi.fn(), vi.fn()];
     await show(
@@ -395,6 +414,12 @@ describe("large text", () => {
     const middle = () => textSaying("72 kg").parent?.parent as ReactTestInstance;
     expect(textSaying("A long note").props.numberOfLines).toBe(2);
     expect(styleOf(middle()).flexDirection).toBe("row");
+    // At the right as the rows above and below it, unless it had no room there.
+    expect(styleOf(textSaying("72 kg")).textAlign).toBe("right");
+    await act(async () =>
+      textSaying("72 kg").props.onLayout({ nativeEvent: { layout: { x: 0 } } }),
+    );
+    expect(styleOf(textSaying("72 kg")).textAlign).toBeUndefined();
     await setPhone({ fontScale: 2 });
     expect(textSaying("A long note").props.numberOfLines).toBeUndefined();
     expect(styleOf(middle()).flexDirection).toBe("column");
@@ -886,6 +911,12 @@ describe("a chart", () => {
     expect(high - low).toBeGreaterThanOrEqual(span);
     expect(middle - low).toBeCloseTo(high - middle, 9);
     if (Math.min(...values) >= 0) expect(low).toBeGreaterThanOrEqual(0);
+  });
+
+  it("has lines close to the numbers, at the first round ones that have room for all", () => {
+    expect(threeTicks([150.8, 159.4], 20)).toEqual([150, 160, 170]);
+    expect(threeTicks([67, 76], 20)).toEqual([60, 70, 80]);
+    expect(threeTicks([118, 142])).toEqual([100, 125, 150]);
   });
 
   it("has numbers beside it that can be read if all values are 0", async () => {

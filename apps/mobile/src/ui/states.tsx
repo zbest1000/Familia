@@ -19,12 +19,12 @@ import { Tag, type TagLook } from "./Tag";
 import type { Loaded } from "../lib/use-load";
 
 /** Most answers are there before that, in milliseconds. Then nothing flashes. */
-const SOON = 300;
+export const SOON = 300;
 
 /**
  * Nothing at first, and then still, gray shapes as high as what comes: a list, or a `number` with
- * its chart, `cells` two beside each other, or `lines` with a button below. `bare`: without the shape of a title above, where that
- * is there already. They don't move.
+ * its chart, `cells` two beside each other, or `lines` with a button below. `bare`: without the
+ * shape of a title above, where that is there already. They don't move.
  */
 export function Loading({
   as = "list",
@@ -47,7 +47,12 @@ export function Loading({
     return () => clearTimeout(wait);
   }, [as]);
   // As high as what comes, or the page would jump under their thumb.
-  const high = as === "lines" ? styles.asLines : as === "cells" && styles.asCells;
+  const high =
+    as === "lines"
+      ? styles.asLines
+      : as === "cells"
+        ? styles.asCells
+        : as === "number" && styles.asNumber;
   if (!isSlow) return <View style={[styles.wait, high, room]} />;
   return (
     <View
@@ -57,11 +62,19 @@ export function Loading({
       accessibilityState={{ busy: true }}
       style={[styles.wait, high, room]}
     >
-      {bare ? null : (
-        <View style={[styles.shape, as === "number" ? styles.numberShape : styles.headShape]} />
-      )}
+      {bare || as === "number" ? null : <View style={[styles.shape, styles.headShape]} />}
       {as === "number" ? (
-        <View style={[styles.shape, styles.chartShape]} />
+        <>
+          {/* What it is, the number, and its day. */}
+          <View style={styles.leadShapes}>
+            <View style={[styles.shape, styles.aboutShape]} />
+            <View style={[styles.shape, styles.numberShape]} />
+            <View style={[styles.shape, styles.aboutShape]} />
+          </View>
+          <View style={[styles.shape, styles.unitShape]} />
+          <View style={[styles.shape, isLarge ? styles.largeChartShape : styles.chartShape]} />
+          <View style={[styles.shape, styles.daysShape]} />
+        </>
       ) : as === "cells" && !isLarge ? (
         [0, 1, 2].map((line) => (
           <View key={line} style={styles.cells}>
@@ -284,7 +297,15 @@ const styles = StyleSheet.create({
   headShape: { height: 24, width: "45%" },
   rowShape: { height: 64, borderRadius: corners.card },
   numberShape: { height: 42, width: "35%" },
+  // The lines around it are 24 high, with a little less gray than that.
+  leadShapes: { gap: space.s2, paddingVertical: 2, marginBottom: space.s2 },
+  aboutShape: { height: 20, width: "30%" },
+  // One line with the unit, and the button at its end.
+  unitShape: { height: 20, width: "45%", marginVertical: 14 },
   chartShape: { height: 200, borderRadius: corners.card },
+  largeChartShape: { height: 240, borderRadius: corners.card },
+  daysShape: { height: 16, width: "100%", marginTop: -space.s1 },
+  asNumber: { minHeight: 414 },
   asLines: { minHeight: 264, gap: 0, marginTop: -space.s2 },
   asCells: { minHeight: 312 },
   // With the room around it, as high as one time of the day.

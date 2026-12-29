@@ -3,11 +3,10 @@ import { space } from "@familia/tokens";
 import { useState } from "react";
 import { AccessibilityInfo, Linking, StyleSheet, View } from "react-native";
 
-import { Button, Card, Icon, ICONS, Question, Rows, Text } from "../ui";
+import { Button, Card, Icon, ICONS, Question, Row, Rows, Text } from "../ui";
 import { colors } from "../ui/looks";
 
 import { hasCamera, pick, type Picked, type Way } from "./picked";
-import { PickRow } from "./PickRow";
 
 const WAYS: { way: Way; label: CopyKey; icon: string }[] = [
   { way: "camera", label: "phone.documents.camera", icon: ICONS.camera },
@@ -72,9 +71,10 @@ export function PickFile({
         ) : null}
         <Rows>
           {WAYS.filter(({ way }) => way !== "camera" || hasCamera()).map((one) => (
-            <PickRow
+            <Row
+              actsHere
               key={one.way}
-              label={t("en", one.label)}
+              title={t("en", one.label)}
               icon={one.icon}
               disabled={isOff}
               onPress={() => void onWay(one.way)}

@@ -9,6 +9,9 @@ import { knownInWords } from "@familia/domain";
  */
 const plainSpaces = (text: string) => text.replace(/\s/g, " ").replace(/ (?=[AP]M\b)/gi, "\u00a0");
 
+/** The year never stands alone in the next line. */
+const withYear = (text: string) => text.replace(/ (?=\d{4}\b)/, "\u00a0");
+
 /** "2026-05-14" as "14 May 2026". */
 export const dayInWords = (locale: string, day: string): string => knownInWords(locale, day);
 
@@ -17,7 +20,7 @@ const said = (locale: string, moment: string, how: Intl.DateTimeFormatOptions) =
 
 /** The day and the time of a moment, where the phone is. */
 export const momentInWords = (locale: string, moment: string): string =>
-  said(locale, moment, { dateStyle: "long", timeStyle: "short" });
+  withYear(said(locale, moment, { dateStyle: "long", timeStyle: "short" }));
 
 /** Only the time of it. */
 export const timeInWords = (locale: string, moment: string): string =>
@@ -25,7 +28,7 @@ export const timeInWords = (locale: string, moment: string): string =>
 
 /** Only the day of it. */
 export const dayOfMomentInWords = (locale: string, moment: string): string =>
-  said(locale, moment, { dateStyle: "long" });
+  withYear(said(locale, moment, { dateStyle: "long" }));
 
 /** "08:00" or "2026-03-08T08:00", which is what a clock showed, as "8:00 AM". */
 export const clockInWords = (locale: string, at: string): string =>

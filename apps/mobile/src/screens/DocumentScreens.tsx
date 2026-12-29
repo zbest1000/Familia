@@ -23,9 +23,9 @@ import { AccessibilityInfo, Linking, StyleSheet, View } from "react-native";
 
 import { api } from "../lib/api";
 import { useDrafts } from "../lib/drafts";
+import { inOneLine } from "../lib/one-line";
 import { whyFailed, whyNotSurelySaved } from "../lib/why-failed";
 import { useGo } from "../navigation/go";
-import { inOneLine } from "../records/about";
 import { OnePage } from "../records/OnePage";
 import { asUpload, throwAway, throwAwayAll, titleOf, type Picked } from "../records/picked";
 import { PickFile } from "../records/PickFile";
@@ -122,7 +122,7 @@ function Item({ document }: { document: StoredDocument }) {
  */
 function missingOf(document: StoredDocument): string[] | null {
   const { state, isPartial } = readingOf(document);
-  if (isPartial) return [state, t("en", "vault.savedWhole")];
+  if (isPartial) return [inOneLine([state]), t("en", "vault.savedWhole")];
   return document.extractionState === "extraction_unavailable" ? [state] : null;
 }
 
@@ -183,7 +183,7 @@ function OneDocument({ document, loaded }: { document: StoredDocument; loaded: L
               <Fact name={t("en", "vault.size")} value={fileOf(document)} />
               <Fact
                 name={t("en", "vault.text")}
-                value={HAS_READING.includes(document.extractionState) ? state : null}
+                value={HAS_READING.includes(document.extractionState) ? inOneLine([state]) : null}
                 about={isPartial ? t("en", "vault.savedWhole") : undefined}
               />
               <Fact

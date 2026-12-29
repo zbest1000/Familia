@@ -4,6 +4,7 @@
 import { t, type CopyKey } from "@familia/copy";
 import { CHECK_IN_QUESTIONS, type CheckIn, type CheckInQuestion } from "@familia/domain";
 
+import { inOneLine, withoutDots } from "../../lib/one-line";
 import { whyTooLong } from "../../lib/why-failed";
 
 /** An answer is undefined until the person gives it. 0 is an answer. */
@@ -84,17 +85,16 @@ export function scoreInWords(question: CheckInQuestion, value: number | null | u
   return value === 10 ? `${number} (${t("en", `journal.${question}.high`)})` : number;
 }
 
-/** Between two answers. It stays with the one after it, so that no line ends with a dot. */
-const DOT = " ·\u00a0";
-
 const answersIn = (saved: CheckIn, as: "journal.answer" | "phone.day.short"): string =>
-  CHECK_IN_QUESTIONS.flatMap((question) => {
-    // eslint-disable-next-line security/detect-object-injection -- one of four names
-    const value = saved[question];
-    if (value === null) return [];
-    // A name and its number stay in one line.
-    return [t("en", as, { question: nameOf(question), value }).replace(/ /g, "\u00a0")];
-  }).join(DOT);
+  inOneLine(
+    CHECK_IN_QUESTIONS.map((question) => {
+      // eslint-disable-next-line security/detect-object-injection -- one of four names
+      const value = saved[question];
+      if (value === null) return null;
+      // A name and its number stay in one line.
+      return t("en", as, { question: nameOf(question), value }).replace(/ /g, "\u00a0");
+    }),
+  );
 
 const symptomsIn = ({ symptoms }: CheckIn): string[] => symptoms.map(symptomInWords);
 
@@ -103,22 +103,19 @@ const noteIn = ({ freeText }: CheckIn): string =>
 
 /** The answers in a few words, one kind on each line. What a note says is on its own screen only. */
 export const inShort = (saved: CheckIn): string[] =>
-  [answersIn(saved, "journal.answer"), symptomsIn(saved).join(DOT), noteIn(saved)].filter(Boolean);
+  [answersIn(saved, "journal.answer"), inOneLine(symptomsIn(saved)), noteIn(saved)].filter(Boolean);
 
-/** All of that in one line, as long as it needs. */
-export const inOneLine = (saved: CheckIn): string => inShort(saved).join(DOT);
-
-/** The same for a screen reader, which would name each dot. */
-export const inSpeech = (saved: CheckIn): string => inShort(saved).join(", ").replaceAll(DOT, ", ");
+/**
+ * All of that in one line, as long as it needs, with commas. A dot would stand alone at the end of a
+ * line, and a screen reader would name it.
+ */
+export const inOneSentence = (saved: CheckIn): string => withoutDots(inOneLine(inShort(saved)));
 
 /**
  * For one of many rows: at most two lines, the numbers and then the rest. How far each number can go
  * is on the page of the check-in, and in what a screen reader says.
  */
 export const inRow = (saved: CheckIn): string =>
-  [
-    answersIn(saved, "phone.day.short"),
-    [...symptomsIn(saved), noteIn(saved)].filter(Boolean).join(DOT),
-  ]
+  [answersIn(saved, "phone.day.short"), inOneLine([...symptomsIn(saved), noteIn(saved)])]
     .filter(Boolean)
     .join("\n");

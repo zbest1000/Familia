@@ -40,6 +40,7 @@ import {
   type PlanValues,
 } from "../../lib/me/plan-form";
 import { useCarried, useVersions } from "../../lib/me/versions";
+import { inOneLine } from "../../lib/one-line";
 import { sayNext } from "../../lib/say-next";
 import { useMe } from "../../lib/signed-in";
 import { useForm } from "../../lib/use-form";
@@ -47,6 +48,7 @@ import { useLoad } from "../../lib/use-load";
 import { openWebsite } from "../../lib/website";
 import { whyFailed } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
+import { Removal } from "../../records/Removal";
 import { useShown } from "../../records/use-shown";
 import {
   Add,
@@ -79,8 +81,6 @@ import {
   useLargeText,
   WhenLoaded,
 } from "../../ui";
-
-import { RemoveForGood } from "./RemoveForGood";
 
 import type { ScreenProps } from "../../features/types";
 
@@ -138,9 +138,7 @@ function useTiming({ startsOn, endsOn }: Pick<InsurancePlan, "startsOn" | "endsO
 }
 
 const kindOf = ({ type, isPrimary }: ListedPlan | InsurancePlan) =>
-  [t("en", `insurance.type.${type}`), isPrimary && t("en", "insurance.main")]
-    .filter(Boolean)
-    .join(" · ");
+  inOneLine([t("en", `insurance.type.${type}`), isPrimary && t("en", "insurance.main")]);
 
 /** Wide to high, as the card in a purse. */
 const PURSE = 1.6;
@@ -401,13 +399,15 @@ function OnCard({ plan }: { plan: InsurancePlan }) {
           label={t("en", "insurance.change")}
           onPress={() => go.to("InsuranceEdit", { id })}
         />
-        <RemoveForGood
-          title={t("en", "insurance.removeTitle")}
-          text={t("en", "insurance.removeAbout")}
-          unsure={t("en", "record.removeUnsure")}
-          done={t("en", "phone.help.plan.removed")}
+        <Removal
+          words={{
+            title: "insurance.removeTitle",
+            about: "insurance.removeAbout",
+            done: "phone.help.plan.removed",
+          }}
           remove={() => api.deleteInsurancePlan(id)}
           look={() => api.getInsurancePlan(id)}
+          onGone={go.back}
         />
       </View>
     </>

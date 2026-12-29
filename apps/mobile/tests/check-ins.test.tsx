@@ -404,7 +404,7 @@ describe("after a check-in", () => {
   it("says that it is saved and what they answered, without praise", async () => {
     await save();
     expect(words()).toMatch(
-      /^Your check-in is saved\.\nPain 3 of 10 · Mood 7 of 10 · Headache · With a note\nDone\nCorrect it\nPast check-ins\n$/,
+      /^Your check-in is saved\.\nPain 3 of 10, Mood 7 of 10, Headache, With a note\nDone\nCorrect it\nPast check-ins\n$/,
     );
     expect(moved.scrolledTo).toEqual([0]);
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
@@ -422,10 +422,9 @@ describe("after a check-in", () => {
       ({ type, props }) => String(type) === "Text" && /^Pain/.test(String(props.children)),
     );
     expect(String(answers?.props.children).split(" ")).toEqual([
-      "Pain\u00a03\u00a0of\u00a010",
-      "·\u00a0Mood\u00a07\u00a0of\u00a010",
-      "·\u00a0Headache",
-      ...["·\u00a0With", "a", "note"],
+      "Pain\u00a03\u00a0of\u00a010,",
+      "Mood\u00a07\u00a0of\u00a010,",
+      ...["Headache,", "With", "a", "note"],
     ]);
   });
 

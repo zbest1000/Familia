@@ -147,6 +147,7 @@ export function AskSheet({
   title: string;
   text?: string | undefined;
   yes: string;
+  /** Such as "Keep it". While nobody knows whether it is gone, it says "Not now" in place of that. */
   no: string;
   /** `main` for what can be undone, or only ends something. */
   look?: "danger" | "main";
@@ -169,7 +170,8 @@ export function AskSheet({
       ) : (
         <Button look={look} label={yes} busy={busy} onPress={onYes} />
       )}
-      <Button {...others} label={no} onPress={onNo} />
+      {/* What may be gone already can't be kept. */}
+      <Button {...others} label={again ? t("en", "action.notNow") : no} onPress={onNo} />
     </>
   );
   return (

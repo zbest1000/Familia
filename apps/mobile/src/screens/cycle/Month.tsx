@@ -37,7 +37,14 @@ type Props = {
 };
 
 /** One day, as it is drawn and as it is said. */
-type Shown = { day: string; name: string; marks: string[]; looks: Look[]; hasDot: boolean };
+type Shown = {
+  day: string;
+  name: string;
+  marks: string[];
+  looks: Look[];
+  hasDot: boolean;
+  isUnsaved: boolean;
+};
 
 /**
  * A month in weeks. If the text of the phone is so large that seven days don't fit beside each
@@ -61,12 +68,20 @@ export function Month({ month, onMonth, today, days, estimate, unsaved, onOpen }
     const entry = entries.get(day);
     const looks = looksOf(day, entry, estimate);
     const hasDot = hasNote(entry);
+    const isUnsaved = unsaved.includes(day);
     const marks = marksOf(looks, {
       isToday: day === today,
       hasDot,
-      isUnsaved: unsaved.includes(day),
+      isUnsaved,
     });
-    return { day, name: nameOf(day), marks: marks.map((mark) => t("en", mark)), looks, hasDot };
+    return {
+      day,
+      name: nameOf(day),
+      marks: marks.map((mark) => t("en", mark)),
+      looks,
+      hasDot,
+      isUnsaved,
+    };
   }
   function goTo(next: string) {
     onMonth(next);
@@ -150,6 +165,7 @@ function Days({
               estimated: one.looks.includes("estimatedPeriod"),
               fertile: one.looks.includes("fertile"),
               hasNote: one.hasDot,
+              isUnsaved: one.isUnsaved,
               isToday: one.day === today,
               isToCome: one.day > today,
             }}
@@ -190,13 +206,17 @@ const Sign = ({ look, means }: { look: DayLook; means: CopyKey }) => (
 /** What the signs mean. Only those that are in this month. */
 function Legend({ days, isHere }: { days: readonly Shown[]; isHere: boolean }) {
   const has = (look: Look) => days.some(({ looks }) => looks.includes(look));
-  const hasDots = days.some(({ hasDot }) => hasDot);
-  if (!isHere && !hasDots && days.every(({ looks }) => looks.length === 0)) return null;
+  // One that is not saved has the hollow dot, whatever else it has.
+  const hasDots = days.some(({ hasDot, isUnsaved }) => hasDot && !isUnsaved);
+  const hasHollow = days.some(({ isUnsaved }) => isUnsaved);
+  if (!isHere && !hasDots && !hasHollow && days.every(({ looks }) => looks.length === 0))
+    return null;
   return (
     <View style={styles.legend}>
       {has("period") ? <Sign look={{ period: "alone" }} means="cycle.legend.period" /> : null}
       {isHere ? <Sign look={{ isToday: true }} means="phone.ui.today" /> : null}
       {hasDots ? <Sign look={{ hasNote: true }} means="phone.body.legend.entry" /> : null}
+      {hasHollow ? <Sign look={{ isUnsaved: true }} means="cycle.day.unsaved" /> : null}
       {has("estimatedPeriod") ? (
         <Sign look={{ estimated: true }} means="cycle.legend.estimatedPeriod" />
       ) : null}

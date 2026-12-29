@@ -2,11 +2,10 @@ import { AskSheet, Button } from "../../../ui";
 
 import { useAsk, type Asking } from "./use-ask";
 
-/** A button for something that can't be undone. It asks in a sheet, which is seen at once. */
+/** A quiet button for something that can't be undone. It asks in a sheet, which is seen at once. */
 export function AskFirst({
   open,
   label,
-  look = "second",
   title,
   text,
   yes,
@@ -17,7 +16,6 @@ export function AskFirst({
   open: string;
   /** What a screen reader says for the button, if there are several alike. */
   label?: string;
-  look?: "second" | "quiet";
   title: string;
   /** What happens. */
   text: string;
@@ -28,7 +26,7 @@ export function AskFirst({
   return (
     <>
       <Button
-        look={look}
+        look="quiet"
         label={open}
         {...(label && { accessibilityLabel: label })}
         onPress={ask}

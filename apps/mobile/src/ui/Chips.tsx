@@ -15,6 +15,8 @@ type Shared<V> = Asked & {
   disabled?: boolean;
   /** One on each line, over the whole width. By itself, that is so for up to five long ones. */
   stacked?: boolean;
+  /** They stand in one line with fields to type in, so they are as high as those. */
+  besideFields?: boolean;
 };
 
 /** Longer ones than this are read more easily below each other. */
@@ -43,6 +45,7 @@ export function OneChoice<V extends string | number | boolean>({
           question={shared.label}
           isOn={choice.value === value}
           isStacked={isStacked}
+          isHigh={shared.besideFields}
           disabled={shared.disabled}
           onPress={() => onChange(choice.value === value && !needed ? undefined : choice.value)}
         />
@@ -70,6 +73,7 @@ export function ManyChoices<V extends string | number>({
             question={shared.label}
             isOn={isOn}
             isStacked={isStacked}
+            isHigh={shared.besideFields}
             disabled={shared.disabled}
             onPress={() => onChange(isOn ? others : [...values, choice.value])}
           />
@@ -84,6 +88,7 @@ function Group<V>({
   stacked,
   children,
   disabled: _,
+  besideFields: __,
   ...asked
 }: Shared<V> & { children: (choice: Choice<V>, isStacked: boolean) => ReactNode }) {
   const isStacked =
@@ -103,6 +108,7 @@ function Chip<V>({
   question,
   isOn,
   isStacked,
+  isHigh = false,
   disabled = false,
   onPress,
 }: {
@@ -111,6 +117,7 @@ function Chip<V>({
   question: string;
   isOn: boolean;
   isStacked: boolean;
+  isHigh?: boolean | undefined;
   disabled?: boolean | undefined;
   onPress: () => void;
 }) {
@@ -127,6 +134,7 @@ function Chip<V>({
         isStacked && styles.stacked,
         pressed && styles.pressed,
         isOn && (isStacked ? styles.stackedOn : [styles.on, { paddingHorizontal: sideOf(tick) }]),
+        isHigh && styles.asField,
         disabled && styles.off,
       ]}
     >
@@ -283,6 +291,8 @@ const styles = StyleSheet.create({
     borderColor: colors.chosenEdge,
     backgroundColor: colors.chosen,
   },
+  // As `fieldLook`, whose text has the same size. It grows with the text of the phone in the same way.
+  asField: { minHeight: 52, paddingVertical: space.s3 },
   pressed: { backgroundColor: colors.soft },
   off: { backgroundColor: colors.off, borderColor: colors.off },
   tick: { marginRight: BESIDE_TICK },

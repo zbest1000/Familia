@@ -12,7 +12,6 @@ import { Button, Fold, Foot, Row, Rows, Screen, Text, WhenLoaded } from "../../u
 import { isSavingDay, unsavedDays, useForgetDays } from "./drafts";
 import { EstimateLead, FertileDays, useNearDay } from "./Estimates";
 import { Month } from "./Month";
-import { JustDone } from "./parts/JustDone";
 import { useOnceSaved } from "./parts/use-once-saved";
 import { usePage } from "./parts/use-page";
 import { Settings, TurnOn } from "./Settings";
@@ -43,48 +42,42 @@ export function CycleScreen() {
   }
 
   return (
-    <JustDone page={page}>
-      {/* Another one if it was turned on or off: then it begins at the top. */}
-      <Screen
-        key={`${page.key} ${calendar.data?.on}`}
-        // Without the icon: the month is what they come for, and it should be seen at once.
-        head="compact"
-        intro={t("en", "cycle.private")}
-        parts
-        foot={
-          calendar.data?.on ? (
-            <Foot>
-              <Button
-                label={t("en", "phone.body.addToday")}
-                onPress={() => go.to("CycleDay", { date: todayHere() })}
-              />
-            </Foot>
-          ) : null
-        }
-      >
-        <WhenLoaded of={calendar}>
-          {(data) =>
-            data.on ? (
-              <Calendar calendar={data}>
-                <Settings
-                  calendar={data}
-                  onChanged={reload}
-                  onTurn={onTurn}
-                  onDeleteAll={onDeleteAll}
-                />
-              </Calendar>
-            ) : (
-              <TurnOn
+    <Screen
+      // Another one if it was turned on or off: then it begins at the top.
+      key={`${page.key} ${calendar.data?.on}`}
+      said={page.said}
+      // Without the icon: the month is what they come for, and it should be seen at once.
+      head="compact"
+      intro={t("en", "cycle.private")}
+      parts
+      foot={
+        calendar.data?.on ? (
+          <Foot>
+            <Button
+              label={t("en", "phone.body.addToday")}
+              onPress={() => go.to("CycleDay", { date: todayHere() })}
+            />
+          </Foot>
+        ) : null
+      }
+    >
+      <WhenLoaded of={calendar}>
+        {(data) =>
+          data.on ? (
+            <Calendar calendar={data}>
+              <Settings
                 calendar={data}
                 onChanged={reload}
                 onTurn={onTurn}
                 onDeleteAll={onDeleteAll}
               />
-            )
-          }
-        </WhenLoaded>
-      </Screen>
-    </JustDone>
+            </Calendar>
+          ) : (
+            <TurnOn calendar={data} onChanged={reload} onTurn={onTurn} onDeleteAll={onDeleteAll} />
+          )
+        }
+      </WhenLoaded>
+    </Screen>
   );
 }
 

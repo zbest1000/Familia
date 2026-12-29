@@ -45,7 +45,6 @@ function useChange({ onChanged, onTurn }: Pick<Props, "onChanged" | "onTurn">) {
 function DeleteAll({ onChanged, onDeleteAll }: Pick<Props, "onChanged" | "onDeleteAll">) {
   return (
     <AskFirst
-      look="quiet"
       open={t("en", "cycle.deleteAll")}
       title={t("en", "cycle.deleteAll.title")}
       text={t("en", "cycle.deleteAll.about")}

@@ -7,6 +7,7 @@ import { StyleSheet, View } from "react-native";
 
 import { callNumber } from "../../lib/me/call";
 import { datesIn } from "../../lib/me/dates";
+import { inOneLine } from "../../lib/one-line";
 import { Button, Card, colors, Heading, ICONS, Tag, Text } from "../../ui";
 
 /** Nothing for "active", which is what everyone expects. */
@@ -146,7 +147,7 @@ function Line({
   severe?: string | null;
   details: (string | null)[];
 }) {
-  const more = details.filter(Boolean).join(" · ");
+  const more = inOneLine(details);
   return (
     <View accessible style={styles.line}>
       <View style={styles.name}>

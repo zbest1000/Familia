@@ -28,12 +28,12 @@ export { Heading } from "./Heading";
 export { IntoView } from "./IntoView";
 export { colorsOf, Icon, ICONS, KindIcon, type Kind } from "./Icon";
 export { LineChart, type ChartPoint } from "./LineChart";
-export { colors, corners, looks } from "./looks";
+export { colors, corners, cursor, looks } from "./looks";
 export { plainLabel, readFrom, useFindable, usePage } from "./page";
 export { whichField } from "./which-field";
 export { useKeyboard, useLargeText, useMove, useReduceMotion, useScreenReader } from "./phone";
 export { Notices } from "./Notices";
-export { Row, Rows } from "./Row";
+export { InRows, Row, Rows } from "./Row";
 export { SaveButton, SavedAlready, SaveFoot, useSave } from "./SaveFoot";
 export { Scale } from "./Scale";
 export { Foot, Screen } from "./Screen";
@@ -60,6 +60,7 @@ export {
   Said,
   Saved,
   SettledLine,
+  SOON,
   WhenLoaded,
 } from "./states";
 export { Switch } from "./Switch";

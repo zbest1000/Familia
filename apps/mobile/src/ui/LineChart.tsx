@@ -30,17 +30,20 @@ export function threeTicks(values: readonly number[], leastSpan = 0): [number, n
   const [least, most] = [Math.min(...values), Math.max(...values)];
   // If all of them are 0, there is nothing to go by: 0, 1 and 2, which suit whole numbers too.
   const span = Math.max(most - least, leastSpan, Math.abs(most) / 100) || 2;
-  // In the middle of the drawing, if they hardly differ. No number is below nothing by that.
   const middle = (least + most) / 2;
-  const from = least >= 0 ? Math.max(0, middle - span / 2) : middle - span / 2;
-  const to = Math.max(from + span, most);
   for (let power = Math.floor(Math.log10(span / 2)); ; power++) {
     const steps = STEPS.filter((one) => power >= 0 || !LONGER.includes(one));
     for (const step of steps.map((one) => one * 10 ** power)) {
-      const first = Math.floor(clean(from / step)) * step;
-      if (first + 2 * step >= to - step * 1e-9) {
-        return [clean(first), clean(first + step), clean(first + 2 * step)];
-      }
+      if (2 * step < span - step * 1e-9) continue;
+      // The first line is one of these times the step: all of the values must be between the lines,
+      // and they stand as near to the middle of the drawing as they can.
+      const lowest = Math.ceil(clean(most / step)) - 2;
+      const highest = Math.floor(clean(least / step));
+      const nearest = Math.max(lowest, Math.min(highest, Math.round(clean(middle / step)) - 1));
+      // No number is below nothing if no value is.
+      const first = least >= 0 ? Math.max(0, nearest) : nearest;
+      if (first > highest) continue;
+      return [clean(first * step), clean((first + 1) * step), clean((first + 2) * step)];
     }
   }
 }

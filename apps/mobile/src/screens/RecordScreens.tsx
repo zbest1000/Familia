@@ -304,8 +304,10 @@ function Result({
   rows: Known[];
   children: (rest: Known[]) => ReactNode;
 }) {
-  const value = testValue(record) ? textOf(record, "value").trim() : null;
-  const unit = textOf(record, "unit").trim();
+  const all = testValue(record);
+  const value = all === null ? null : textOf(record, "value").trim();
+  // Only behind a number, as in the lists.
+  const unit = value === null || value === all ? "" : textOf(record, "unit").trim();
   const known = rows.find((row) => row.label === "field.testValue");
   // One that was taken out is a row, which says what it was.
   const lab = rows.filter((row) => LAB.includes(row.label) || (row === known && value === null));

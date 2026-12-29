@@ -5,9 +5,7 @@ import { useState } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
 import { api } from "../lib/api";
-import { Button, LoadFailed, Rows, Text } from "../ui";
-
-import { PickRow } from "./PickRow";
+import { Button, LoadFailed, Row, Rows, Text } from "../ui";
 
 import type { FieldSpec } from "@familia/records";
 
@@ -90,10 +88,11 @@ function Pick({ field, texts, onPick, disabled }: Props) {
       ) : (
         <Rows>
           {likelyFirst(team, field.name).map((member) => (
-            <PickRow
+            <Row
+              actsHere
               key={member.id}
-              label={member.name}
-              note={member.role}
+              title={member.name}
+              note={member.role ?? undefined}
               onPress={() => onChoose(member)}
             />
           ))}

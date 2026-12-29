@@ -243,7 +243,6 @@ function OneDay({
       />
       <Problem text={problem} />
       <AskFirst
-        look="quiet"
         open={t("en", "pregnancy.checkIns.delete")}
         label={t("en", "pregnancy.checkIns.deleteOf", { date })}
         title={t("en", "pregnancy.checkIns.deleteTitle")}

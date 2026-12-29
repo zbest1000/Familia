@@ -10,7 +10,8 @@ import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
-import { inOneLine, marksInLine, measurementMarks } from "../../lib/me/records";
+import { marksInLine, measurementMarks } from "../../lib/me/records";
+import { inOneLine } from "../../lib/one-line";
 import { useGo } from "../../navigation/go";
 import {
   Add,
@@ -23,6 +24,7 @@ import {
   Row,
   Rows,
   Screen,
+  SOON,
   Text,
   useDayInWords,
   useLoad,
@@ -50,9 +52,6 @@ async function load() {
   const all = await api.listMeasurements();
   return { all, height: await loadHeight(all) };
 }
-
-/** As long as `Loading` shows nothing, in milliseconds. */
-const SOON = 300;
 
 /**
  * Whether to show the line of kinds. It is there together with the gray shapes, so that nothing moves

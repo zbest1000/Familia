@@ -2,8 +2,10 @@
 
 import { t } from "@familia/copy";
 import { Linking } from "react-native";
+import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { notice } from "../src/lib/notice";
 import { takeNext } from "../src/lib/say-next";
 import {
   CareTeamEditScreen,
@@ -169,10 +171,34 @@ describe("the care team", () => {
     // The answer was lost, and it is still there: that is not the same as "it failed".
     expect(words()).toContain(t("en", "record.removeNotYet"));
     expect(words()).not.toContain(t("en", "record.removeFailed"));
+    // It may still go, so nobody can promise to keep it.
+    expect(words()).toMatch(/Look again\nRemove it for good\nNot now\n/);
     // The first one worked after all: it is gone.
     await press("Remove it for good");
     expect(back).toHaveBeenCalledOnce();
     expect(takeNext()).toBe("The person or place is removed.");
+  });
+
+  it("says it on the next page if they left before it failed, or nobody knows", async () => {
+    on("getCareTeamMember").mockResolvedValue(DOCTOR);
+    const told = vi.spyOn(notice, "show");
+    let fail: (err: unknown) => void = () => {};
+    const leaveMeanwhile = async () => {
+      on("deleteCareTeamMember").mockImplementation(
+        () => new Promise((_, reject) => (fail = reject)),
+      );
+      await show(<CareTeamMemberScreen {...at("d")} />, DETAILS);
+      await press("Remove");
+      await press("Remove it for good");
+      await close();
+    };
+    await leaveMeanwhile();
+    await act(async () => fail(await refuse(400).catch((err: unknown) => err)));
+    expect(told).toHaveBeenLastCalledWith(t("en", "left.removal.failed"));
+    await leaveMeanwhile();
+    on("getCareTeamMember").mockImplementation(offline);
+    await act(async () => fail(await offline().catch((err: unknown) => err)));
+    expect(told).toHaveBeenLastCalledWith(t("en", "left.removal.unsure"));
   });
 });
 

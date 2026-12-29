@@ -232,7 +232,6 @@ function Day({
               {saved && !busy ? (
                 <AskFirst
                   key={saved.id}
-                  look="quiet"
                   open={t("en", "cycle.day.delete")}
                   title={t("en", "phone.body.deleteDay")}
                   text={t("en", "cycle.day.delete.about")}

@@ -23,6 +23,7 @@ import { useDrafts } from "../../lib/drafts";
 import { useDates } from "../../lib/me/dates";
 import { whyWrongText } from "../../lib/me/fields";
 import { followCard } from "../../lib/me/follow-card";
+import { inOneLine } from "../../lib/one-line";
 import { sayNext } from "../../lib/say-next";
 import { useMe } from "../../lib/signed-in";
 import { useForm } from "../../lib/use-form";
@@ -108,7 +109,7 @@ function labelOf(candidate: EmergencyCandidate): string {
       : status === "paused" || status === "in_remission"
         ? t("en", `record.status.${status}`)
         : null;
-  return [name, severityOf(severity), status_, originOf(candidate)].filter(Boolean).join(" · ");
+  return inOneLine([name, severityOf(severity), status_, originOf(candidate)]);
 }
 
 /** What was said of a record, in place of what was said before. */

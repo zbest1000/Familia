@@ -21,6 +21,8 @@ type Props = {
   note?: string | string[] | undefined;
   /** For the icon in front. Only where the rows are of different kinds. */
   kind?: Kind | undefined;
+  /** One of `ICONS`, for a sign that belongs to no kind of record. */
+  icon?: string | undefined;
   /** At the right. It goes below the title if both don't fit. */
   value?: string | undefined;
   /** The value only says how many there are, and is as quiet as a note. */
@@ -30,6 +32,9 @@ type Props = {
   onPress?: (() => void) | undefined;
   /** `link` for what opens another app. */
   role?: "button" | "link";
+  /** It does something here and opens no page, so it has no arrow. */
+  actsHere?: boolean;
+  disabled?: boolean;
   /** Says so, because it leaves the app. */
   opensWebsite?: boolean;
   /** Something else to press, such as a switch. It is not a part of what the row opens. */
@@ -64,12 +69,15 @@ function Pressed({
   title,
   note,
   kind,
+  icon,
   value,
   isCount = false,
   tag,
   onPress,
   opensWebsite = false,
   role = "button",
+  actsHere = false,
+  disabled = false,
   accessibilityLabel,
   hidesArrow = false,
 }: Omit<Props, "beside"> & { hidesArrow?: boolean }) {
@@ -77,6 +85,8 @@ function Pressed({
   const isVeryLarge = useLargeText(VERY_LARGE);
   const { fontScale } = useWindowDimensions();
   const [isTall, setTall] = useState(false);
+  const [isValueBelow, setValueBelow] = useState(false);
+  const off = disabled ? styles.offWords : undefined;
   const mark = opensWebsite ? t("en", "phone.onWebsite") : null;
   const notes = [note ?? []].flat();
   const name =
@@ -88,6 +98,7 @@ function Pressed({
           <KindIcon kind={kind} size={isVeryLarge ? 36 : 44} />
         </View>
       ) : null}
+      {icon ? <Icon lines={icon} color={disabled ? colors.offText : colors.text} /> : null}
       <View
         onLayout={({ nativeEvent: { layout } }) =>
           setTall(layout.height > TALL * LETTERS.body.lineHeight * fontScale)
@@ -95,7 +106,9 @@ function Pressed({
         style={[styles.middle, isLarge && styles.below]}
       >
         <View style={isLarge ? undefined : [styles.words, notes.length > 0 && styles.withNote]}>
-          <Text strong>{title}</Text>
+          <Text strong {...(off && { style: off })}>
+            {title}
+          </Text>
           {notes.map((one) => (
             <Text
               key={one}
@@ -117,6 +130,10 @@ function Pressed({
           <Text
             variant={isCount ? "bodySmall" : "value"}
             emphasis={isCount ? "secondary" : "primary"}
+            // Its lines end where those of the other rows end, but only beside the words. Where it
+            // has no room there, it begins as they do.
+            onLayout={({ nativeEvent }) => setValueBelow(nativeEvent.layout.x === 0)}
+            {...(!isLarge && !isValueBelow && { style: styles.value })}
           >
             {value}
           </Text>
@@ -142,12 +159,17 @@ function Pressed({
       accessibilityRole={opensWebsite ? "link" : role}
       accessibilityLabel={name}
       accessibilityHint={opensWebsite ? t("en", "phone.onWebsite.hint") : undefined}
+      {...(disabled && { accessibilityState: { disabled }, disabled })}
       onPress={onPress}
       android_ripple={{ color: colors.hairline }}
-      style={({ pressed }) => [look, pressed && Platform.OS === "ios" && styles.pressed]}
+      style={({ pressed }) => [
+        look,
+        icon !== undefined && styles.withSign,
+        (disabled || (pressed && Platform.OS === "ios")) && styles.pressed,
+      ]}
     >
       {inside}
-      {hidesArrow ? null : (
+      {hidesArrow || actsHere ? null : (
         <View style={[isTall && styles.arrowAtTop, isVeryLarge && styles.arrowClose]}>
           <Icon
             lines={opensWebsite ? ICONS.website : ICONS.goOn}
@@ -198,6 +220,10 @@ const styles = StyleSheet.create({
   },
   // At its lower edge, so that it belongs to the words and can be reached.
   besideBelow: { alignSelf: "flex-end", paddingBottom: space.s2 },
+  // A sign has no ground around it, so it needs a little more room than an icon.
+  withSign: { gap: space.s4 },
+  value: { textAlign: "right" },
+  offWords: { color: colors.offText },
   close: { gap: space.s2, paddingHorizontal: space.s3 },
   pressed: { backgroundColor: colors.soft },
   top: { alignSelf: "flex-start" },

@@ -11,15 +11,14 @@ import {
 import { draftKey, formOf, problemOf, valueOf, type SavedRecord } from "@familia/records";
 import { changedSince, isNotFound, mayHaveWorked } from "@familia/sdk";
 import { space } from "@familia/tokens";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, View, type Text as RNText } from "react-native";
 
 import { useDrafts } from "../lib/drafts";
-import { sayNext } from "../lib/say-next";
+import { useHere } from "../lib/use-here";
 import { whyFailed } from "../lib/why-failed";
 import { useGo } from "../navigation/go";
 import {
-  AskSheet,
   Button,
   Buttons,
   Card,
@@ -32,6 +31,7 @@ import {
 } from "../ui";
 
 import { callsFor } from "./calls";
+import { Removal } from "./Removal";
 import { recordRoutes } from "./routes";
 
 const stopIn = (record: SavedRecord): DateParts =>
@@ -66,8 +66,8 @@ export function RecordActions({
   const calls = callsFor(kind);
   const go = useGo();
   const drafts = useDrafts();
-  const [asking, setAsking] = useState<"remove" | "complete" | null>(null);
-  /** What went wrong: said in the question, or above the buttons once that is closed. */
+  const [asking, setAsking] = useState(false);
+  /** What went wrong with that: said in the question, or above the buttons once it is closed. */
   const [outcome, setOutcome] = useState<string | null>(null);
   /** The answer was lost, so what they asked for may have been done, or still be done. */
   const [isUnsure, setUnsure] = useState(false);
@@ -75,16 +75,10 @@ export function RecordActions({
   const [stop, setStop] = useState(() => suggestedStop(record));
   const [wrongStop, setWrongStop] = useState<string | null>(null);
 
-  const isHere = useRef(false);
-  useEffect(() => {
-    isHere.current = true;
-    return () => {
-      isHere.current = false;
-    };
-  }, []);
+  const isHere = useHere();
 
-  function ask(now: typeof asking) {
-    if (now === "complete") setStop(suggestedStop(record));
+  function ask(now: boolean) {
+    if (now) setStop(suggestedStop(record));
     setAsking(now);
     onDone(null);
     setOutcome(null);
@@ -95,7 +89,7 @@ export function RecordActions({
   // Back closes the question. While something is sent it does nothing: nobody would hear of it.
   useBack(() => {
     if (!asking) return false;
-    if (!busy) ask(null);
+    if (!busy) ask(false);
     return true;
   });
 
@@ -113,43 +107,10 @@ export function RecordActions({
     }
   }
 
-  function onRemoved() {
-    // What they were changing in it has nowhere to go.
-    drafts.forget(draftKey(kind, id));
-    const done = t("en", "left.removal.done");
-    if (!isHere.current) return AccessibilityInfo.announceForAccessibility(done);
-    // The sheet goes before the page does, or an iPhone would leave it over the next one.
-    ask(null);
-    // Never which one: others can see the list.
-    sayNext(done);
-    go.back();
-  }
-
-  /** After a lost answer: only "gone" is certain. */
-  async function lookIfRemoved() {
-    const now = await look();
-    if (now === "gone") return onRemoved();
-    tell(now === "unknown" ? "record.removeUnsure" : "record.removeNotYet");
-    setUnsure(true);
-  }
-
-  async function onRemove() {
-    try {
-      await calls.remove(id);
-    } catch (err) {
-      if (mayHaveWorked(err)) return lookIfRemoved();
-      if (!isNotFound(err)) {
-        const failed: CopyKey = "record.removeFailed";
-        return tell(failed, whyFailed(err, t("en", failed)));
-      }
-    }
-    onRemoved();
-  }
-
   /** The screen shows what is saved now, and the question is over. */
   async function onCompleted(message: CopyKey, isDone: boolean) {
     await reload();
-    ask(null);
+    ask(false);
     if (isDone) onDone(t("en", message));
     else tell(message);
   }
@@ -203,10 +164,10 @@ export function RecordActions({
     setBusy(true);
     setOutcome(null);
     await work();
-    if (isHere.current) setBusy(false);
+    if (isHere()) setBusy(false);
   }
 
-  if (asking === "complete") {
+  if (asking) {
     return (
       <Question title={t("en", "record.completeTitle")}>
         <Text>{t("en", `record.completeAbout.${stop.isSaved ? "saved" : "today"}`)}</Text>
@@ -236,7 +197,7 @@ export function RecordActions({
           look="second"
           label={t("en", "action.notNow")}
           disabled={busy}
-          onPress={() => ask(null)}
+          onPress={() => ask(false)}
         />
       </Question>
     );
@@ -245,7 +206,7 @@ export function RecordActions({
   const canComplete = kind === "medications" && ["active", "unknown"].includes(record.status);
   return (
     <View style={styles.actions}>
-      {asking === null ? <Problem text={outcome} /> : null}
+      <Problem text={outcome} />
       <Buttons>
         <Button
           label={t("en", "record.change")}
@@ -255,31 +216,18 @@ export function RecordActions({
           }}
         />
         {canComplete ? (
-          <Button
-            look="second"
-            label={t("en", "record.complete")}
-            onPress={() => ask("complete")}
-          />
+          <Button look="second" label={t("en", "record.complete")} onPress={() => ask(true)} />
         ) : null}
       </Buttons>
-      <Button look="quiet" label={t("en", "record.remove")} onPress={() => ask("remove")} />
-      <AskSheet
-        isOpen={asking === "remove"}
-        // Never the name of the record: it may be a sensitive one.
-        title={t("en", "record.removeTitle")}
-        text={t("en", "record.removeAbout")}
-        yes={t("en", "record.removeYes")}
-        // It can't be kept any more if it is being removed.
-        no={t("en", isUnsure ? "action.notNow" : "record.removeNo")}
-        busy={busy}
-        problem={outcome}
-        again={
-          isUnsure
-            ? { label: t("en", "record.lookAgain"), onPress: () => void run(lookIfRemoved) }
-            : undefined
-        }
-        onYes={() => void run(onRemove)}
-        onNo={() => ask(null)}
+      <Removal
+        remove={() => calls.remove(id)}
+        look={() => calls.get(id)}
+        forget={() => drafts.forget(draftKey(kind, id))}
+        onAsk={() => {
+          onDone(null);
+          setOutcome(null);
+        }}
+        onGone={go.back}
       />
     </View>
   );

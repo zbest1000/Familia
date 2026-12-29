@@ -10,29 +10,25 @@ export function say(text: string): string {
 
 /**
  * For a screen that becomes another one once something is turned on, ended or deleted. The button
- * that did it is gone then, and the person may be far down the old one. With `key` on its
- * `Screen`, it begins at the top again, and says there what was done: put `JustDone` around it.
+ * that did it is gone then, and the person may be far down the old one. With `key` and `said` on its
+ * `Screen`, it begins at the top again, and says there what was done, and nothing older.
  * Once they leave the page, it is no longer news.
  */
 export function usePage() {
   const navigation = useNavigation();
   const [page, setPage] = useState<{
     key: number;
-    said: string | null;
-    /** Something was done here since they came, so what was done on the page before is old. */
-    isNewer: boolean;
-  }>({ key: 0, said: null, isNewer: false });
+    /** Undefined until something is done here: then what was done on the page before is still new. */
+    said: string | null | undefined;
+  }>({ key: 0, said: undefined });
   useEffect(
-    () =>
-      navigation.addListener("blur", () =>
-        setPage(({ key }) => ({ key, said: null, isNewer: false })),
-      ),
+    () => navigation.addListener("blur", () => setPage(({ key }) => ({ key, said: undefined }))),
     [navigation],
   );
   return {
     ...page,
-    turn: (said: string) => setPage(({ key }) => ({ key: key + 1, said, isNewer: true })),
+    turn: (said: string) => setPage(({ key }) => ({ key: key + 1, said })),
     /** For a change that shows by itself: takes the line away, and says nothing. */
-    hush: () => setPage(({ key }) => ({ key, said: null, isNewer: true })),
+    hush: () => setPage(({ key }) => ({ key, said: null })),
   };
 }

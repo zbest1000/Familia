@@ -6,8 +6,8 @@ import { AccessibilityInfo } from "react-native";
 
 import { useDrafts } from "../../lib/drafts";
 import { notice } from "../../lib/notice";
+import { useHere } from "../../lib/use-here";
 import { whyNotSurelySaved } from "../../lib/why-failed";
-import { useHere } from "../daily/use-here";
 
 import type { DosePage } from "./use-doses";
 

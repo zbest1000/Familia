@@ -22,7 +22,7 @@ import {
 } from "../../ui";
 import { timeInWords } from "../daily/words";
 
-import { inRow, inSpeech } from "./answers";
+import { inRow, inOneSentence } from "./answers";
 import { dayOf, loadNewest } from "./load";
 import { Summary } from "./Summary";
 
@@ -112,7 +112,7 @@ function Months({ checkIns }: { checkIns: CheckIn[] }) {
               key={one.id}
               title={title}
               note={inRow(one)}
-              accessibilityLabel={`${title}, ${inSpeech(one)}`}
+              accessibilityLabel={`${title}, ${inOneSentence(one)}`}
               onPress={() => go.to("OneCheckIn", { id: one.id })}
             />
           );

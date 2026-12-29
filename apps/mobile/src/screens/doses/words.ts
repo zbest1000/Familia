@@ -13,6 +13,7 @@ import {
 } from "@familia/domain";
 
 import { countMarked, dueDoses } from "../../lib/home-day";
+import { inOneLine } from "../../lib/one-line";
 import { clockInWords, dayInWords, dayOfMomentInWords } from "../daily/words";
 
 /** Where the phone is, such as "America/New_York". */
@@ -78,11 +79,14 @@ export function shownIn(
 ): { name: string; about: string | null; label: string } {
   if (isSensitive(medication)) {
     const name = t("en", "medications.sensitive");
-    // The year never stands alone in the next line.
-    const date = dayOfMomentInWords(locale, medication.createdAt).replace(/ (?=\d{4}$)/, "\u00a0");
+    const date = dayOfMomentInWords(locale, medication.createdAt);
     const about = t("en", "doses.addedOn", { date });
     return { name, about, label: `${name}, ${about}` };
   }
   const { name, doseText = null, doseValue = null, doseUnit = null, route = null } = medication;
-  return { name, about: doseOf({ doseText, doseValue, doseUnit, route }), label: name };
+  return {
+    name,
+    about: inOneLine([doseOf({ doseText, doseValue, doseUnit, route })]) || null,
+    label: name,
+  };
 }

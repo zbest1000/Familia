@@ -66,8 +66,8 @@ import {
   useLargeText,
   WhenLoaded,
   type Choice,
+  cursor,
 } from "../../ui";
-import { cursor } from "../../ui/looks";
 
 import {
   AskQuietly,

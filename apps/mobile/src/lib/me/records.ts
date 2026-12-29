@@ -10,20 +10,17 @@ import {
   type Measurement,
   type VisitTime,
 } from "@familia/domain";
-import { marksOf, marksOfMeasurement } from "@familia/records";
+import { marksOf, marksOfMeasurement, testValue } from "@familia/records";
 
-export { marksOf };
+import { inOneLine } from "../one-line";
+
+export { marksOf, testValue };
 
 /** What to know before relying on a measurement, and that nobody typed it. */
 export const measurementMarks = (from: Pick<Measurement, "source" | "changedByUser">): string[] => [
   ...(from.source === "wearable" ? [t("en", "phone.num.fromApp")] : []),
   ...marksOfMeasurement(from),
 ];
-
-/**
- * Several things on one line. The dot stays with the words before it, so no line begins with one.
- */
-export const inOneLine = (parts: readonly string[]): string => parts.join("\u00a0· ");
 
 /** The marks of a record, which are written small, on a line of their own. */
 export function marksInLine(marks: readonly string[]): string {
@@ -34,16 +31,6 @@ export function marksInLine(marks: readonly string[]): string {
 /** For a list, where what is so for nearly every one would only stand in the way. */
 export const marksInList = (...of: Parameters<typeof marksOf>): string[] =>
   marksOf(...of).filter((mark) => mark !== t("en", "record.reportedByYou"));
-
-/**
- * The result of a test with its unit, or null. Words such as "Negative" have none: beside "Not
- * enough blood" a unit makes no sense. What has a number anywhere keeps it, also "about 5".
- */
-export function testValue({ value, unit }: { value: string | null; unit: string | null }) {
-  const words = value?.trim();
-  if (!words) return null;
-  return /\d/.test(words) ? `${words} ${unit?.trim() ?? ""}`.trim() : words;
-}
 
 /**
  * A result for a row of a list, exactly as the report has it. `value` is what is seen: the result,

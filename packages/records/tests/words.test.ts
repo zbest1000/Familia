@@ -12,6 +12,7 @@ import {
   rowsOf,
   type SavedRecord,
   summaryOf,
+  testValue,
 } from "../src/index";
 
 import type { StoredDocument } from "@familia/sdk";
@@ -107,4 +108,12 @@ describe("a document in words", () => {
     const titled = { ...NO_DOCUMENT, file: { name: "HIV test.pdf" }, title: "Blood" };
     expect(documentSwitch(titled).on).toBe(false);
   });
+});
+
+it("a result has its unit only if there is a number in it", () => {
+  const unit = "mIU/L";
+  expect(testValue({ value: "5.10", unit })).toBe("5.10 mIU/L");
+  expect(testValue({ value: "About 5", unit })).toBe("About 5 mIU/L");
+  expect(testValue({ value: "Not enough blood", unit })).toBe("Not enough blood");
+  expect(testValue({ value: " ", unit })).toBeNull();
 });

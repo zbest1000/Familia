@@ -65,6 +65,8 @@ export type DayLook = {
   fertile?: boolean;
   /** They wrote something, and not only that. */
   hasNote?: boolean;
+  /** Something of it is not saved. A hollow dot, in place of the one for what they wrote. */
+  isUnsaved?: boolean;
   isToday?: boolean;
   /** Nobody knows yet how it will be, so its number is softer. Not with an estimate for it. */
   isToCome?: boolean;
@@ -110,7 +112,7 @@ export function DayCell({
 }
 
 function Day({ day, look }: { day: number; look: DayLook }) {
-  const { period, isToday = false, hasNote = false, isToCome = false, estimated, fertile } = look;
+  const { period, isToday = false, isToCome = false, estimated, fertile } = look;
   const { sun } = useDaySize();
   const number = (
     <Text
@@ -136,13 +138,22 @@ function Day({ day, look }: { day: number; look: DayLook }) {
       )}
       {/* Always there, so that the numbers of a week stand on one line. */}
       {/* A new one each time: Android forgets the round corners if the ground only comes later. */}
-      <View
-        key={String(hasNote)}
-        style={[styles.dot, hasNote && (period ? styles.dotOnPeriod : styles.dotOn)]}
-      />
+      <Dot key={`${look.hasNote} ${look.isUnsaved}`} look={look} />
     </Signs>
   );
 }
+
+/** Full for something that they wrote, hollow for something that is not saved, or only its place. */
+const Dot = ({ look: { period, hasNote, isUnsaved } }: { look: DayLook }) => (
+  <View
+    style={[
+      styles.dot,
+      isUnsaved
+        ? [styles.hollow, period && styles.hollowOnPeriod]
+        : hasNote && (period ? styles.dotOnPeriod : styles.dotOn),
+    ]}
+  />
+);
 
 /** The ground and the edges of a day. */
 function Signs({
@@ -269,7 +280,7 @@ export function Meaning({ look, text }: { look: DayLook; text: string }) {
     <View style={styles.meaning}>
       <Signs look={look} style={styles.sign}>
         {look.isToday ? <View style={styles.ring} /> : null}
-        {look.hasNote ? <View style={[styles.dot, styles.dotOn]} /> : null}
+        {look.hasNote || look.isUnsaved ? <Dot look={look} /> : null}
       </Signs>
       <Text variant="bodySmall" style={styles.meaningWords}>
         {text}
@@ -311,6 +322,17 @@ const styles = StyleSheet.create({
   dot: { width: 5, height: 5, borderRadius: 3, marginTop: 1 },
   dotOn: { backgroundColor: colors.text },
   dotOnPeriod: { backgroundColor: colors.page },
+  // A little larger, so that it has a hole that can be seen. It takes the same room.
+  hollow: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    marginTop: 0,
+    marginBottom: -1,
+    borderWidth: 1.5,
+    borderColor: colors.text,
+  },
+  hollowOnPeriod: { borderColor: colors.page },
   period: { backgroundColor: PERIOD },
   alone: { borderRadius: ROUND },
   // Without the room beside it, so that the band has no gaps.

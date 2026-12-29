@@ -33,7 +33,6 @@ import {
   WhenLoaded,
 } from "../../ui";
 import { AskFirst } from "../cycle/parts/AskFirst";
-import { JustDone } from "../cycle/parts/JustDone";
 import { goneIsFine, useAsk } from "../cycle/parts/use-ask";
 import { useOnceSaved } from "../cycle/parts/use-once-saved";
 import { say, usePage } from "../cycle/parts/use-page";
@@ -73,30 +72,29 @@ export function PregnancyScreen() {
     onSaved: (said) => void onChange(said),
   });
   return (
-    <JustDone page={page}>
-      <Screen
-        key={page.key}
-        intro={t("en", "phone.body.private")}
-        parts
-        foot={
-          // Only where starting is what the page is for.
-          all.data?.length === 0 ? (
-            <SaveFoot form={start} label={t("en", "pregnancy.start.button")} />
-          ) : null
-        }
-      >
-        <WhenLoaded of={all}>
-          {(list) => <All all={list} start={start} onChange={onChange} reload={all.reload} />}
-        </WhenLoaded>
-        {/* These are words of the app itself. Someone who is worried needs them without a connection too. */}
-        {isMissing ? (
-          <>
-            <IfSomethingWorriesYou />
-            <WarningSigns />
-          </>
-        ) : null}
-      </Screen>
-    </JustDone>
+    <Screen
+      key={page.key}
+      said={page.said}
+      intro={t("en", "phone.body.private")}
+      parts
+      foot={
+        // Only where starting is what the page is for.
+        all.data?.length === 0 ? (
+          <SaveFoot form={start} label={t("en", "pregnancy.start.button")} />
+        ) : null
+      }
+    >
+      <WhenLoaded of={all}>
+        {(list) => <All all={list} start={start} onChange={onChange} reload={all.reload} />}
+      </WhenLoaded>
+      {/* These are words of the app itself. Someone who is worried needs them without a connection too. */}
+      {isMissing ? (
+        <>
+          <IfSomethingWorriesYou />
+          <WarningSigns />
+        </>
+      ) : null}
+    </Screen>
   );
 }
 
@@ -380,7 +378,6 @@ function DeleteAll({
   const { id } = pregnancy;
   return (
     <AskFirst
-      look="quiet"
       open={t("en", "phone.body.delete.open")}
       title={t("en", "phone.body.delete.title")}
       text={t("en", "pregnancy.delete.about")}

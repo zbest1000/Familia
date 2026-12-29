@@ -3,6 +3,7 @@
 import { t } from "@familia/copy";
 import { todayHere, type RecordKind } from "@familia/domain";
 import { RECORD_FIELDS } from "@familia/records";
+import { StyleSheet } from "react-native";
 import { act, type ReactTestInstance } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -892,6 +893,17 @@ describe("a visit", () => {
     expect(body?.startTimePrecision).toBe("time");
   });
 
+  it("has AM and PM as high as the fields beside them", async () => {
+    await show(<MainNavigator />, { country: "US" });
+    await press("Records");
+    await press(VISITS);
+    await time();
+    const highOf = (look: unknown) => StyleSheet.flatten(look as object) as { minHeight?: number };
+    const hour = field("When it is, or when it began: Hour").props.style;
+    const pm = button("When it is, or when it began: AM or PM: PM").props.style({ pressed: false });
+    expect(highOf(pm).minHeight).toBe(highOf(hour).minHeight);
+  });
+
   it("asks for AM or PM where the clock has them", async () => {
     await show(<MainNavigator />, { country: "US" });
     await press("Records");
@@ -1048,7 +1060,7 @@ describe("a lab result", () => {
   const result = (some: object) =>
     record({ id: "7", name: "Test", status: "final", unit: null, value: null, ...some });
 
-  it.each(["5.10", "<0,5", "120/80", "1:40", "Not detected", "≥ 3.0", "1.2.3 (see note)"])(
+  it.each(["5.10", "<0,5", "120/80", "1:40", "≥ 3.0", "1.2.3 (see note)"])(
     "leads with exactly what they typed: %s",
     async (value) => {
       await openOne("results", "lab-results", result({ value, unit: "mg/L" }));
@@ -1060,6 +1072,13 @@ describe("a lab result", () => {
       expect(words().split(value)).toHaveLength(2);
     },
   );
+
+  it.each(["Not detected", "Not enough blood"])("has no unit behind words: %s", async (value) => {
+    await openOne("results", "lab-results", result({ value, unit: "mIU/L" }));
+    expect(words().split("\n")).toContain(value);
+    expect(everything()).toContain(`Result, ${value}`);
+    expect(`${words()}${everything()}`).not.toContain("mIU/L");
+  });
 
   it("has what the lab says as it is, and what it was before", async () => {
     const lab = { referenceRange: "0 to 5", flag: "high", originalValues: { value: "5.0" } };

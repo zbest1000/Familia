@@ -4,27 +4,13 @@ import { api } from "../../lib/api";
 import { useDrafts } from "../../lib/drafts";
 import { sayNext } from "../../lib/say-next";
 import { useGo } from "../../navigation/go";
+import { Removal } from "../../records/Removal";
 import { Empty, Screen, WhenLoaded } from "../../ui";
-import { Removal } from "../daily/Removal";
 import { useSaved } from "../daily/use-saved";
 
 import { draftOf, MeasurementForm } from "./MeasurementForm";
 
 import type { ScreenProps } from "../../features/types";
-
-const REMOVE = {
-  open: "record.remove",
-  title: "measurements.removeTitle",
-  about: "record.removeAbout",
-  yes: "record.removeYes",
-  no: "record.removeNo",
-  failed: "record.removeFailed",
-  unsure: "record.removeUnsure",
-  notYet: "record.removeNotYet",
-  done: "left.removal.done",
-  leftFailed: "left.removal.failed",
-  leftUnsure: "left.removal.unsure",
-} as const;
 
 export function ChangeMeasurementScreen({ route }: ScreenProps<{ id: string }>) {
   const { id } = route.params;
@@ -56,14 +42,12 @@ export function ChangeMeasurementScreen({ route }: ScreenProps<{ id: string }>) 
       below={
         isGone ? null : (
           <Removal
-            words={REMOVE}
+            words={{ title: "measurements.removeTitle" }}
             disabled={busy}
             remove={() => api.deleteMeasurement(id)}
             look={() => api.getMeasurement(id)}
-            onGone={() => {
-              forget(draftOf(id));
-              go.back();
-            }}
+            forget={() => forget(draftOf(id))}
+            onGone={go.back}
           />
         )
       }

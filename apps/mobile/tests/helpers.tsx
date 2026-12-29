@@ -80,7 +80,7 @@ const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve
 
 /** Shows a screen to someone who is signed in, and waits until it has loaded. */
 export async function show(screen: ReactElement, me: Partial<ReadyMe> = {}): Promise<void> {
-  await close();
+  await takeAway();
   await act(async () => {
     shown = create(<SignedInAs me={{ ...ADA, ...me } as ReadyMe}>{screen}</SignedInAs>, {
       createNodeMock,
@@ -89,13 +89,18 @@ export async function show(screen: ReactElement, me: Partial<ReadyMe> = {}): Pro
   await settle();
 }
 
-/** Call it after each test. */
-export async function close(): Promise<void> {
+/** The screen goes away. The phone stays as it is, also for the next screen of the same test. */
+async function takeAway(): Promise<void> {
   await act(async () => shown?.unmount());
   shown = undefined;
   Object.assign(moved, { y: 0, scrolledTo: [], focused: [] });
-  changePhone();
   Keyboard.say("keyboardDidHide");
+}
+
+/** Call it after each test. */
+export async function close(): Promise<void> {
+  await takeAway();
+  changePhone();
   for (const setting of SETTINGS) AccessibilityInfo.say(setting, false);
 }
 
