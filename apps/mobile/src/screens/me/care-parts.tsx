@@ -108,12 +108,8 @@ export function CareFold({
         >
           {kind ? <KindIcon kind={kind} /> : null}
           <View style={styles.words}>
-            <View style={[styles.line, isLarge && styles.stacked]}>
-              <Text strong style={isLarge ? {} : styles.title}>
-                {title}
-              </Text>
-              {tag ? <Tag {...tag} /> : null}
-            </View>
+            <Text strong>{title}</Text>
+            {tag && isLarge ? <Tag {...tag} /> : null}
             {shown ? (
               <Text
                 variant="bodySmall"
@@ -124,6 +120,12 @@ export function CareFold({
               </Text>
             ) : null}
           </View>
+          {/* In the middle, as the arrow, however many lines the name has. */}
+          {tag && !isLarge ? (
+            <View style={styles.tag}>
+              <Tag {...tag} />
+            </View>
+          ) : null}
           {isBeside ? null : (
             <Animated.View
               style={{
@@ -310,15 +312,7 @@ const styles = StyleSheet.create({
   },
   pressed: { backgroundColor: colors.soft },
   words: { flex: 1, gap: 2 },
-  line: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: space.s3,
-    rowGap: space.s1,
-  },
-  stacked: { flexDirection: "column", alignItems: "flex-start" },
-  title: { flexGrow: 1, flexShrink: 1 },
+  tag: { maxWidth: "45%" },
   inside: { gap: space.s4, paddingHorizontal: space.s4, paddingBottom: space.s5 },
   flush: { borderTopWidth: 1, borderTopColor: colors.hairline, backgroundColor: colors.page },
   under: { borderBottomWidth: 1, borderBottomColor: colors.hairline },

@@ -20,6 +20,15 @@ export const phoneCare = {
   "phone.care.noCheckups": "You haven't added a checkup yet.",
   "phone.care.dueNone.others":
     "Nothing here is due now. This doesn't count what is sensitive or hidden below.",
+  "phone.care.dueNone.known": "Nothing that we know of is due now.",
+  "phone.care.dueNone.uncounted": "This doesn't count what is sensitive or hidden below.",
+  "phone.care.needsInfo": "We need an answer first",
+  "phone.care.needsInfo.about": "We don't know yet if these are due.",
+  "phone.care.answerNow": "Answer now",
+  "phone.care.checkup.more": "Dates and changes",
+  "phone.care.checkup.delete": "It's deleted for good, with all its dates. You can't undo this.",
+  "phone.care.clearAnswer": "Take back my answer",
+  "phone.care.clearAnswer.for": "Take back my answer: {question}",
   "phone.care.hidden.sensitive":
     "It is hidden now. You find it below, with your sensitive checkups.",
 
