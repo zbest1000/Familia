@@ -1,6 +1,7 @@
 import { dayOfDose, type DayDose, type DoseState } from "@familia/domain";
-import { useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
+import { outboxNow, useOutbox } from "../../lib/glance/outbox";
 import { useHere } from "../../lib/use-here";
 import { useLoad, type Loaded } from "../../ui";
 
@@ -21,6 +22,8 @@ export type DosePage = {
   onSaved: (change: Change) => void;
   /** Whether the last time that it asked brought no answer. Then a line stands above all doses. */
   isLost: RefObject<boolean>;
+  /** What `settled` of the outbox was when the page was asked for. It knows nothing of later ones. */
+  knows: number;
   /** How often they have touched the page. */
   touches: RefObject<number>;
 };
@@ -63,15 +66,26 @@ export function useDoses<T extends { now: string }>(
 
   const { data, ...loaded } = useLoad(async () => {
     const number = ++asked.current;
+    const knows = outboxNow().settled;
     try {
       const answer = await ask();
       isLost.current = false;
-      return { answer, number };
+      return { answer, number, knows };
     } catch (err) {
       isLost.current = true;
       throw err;
     }
   }, otherwise);
+
+  // Something from a watch or Siri was settled, so the doses may be other ones now.
+  const { settled } = useOutbox();
+  const { refresh } = loaded;
+  const heard = useRef(settled);
+  useEffect(() => {
+    const isNew = settled > heard.current;
+    heard.current = settled;
+    if (isNew) void refresh();
+  }, [settled, refresh]);
 
   const since = data ? changes.filter(({ after }) => after >= data.number) : [];
   const withChanges = (answer: T): T => {
@@ -90,6 +104,7 @@ export function useDoses<T extends { now: string }>(
       const after = asked.current;
       setChanges((all) => [...all, { change, after }]);
     },
+    knows: data?.knows ?? 0,
     isLost,
     touches,
   };

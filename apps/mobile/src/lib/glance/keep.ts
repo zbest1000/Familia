@@ -13,6 +13,7 @@ import { atSignOut, type WhyOver } from "../at-sign-out";
 import { inParts, oneByOne, type InParts } from "../in-parts";
 import { zoneHere } from "../reminders/phone";
 
+import { dropOld, ownerIn } from "./kept-actions";
 import { headOf, makeAllergies, makeDoses, makeGlance, type Asked } from "./make";
 import {
   readSwitches,
@@ -134,19 +135,6 @@ async function dropSettled(owner: string): Promise<void> {
   if (json === null || readGlanceFile(GlanceSettled, json)?.owner === owner) return;
   await phone.remove("settled");
 }
-/**
- * Also of an action that this version can't read otherwise: it is still theirs, and the outbox has
- * to say what became of it. Null if nobody can tell whose it is.
- */
-function ownerIn(json: string): string | null {
-  try {
-    const { owner } = JSON.parse(json) as { owner?: unknown };
-    return typeof owner === "string" ? owner : null;
-  } catch {
-    return null;
-  }
-}
-
 async function wipe(why: WhyOver): Promise<void> {
   const onIPhone = [
     // Without it nothing new is taken from the watch or Siri.
@@ -154,8 +142,10 @@ async function wipe(why: WhyOver): Promise<void> {
     () => phone.remove("doses"),
     () => phone.remove("waiting"),
     // If the session only ended, the same person may come back for what waits, and for what became
-    // of the rest.
-    ...(why === "signedOut" ? [() => phone.remove("settled"), () => dropActions(() => true)] : []),
+    // of the rest. But not for longer than if they were here.
+    ...(why === "signedOut"
+      ? [() => phone.remove("settled"), () => dropActions(() => true)]
+      : [dropOld]),
   ];
   const there = [...(phone.canKeep ? onIPhone : []), ...(hasWidgets() ? [file.remove] : [])];
   await all([
@@ -177,6 +167,11 @@ export function forget(why: WhyOver): Promise<void> {
 }
 atSignOut((_, why) => forget(why));
 
+/** While nobody is signed in: what waits is not kept for longer than if they were. */
+export async function forgetOld(): Promise<void> {
+  if (phone.canKeep) await inTurn(dropOld);
+}
+
 /** From `rest` until the next `refresh`. */
 let isResting = false;
 
@@ -191,7 +186,9 @@ export function rest(): Promise<void> {
   isResting = true;
   return inTurn(async () => {
     if (!hasWidgets()) return;
-    const there = [file.remove, ...(phone.canKeep ? [() => phone.remove("doses")] : [])];
+    // Nothing is sent now, but nothing stays for longer because of that.
+    const onIPhone = [() => phone.remove("doses"), dropOld];
+    const there = [file.remove, ...(phone.canKeep ? onIPhone : [])];
     await all(there).finally(drawAgain);
   });
 }

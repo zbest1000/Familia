@@ -18,8 +18,10 @@ function inWords({ is, went, at }: ToSay, locale: string): string {
   }
   if (went === "unknown") return t("en", "phone.out.sent.unsure");
   if (went === "already") return t("en", "phone.out.sent.already");
-  if (went === "partly" && at) {
-    return t("en", "phone.out.sent.partly", { time: clockInWords(locale, at) });
+  if (went === "partly") {
+    return at
+      ? t("en", "phone.out.sent.partly", { time: clockInWords(locale, at) })
+      : t("en", "phone.out.sent.partly.before");
   }
   return t("en", "phone.out.sent.refused");
 }

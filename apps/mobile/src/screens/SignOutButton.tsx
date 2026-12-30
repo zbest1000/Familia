@@ -2,7 +2,7 @@ import { t } from "@familia/copy";
 import { useState } from "react";
 
 import { signOut } from "../lib/api";
-import { leftToSend } from "../lib/glance/outbox";
+import { leftToSend, type Left } from "../lib/glance/outbox";
 import { notice } from "../lib/notice";
 import { Button } from "../ui/Button";
 import { AskSheet } from "../ui/Sheet";
@@ -10,26 +10,37 @@ import { AskSheet } from "../ui/Sheet";
 /** How long it tries to send what came from a watch or Siri. */
 const TRY_MS = 4000;
 
+/** What they would lose, and what they haven't read. Null if there is nothing to ask. */
+function inWords({ waiting, isUnread }: Left): string | null {
+  const lines = [
+    waiting === null
+      ? t("en", "phone.out.signOut.unsure")
+      : waiting > 0 && t("en", "phone.out.signOut.lost", { count: waiting }),
+    isUnread && t("en", "phone.out.signOut.unread"),
+  ].filter(Boolean);
+  return lines.length > 0 ? lines.join("\n") : null;
+}
+
 /** It can take a few seconds, until the API knows. */
 export function SignOutButton() {
   const [busy, setBusy] = useState(false);
-  /** How many from a watch or Siri would be lost. Not 0 while it asks. */
-  const [left, setLeft] = useState(0);
+  /** What of a watch or Siri would be lost, in words, while it asks. */
+  const [lost, setLost] = useState<string | null>(null);
 
   async function end() {
     setBusy(true);
     const told = await signOut();
     setBusy(false);
-    setLeft(0);
+    setLost(null);
     // Over the sign-in screen, which is there by now.
     if (!told) notice.show(t("en", "phone.ui.signedOutHere"), t("en", "auth.signedOutHereOnly"));
   }
   async function onPress() {
     setBusy(true);
-    const count = await leftToSend(TRY_MS);
-    if (count === 0) return end();
+    const text = inWords(await leftToSend(TRY_MS));
+    if (text === null) return end();
     setBusy(false);
-    setLeft(count);
+    setLost(text);
   }
 
   return (
@@ -42,14 +53,14 @@ export function SignOutButton() {
         onPress={() => void onPress()}
       />
       <AskSheet
-        isOpen={left > 0}
+        isOpen={lost !== null}
         title={t("en", "action.signOut")}
-        text={t("en", "phone.out.signOut.lost", { count: left })}
+        text={lost ?? undefined}
         yes={t("en", "action.signOut")}
         no={t("en", "action.notNow")}
         busy={busy}
         onYes={() => void end()}
-        onNo={() => setLeft(0)}
+        onNo={() => setLost(null)}
       />
     </>
   );

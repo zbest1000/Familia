@@ -285,7 +285,8 @@ const action = (id: number, owner: string) =>
     },
     ...{
       n: id,
-      tappedAt: "2027-01-04T07:05:00.000Z",
+      // Not a fixed day: one that is more than 7 days old goes by itself.
+      tappedAt: new Date().toISOString(),
       timeZone: "Europe/Madrid",
       is: "checkIn",
       pain: 1,

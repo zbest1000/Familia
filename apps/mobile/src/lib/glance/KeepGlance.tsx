@@ -1,10 +1,10 @@
 import { useEffect } from "react";
 import { AppState } from "react-native";
 
-import { on } from "../../../modules/glance";
+import { canKeep, on } from "../../../modules/glance";
 import { onSaved } from "../api";
 
-import { forget, refresh, rest } from "./keep";
+import { forget, forgetOld, refresh, rest } from "./keep";
 
 /**
  * Brings widgets up to date when the app opens or comes back to the front, after each change that is
@@ -50,9 +50,19 @@ export function useRestGlance(cantBeUsed: boolean): void {
   }, [cantBeUsed]);
 }
 
-/** At a start without anyone, also if nobody could tell before who it was. */
+/**
+ * At a start without anyone, also if nobody could tell before who it was. The app can stay open for
+ * days after that, so it looks for what is too old again when it comes to the front.
+ */
 export function useForgetGlance(nobody: boolean): void {
   useEffect(() => {
-    if (nobody) void forget("ended").catch(() => undefined);
+    if (!nobody) return undefined;
+    void forget("ended").catch(() => undefined);
+    // Without the module nothing waits here.
+    if (!canKeep) return undefined;
+    const front = AppState.addEventListener("change", (state) => {
+      if (state === "active") void forgetOld().catch(() => undefined);
+    });
+    return () => front.remove();
   }, [nobody]);
 }

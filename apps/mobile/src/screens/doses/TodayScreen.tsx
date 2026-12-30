@@ -11,7 +11,6 @@ import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { dayOf, wholeDayInWords } from "../../lib/dates";
-import { useOutbox } from "../../lib/glance/outbox";
 import { clockFor } from "../../lib/home-day";
 import { useLocale } from "../../lib/signed-in";
 import { openWebsite } from "../../lib/website";
@@ -67,15 +66,6 @@ export function TodayScreen() {
     asked.current = today;
     void refresh();
   }, [today, refresh]);
-
-  // Something from a watch or Siri was settled, so the doses below may be other ones now.
-  const { settled } = useOutbox();
-  const known = useRef(settled);
-  useEffect(() => {
-    const isNew = settled > known.current;
-    known.current = settled;
-    if (isNew) void refresh();
-  }, [settled, refresh]);
 
   // The phone knows the day also while it loads, and if that fails.
   const intro = [

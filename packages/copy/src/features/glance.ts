@@ -91,6 +91,9 @@ export const glance = {
   "phone.out.sent.refused": "A dose from your watch or Siri wasn't saved. Look at the times below.",
   "phone.out.sent.partly":
     "Some doses of {time} from your watch or Siri were saved, others not. Look at them below.",
+  // More than a week later, when the time is not kept any more
+  "phone.out.sent.partly.before":
+    "Some doses from your watch or Siri were saved, others not. Look at your past doses.",
   "phone.out.sent.already":
     "A dose from your watch or Siri was already marked. Nothing was changed.",
   "phone.out.sent.unsure":
@@ -106,6 +109,10 @@ export const glance = {
   // Signing out, and in again
   "phone.out.signOut.lost":
     "{count} from your watch or Siri not saved yet. If you sign out now, they are lost.",
+  "phone.out.signOut.unsure":
+    "We can't tell if everything from your watch or Siri is saved. If you sign out now, what isn't saved is lost.",
+  "phone.out.signOut.unread":
+    "Something from your watch or Siri may not be saved. To read about it, open Today's medications or your check-in first. If you sign out now, that is gone.",
   "phone.out.signOut.watch": "Doses still on your watch are lost too.",
   "phone.out.signIn.card": `Your emergency card may still be on your watch. To remove it, open ${APP_NAME} on the watch while it is near this iPhone.`,
   "phone.out.signIn.other": `Something from an earlier sign-in may still be on the watch. Open ${APP_NAME} on the watch while it is near this iPhone.`,

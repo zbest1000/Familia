@@ -7,13 +7,11 @@
 // keep.ts drops what is of anyone else, and nobody is told.
 
 import {
-  ACTION_DAYS,
   Glance,
-  GlanceAction,
   GlanceSettled,
   GlanceWaiting,
   readGlanceFile,
-  SETTLED_DAYS,
+  type GlanceAction,
   type LateDose,
   type Went,
 } from "@familia/domain";
@@ -25,20 +23,39 @@ import { api } from "../api";
 import { atSignOut } from "../at-sign-out";
 
 import { forOutbox, ownerHere, refresh, type ForOutbox } from "./keep";
+import {
+  emptyFor,
+  isOld,
+  isSame,
+  markOf,
+  only,
+  readActions,
+  tooLate,
+  undoOf,
+  undoTooOld,
+  withOutcome,
+  type Kept,
+  type Outcome,
+  type ToSay,
+} from "./kept-actions";
 
-const DAY = 24 * 60 * 60 * 1000;
 const FIRST_PAUSE = 30_000;
 const LONGEST_PAUSE = 30 * 60_000;
 
 type Mark = Extract<GlanceAction, { is: "mark" }>;
-type ToSay = GlanceSettled["toSay"][number];
-type Result = Omit<GlanceSettled["settled"][number], "at">;
+/** Doses at one time. The IDs are in small letters, as those of the API are. */
+type Doses = Pick<Mark, "at" | "medicationIds">;
 
 // ---- What the pages show ----
 
 export type OutboxView = {
   /** The doses that wait to be saved. */
-  doses: Pick<Mark, "at" | "medicationIds">[];
+  doses: Doses[];
+  /**
+   * The doses that turned out to be marked, each with what `settled` was then. A page that was
+   * asked for before that still has them as open ones.
+   */
+  marked: (Doses & { id: string; settled: number })[];
   /** How many presses about doses wait, and how many check-ins. */
   waiting: { doses: number; checkIns: number };
   toSay: ToSay[];
@@ -48,13 +65,14 @@ export type OutboxView = {
 
 const NOTHING: OutboxView = {
   doses: [],
+  marked: [],
   waiting: { doses: 0, checkIns: 0 },
   toSay: [],
   settled: 0,
 };
 let view = NOTHING;
 const hearing = new Set<() => void>();
-const outboxNow = (): OutboxView => view;
+export const outboxNow = (): OutboxView => view;
 function onOutbox(fn: () => void): () => void {
   hearing.add(fn);
   return () => void hearing.delete(fn);
@@ -67,40 +85,15 @@ function show(next: Partial<OutboxView>): void {
 
 // ---- What is kept ----
 
-/** `action` is null if this version can't read it. */
-type Kept = { id: string; triedAt: string | null; action: GlanceAction | null; is: ToSay["is"] };
-
-/** An iPhone writes a UUID in capital letters. */
-const isSame = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-const undoOf = ({ id }: Kept, all: Kept[]) =>
-  all.find(({ action }) => action?.is === "undo" && isSame(action.of, id));
-
-function kindIn(json: string): ToSay["is"] {
-  try {
-    const { is } = JSON.parse(json) as { is?: unknown };
-    return is === "undo" || is === "checkIn" ? is : "mark";
-  } catch {
-    return "mark";
-  }
-}
-
-/** In the order of the device that made them. One that can't be read is first. */
+/** Theirs, and those of nobody knows whom. */
 async function readKept(owner: string): Promise<Kept[]> {
-  const kept = (await phone.actions()).map(({ id, json, triedAt }): Kept => {
-    const action = readGlanceFile(GlanceAction, json);
-    return { id, triedAt, action, is: action?.is ?? kindIn(json) };
-  });
-  return (
-    kept
-      // `begin` has dropped these already. Whatever happens, they are never sent.
-      .filter(({ action }) => !action || action.owner === owner)
-      .sort((a, b) => (a.action?.n ?? -1) - (b.action?.n ?? -1))
-  );
+  // `begin` has dropped all others already. Whatever happens, they are never sent.
+  return (await readActions()).filter((one) => !one.action || one.action.owner === owner);
 }
 
 async function readSettled(owner: string): Promise<GlanceSettled> {
   const file = readGlanceFile(GlanceSettled, await phone.read("settled"));
-  return file?.owner === owner ? file : { v: 1, owner, settled: [], toSay: [] };
+  return file?.owner === owner ? file : emptyFor(owner);
 }
 
 /** Tells the widgets and Siri which times wait, as long as the next dose is shown there. */
@@ -126,6 +119,9 @@ async function writeWaiting(all: Kept[]): Promise<void> {
 const marksOf = (all: Kept[]): Mark[] =>
   all.flatMap((one) => (one.action?.is === "mark" && !undoOf(one, all) ? [one.action] : []));
 
+/** An iPhone writes a UUID in capital letters, and the doses of a page have it as the API does. */
+const inSmall = (ids: string[]) => ids.map((id) => id.toLowerCase());
+
 const countOf = (all: Kept[]): OutboxView["waiting"] => {
   const count = (is: ToSay["is"]) => all.filter((one) => one.action?.is === is).length;
   return { doses: marksOf(all).length + count("undo"), checkIns: count("checkIn") };
@@ -140,7 +136,10 @@ async function look(
   // Someone else may see the pages by now.
   if (who.isOver()) throw new Error("they are not here any more");
   show({
-    doses: marksOf(all).map(({ at, medicationIds }) => ({ at, medicationIds })),
+    doses: marksOf(all).map(({ at, medicationIds }) => ({
+      at,
+      medicationIds: inSmall(medicationIds),
+    })),
     waiting: countOf(all),
     toSay: settled.toSay,
   });
@@ -151,13 +150,8 @@ async function look(
 
 // ---- What becomes of an action ----
 
-/** The results of an action, and of the mark that it took back. */
-type Outcome = { results: (Omit<Result, "id"> & { of: Kept })[]; says: Kept | null };
-
-const only = (of: Kept, went: Went, canUndo = false): Outcome => ({
-  results: [{ of, went, canUndo }],
-  says: went === "saved" ? null : of,
-});
+/** With the doses of a mark that turned out to be marked, by it or by something else. */
+type Answer = Outcome & { marked?: string[] };
 
 /** The first one that can't be sent now. `after`: how long the API said to wait. */
 class NotNow extends Error {
@@ -169,21 +163,19 @@ class NotNow extends Error {
   }
 }
 
-const isOld = ({ action }: Kept, now: number) =>
-  action !== null && now - Date.parse(action.tappedAt) > ACTION_DAYS * DAY;
-
-/** Without a try it was surely not saved. */
-const tooLate = (one: Kept): Went => (one.triedAt === null ? "refused" : "unknown");
-
-function whatWent(one: Kept, doses: LateDose[]): Outcome {
+function whatWent(one: Kept, doses: LateDose[]): Answer {
   if (doses.length === 0) throw new NotNow(false);
   const has = (...some: LateDose["went"][]) => doses.some(({ went }) => some.includes(went));
   const canUndo = has("created");
+  const marked = doses
+    .filter(({ went }) => went === "created" || went === "same" || went === "other")
+    .map(({ medicationId }) => medicationId);
   if (has("created", "same")) {
-    return only(one, has("other", "removed", "gone") ? "partly" : "saved", canUndo);
+    const went = has("other", "removed", "gone") ? "partly" : "saved";
+    return { ...only(one, went, canUndo), marked };
   }
-  if (has("gone")) return only(one, "refused");
-  const outcome = only(one, "already");
+  if (has("gone")) return { ...only(one, "refused"), marked };
+  const outcome = { ...only(one, "already"), marked };
   // They took it back themselves, here or on another device. That is nothing to tell them.
   return has("other") ? outcome : { ...outcome, says: null };
 }
@@ -219,7 +211,7 @@ async function whyNot(one: Kept, err: unknown): Promise<Outcome> {
   return only(one, "refused");
 }
 
-async function ask(one: Kept, action: GlanceAction): Promise<Outcome> {
+async function ask(one: Kept, action: GlanceAction): Promise<Answer> {
   if (action.is === "mark") {
     const { id, at, medicationIds, state, timeZone } = action;
     const { doses } = await api.markLateDoses({ id, at, medicationIds, state, timeZone });
@@ -240,7 +232,7 @@ async function ask(one: Kept, action: GlanceAction): Promise<Outcome> {
 }
 
 /** Fails with `NotNow` if it can't be sent, or if nobody knows what became of it. */
-async function sendOne(who: ForOutbox, one: Kept, action: GlanceAction): Promise<Outcome> {
+async function sendOne(who: ForOutbox, one: Kept, action: GlanceAction): Promise<Answer> {
   // While it is locked, a session can't be renewed without ending it at the next start.
   if (!(await phone.isUnlocked())) throw new NotNow(true);
   return phone.withTime(async () => {
@@ -262,26 +254,13 @@ async function undo(who: ForOutbox, one: Kept, mark: Kept | undefined): Promise<
     const itsMark = went === "refused" ? tooLate(mark) : "already";
     return { ...outcome, results: [...outcome.results, ...only(mark, itsMark).results] };
   }
-  const outcome = only(one, tooLate(one));
-  if (!mark) return outcome;
-  const itsMark = only(mark, tooLate(mark));
-  // One that was never sent is not saved, and that is what they wanted.
-  return {
-    results: [...outcome.results, ...itsMark.results],
-    says: mark.triedAt === null ? null : mark,
-  };
+  return undoTooOld(one, mark);
 }
 
-async function outcomeOf(who: ForOutbox, one: Kept, all: Kept[]): Promise<Outcome> {
+async function outcomeOf(who: ForOutbox, one: Kept, all: Kept[]): Promise<Answer> {
   const { action } = one;
   if (!action) return only(one, "refused");
-  if (action.is === "undo") {
-    return undo(
-      who,
-      one,
-      all.find((other) => other.action?.is === "mark" && isSame(other.id, action.of)),
-    );
-  }
+  if (action.is === "undo") return undo(who, one, markOf(one, all));
   const itsUndo = undoOf(one, all);
   if (itsUndo) return undo(who, itsUndo, one);
   if (isOld(one, Date.now())) return only(one, tooLate(one));
@@ -289,49 +268,30 @@ async function outcomeOf(who: ForOutbox, one: Kept, all: Kept[]): Promise<Outcom
 }
 
 /** First the result, then the file goes. If the app ends in between, the next run removes it. */
-async function settle(who: ForOutbox, owner: string, { results, says }: Outcome): Promise<void> {
-  const ids = results.map(({ of }) => of.id);
-  const isIn = (id: string) => ids.some((one) => isSame(one, id));
-  /** The marks of which nothing can be taken back any more. */
-  const undone = results.flatMap(({ of: { action }, went }) =>
-    action?.is === "undo" && (went === "saved" || went === "already") ? [action.of] : [],
-  );
+async function settle(who: ForOutbox, owner: string, answer: Answer): Promise<void> {
+  const { results, marked = [] } = answer;
   await who.inTurn(async () => {
-    const before = await readSettled(owner);
-    const now = Date.now();
-    const said = says && results.find(({ of }) => of === says);
-    const next: GlanceSettled = {
-      ...before,
-      settled: [
-        ...before.settled
-          .filter(({ id, at }) => !isIn(id) && now - Date.parse(at) <= SETTLED_DAYS * DAY)
-          .map((one) =>
-            undone.some((id) => isSame(id, one.id)) ? { ...one, canUndo: false } : one,
-          ),
-        // One that can't be read may have any name, and then no device asks for it.
-        ...results
-          .map(({ of, went, canUndo }) => ({
-            id: of.id,
-            went,
-            canUndo,
-            at: new Date(now).toISOString(),
-          }))
-          .filter((one) => GlanceSettled.shape.settled.element.safeParse(one).success),
-      ],
-      toSay: [
-        ...before.toSay.filter(({ id }) => !isIn(id)),
-        ...(says && said && said.went !== "saved"
-          ? [{ id: says.id, is: says.is, went: said.went, at: timeOf(says) }]
-          : []),
-      ],
-    };
+    const next = withOutcome(await readSettled(owner), answer, Date.now());
     await phone.write("settled", JSON.stringify(next));
-    for (const id of ids) await phone.removeAction(id);
-    show({ settled: view.settled + 1 });
+    for (const { of } of results) await phone.removeAction(of.id);
+    const settled = view.settled + 1;
+    const taken = results.flatMap(({ of: { action }, went }) =>
+      action?.is === "undo" && went === "saved" ? [action.of] : [],
+    );
+    show({
+      settled,
+      marked: [
+        ...view.marked.filter(({ id }) => !taken.some((one) => isSame(one, id))),
+        ...results.flatMap(({ of: { id, action } }) =>
+          action?.is === "mark" && marked.length > 0
+            ? [{ id, at: action.at, medicationIds: inSmall(marked), settled }]
+            : [],
+        ),
+      ],
+    });
   });
   for (const { of, went } of results) await phone.tell(of.id, went).catch(() => undefined);
 }
-const timeOf = ({ action }: Kept) => (action?.is === "mark" ? action.at : null);
 
 // ---- Sending ----
 
@@ -413,7 +373,8 @@ export function send(): Promise<void> {
 export function stopSending(): void {
   clearTimeout(timer);
   isAsked = false;
-  show(NOTHING);
+  // A page compares `settled` with what it was before, so it never goes down.
+  show({ ...NOTHING, settled: view.settled });
 }
 atSignOut(async () => stopSending());
 
@@ -434,24 +395,36 @@ export async function closeSaid(ids: readonly string[]): Promise<void> {
     .catch(() => undefined);
 }
 
-/** Before they sign out: tries for at most `ms`, and gives how many would be lost. */
-export async function leftToSend(ms: number): Promise<number> {
-  if (!phone.canKeep) return 0;
-  let wait: ReturnType<typeof setTimeout> | undefined;
-  const isTime = new Promise<void>((resolve) => (wait = setTimeout(resolve, ms)));
-  const count = async () => {
-    const owner = await ownerHere();
-    const { doses, checkIns } = countOf(owner === null ? [] : await readKept(owner));
-    return doses + checkIns;
-  };
-  try {
-    // Without anything to send there is nothing to wait for.
-    if ((await count()) > 0) await Promise.race([send(), isTime]);
-    return await count();
-  } catch {
-    // Nobody can tell, and signing out must work all the same.
-    return 0;
-  } finally {
+/** What signing out would lose. */
+export type Left = {
+  /** How many are not saved yet. Null if the phone can't tell. */
+  waiting: number | null;
+  /** Whether something wasn't saved, or maybe not, and they haven't closed the line about it. */
+  isUnread: boolean;
+};
+
+async function leftNow(): Promise<{ waiting: number; isUnread: boolean }> {
+  const owner = await ownerHere();
+  if (owner === null) return { waiting: 0, isUnread: false };
+  const all = await readKept(owner);
+  const { doses, checkIns } = countOf(all);
+  // One that can't be read is never sent, but nobody has told them so yet.
+  const unreadable = all.filter(({ action }) => !action).length;
+  const { toSay } = await readSettled(owner);
+  return { waiting: doses + checkIns + unreadable, isUnread: toSay.length > 0 };
+}
+
+/** Before they sign out: tries to send for at most `ms`, and gives what would be lost. */
+export async function leftToSend(ms: number): Promise<Left> {
+  if (!phone.canKeep) return { waiting: 0, isUnread: false };
+  const before: Left = await leftNow().catch(() => ({ waiting: null, isUnread: false }));
+  // Without anything to send there is nothing to wait for.
+  if (before.waiting !== 0) {
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    const isTime = new Promise<void>((resolve) => (wait = setTimeout(resolve, ms)));
+    await Promise.race([send(), isTime]);
     clearTimeout(wait);
   }
+  // If nobody can tell any more, what was there before counts.
+  return leftNow().catch(() => before);
 }

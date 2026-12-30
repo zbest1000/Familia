@@ -152,11 +152,16 @@ function Dose({
       ? undefined
       : // eslint-disable-next-line security/detect-object-injection -- one of three names
         t("en", asNeeded ? "doses.takenAsNeeded" : STATES[state]);
-  const { doses: waiting } = useOutbox();
-  /** Marked on a watch or with Siri. Nobody should take it for an open one, and it isn't saved. */
+  const { doses: waiting, marked } = useOutbox();
+  const isThis = (one: { at: string; medicationIds: string[] }) =>
+    one.at === at && one.medicationIds.includes(medicationId.toLowerCase());
+  /**
+   * Marked on a watch or with Siri. Nobody should take it for an open one, and it isn't saved. Or it
+   * is by now, and this page doesn't know as what until it has loaded again.
+   */
   const waits =
     state === "open" || state === "not_recorded"
-      ? waiting.some((one) => one.at === at && one.medicationIds.includes(medicationId))
+      ? waiting.some(isThis) || marked.some((one) => one.settled > page.knows && isThis(one))
       : false;
   const words = useRef<View>(null);
   const began = useRef(state);

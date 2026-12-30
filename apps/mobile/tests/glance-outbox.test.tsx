@@ -12,10 +12,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { forgetAll as signOutHere } from "../src/lib/at-sign-out";
 import { forget, refresh, rest, turnSwitch } from "../src/lib/glance/keep";
+import { useForgetGlance } from "../src/lib/glance/KeepGlance";
 import { KeepOutbox } from "../src/lib/glance/KeepOutbox";
 import { leftToSend, send, stopSending } from "../src/lib/glance/outbox";
 import { ownerOf } from "../src/lib/glance/whose";
 import { CheckInScreen } from "../src/screens/check-ins/CheckInScreen";
+import { PastDosesScreen } from "../src/screens/doses/PastDosesScreen";
 import { TodayScreen } from "../src/screens/doses/TodayScreen";
 import { SignOutButton } from "../src/screens/SignOutButton";
 
@@ -418,6 +420,26 @@ describe("an undo", () => {
     expect(toSay()).toEqual([["undo", "already"]]);
   });
 
+  it("that worked takes back what was said about its mark", async () => {
+    const id = "abcdef00-0000-4000-9000-000000000001";
+    await put(1, { id: id.toUpperCase(), medicationIds: [MED, OTHER_MED] });
+    answers(MARK, went("created", "gone"));
+    await send();
+    expect(toSay()).toEqual([["mark", "partly"]]);
+    answers(UNDO, [200, { removed: false, changed: true }]);
+    await put(2, { is: "undo", of: id });
+    await send();
+    // This one changed nothing, so some of it is still saved.
+    expect(toSay()).toEqual([
+      ["mark", "partly"],
+      ["undo", "already"],
+    ]);
+    answers(UNDO, [200, { removed: true, changed: false }]);
+    await put(3, { is: "undo", of: id });
+    await send();
+    expect(toSay()).toEqual([["undo", "already"]]);
+  });
+
   it.each([
     ["neither was sent", false, false, "refused", "refused", []],
     ["the mark was sent", true, false, "unknown", "refused", [["mark", "unknown"]]],
@@ -465,6 +487,127 @@ describe("after 7 days", () => {
     await put(3);
     await send();
     expect(Object.keys(results())).toEqual([idOf(2), idOf(3)]);
+  });
+});
+
+describe("while nobody is signed in", () => {
+  const Nobody = () => {
+    useForgetGlance(true);
+    return null;
+  };
+  /** Their session ended by itself, and `ms` later the app starts without anyone. */
+  async function startAfter(ms: number) {
+    await signOutHere("ada", "ended");
+    who.id = null;
+    await close();
+    vi.setSystemTime(NOW + ms);
+    await show(<Nobody />);
+    await act(async () => forget("ended"));
+  }
+  const allKept = () => JSON.stringify([[...phone.files], [...phone.actions]]);
+
+  it("what waits stays for 7 days, and then only what they are told later", async () => {
+    await refresh();
+    await put(1);
+    await put(2, { is: "checkIn", pain: 3, energy: 4 }, { tried: true });
+    await startAfter(7 * DAY - 1000);
+    expect(left()).toEqual([idOf(1), idOf(2)]);
+    await startAfter(7 * DAY + 1000);
+    expect(left()).toEqual([]);
+    expect(file()?.toSay).toEqual([
+      { id: idOf(1), is: "mark", went: "refused", at: AT },
+      { id: idOf(2), is: "checkIn", went: "unknown", at: null },
+    ]);
+    expect(allKept()).not.toMatch(/pain|energy|medicationIds/);
+    expect(allKept()).not.toContain(MED);
+
+    who.id = "ada";
+    await send();
+    expect(sent).toEqual([]);
+    expect(toSay()).toEqual([
+      ["mark", "refused"],
+      ["checkIn", "unknown"],
+    ]);
+  });
+
+  it("results go after 8 days, and the time of what is still to say goes with them", async () => {
+    await put(1);
+    await send();
+    await put(2, { medicationIds: [MED, OTHER_MED] });
+    answers(MARK, went("created", "gone"));
+    await send();
+    await startAfter(8 * DAY - 1000);
+    expect(Object.keys(results())).toEqual([idOf(1), idOf(2)]);
+    expect(file()?.toSay[0]?.at).toBe(AT);
+    await startAfter(8 * DAY + 1000);
+    expect(results()).toEqual({});
+    expect(file()?.toSay).toEqual([{ id: idOf(2), is: "mark", went: "partly", at: null }]);
+    expect(allKept()).not.toContain(AT);
+  });
+
+  it("nothing at all stays if there is nothing to say", async () => {
+    await put(1);
+    await send();
+    await startAfter(8 * DAY + 1000);
+    expect(phone.files.has("settled")).toBe(false);
+  });
+
+  it("it is looked at again when the app comes to the front, without another start", async () => {
+    await refresh();
+    await put(1);
+    await startAfter(0);
+    expect(left()).toEqual([idOf(1)]);
+    vi.setSystemTime(NOW + 7 * DAY + 1000);
+    await comeBack();
+    await vi.waitFor(() => expect(left()).toEqual([]));
+    expect(toSay()).toEqual([["mark", "refused"]]);
+  });
+
+  it("one that can't be read goes too, also if it doesn't say how old it is", async () => {
+    await refresh();
+    await put(1, { v: 2 });
+    phone.actions.set("half", { json: '{"v":1,"pain":3,', triedAt: null });
+    await startAfter(HOUR);
+    expect(left()).toEqual([idOf(1), "half"]);
+    await startAfter(7 * DAY + 2 * HOUR);
+    expect(left()).toEqual([]);
+    expect(toSay()).toEqual([["mark", "refused"]]);
+  });
+
+  it("a mark that was taken back is not said to be missing", async () => {
+    await refresh();
+    await put(1);
+    vi.setSystemTime(NOW + HOUR);
+    await put(2, { is: "undo", of: idOf(1) });
+    // The mark is too old by then, and its undo isn't.
+    await startAfter(7 * DAY + 1000);
+    expect(left()).toEqual([idOf(2)]);
+    expect(toSay()).toEqual([]);
+    await startAfter(7 * DAY + 2 * HOUR);
+    expect(left()).toEqual([]);
+    expect(toSay()).toEqual([["undo", "refused"]]);
+  });
+
+  it("its file stays if what became of it can't be kept", async () => {
+    await refresh();
+    await put(1);
+    await signOutHere("ada", "ended");
+    vi.setSystemTime(NOW + 8 * DAY);
+    phone.fails.set("write settled", "noRoom");
+    await expect(forget("ended")).rejects.toThrow();
+    expect(left()).toEqual([idOf(1)]);
+    phone.fails.clear();
+    await forget("ended");
+    expect(left()).toEqual([]);
+  });
+
+  it("the same limits count while the account can't be used", async () => {
+    await refresh();
+    await put(1);
+    vi.setSystemTime(NOW + 7 * DAY + 1000);
+    await rest();
+    expect(left()).toEqual([]);
+    expect(toSay()).toEqual([["mark", "refused"]]);
   });
 });
 
@@ -641,6 +784,68 @@ describe("Today's medications", () => {
     expect(said.length).toBeGreaterThan(0);
   });
 
+  it("knows the dose also if the watch writes its ID in capital letters", async () => {
+    const id = "abcdef00-0000-4000-9000-000000000901";
+    answers("GET medication-day", [
+      200,
+      { ...day({ medicationId: id }), medications: [{ ...medication, id }] },
+    ]);
+    await put(1, { medicationIds: [id.toUpperCase()] });
+    answers(MARK, "lost");
+    await show(<TodayScreen />);
+    await sendNow();
+    expect(words()).toContain("Metformin\n500 mg\nWaiting to be saved\nI took it");
+  });
+
+  it("never shows a dose as open between saving it and the next answer", async () => {
+    await put(1);
+    answers(MARK, "lost");
+    await show(<TodayScreen />);
+    await sendNow();
+    answers(MARK, went("created"));
+    answers("GET medication-day", "lost");
+    await sendNow();
+    expect(left()).toEqual([]);
+    const tag = "Metformin\n500 mg\nWaiting to be saved\nI took it";
+    expect(words()).toContain(tag);
+    // Also not at a later try that brings no answer either.
+    await comeBack();
+    expect(words()).toContain(tag);
+    answers("GET medication-day", [200, day({ state: "taken", markId: "mark" })]);
+    await comeBack();
+    await vi.waitFor(() => expect(words()).toContain("Taken"));
+    expect(words()).not.toMatch(/aiting to be saved/);
+  });
+
+  it("shows a dose that was refused, or taken back, as open at once", async () => {
+    await put(1);
+    answers(MARK, "lost");
+    await show(<TodayScreen />);
+    await sendNow();
+    answers("GET medication-day", "lost");
+    answers(MARK, went("created"));
+    await sendNow();
+    expect(words()).toContain("Waiting to be saved");
+    await put(2, { is: "undo", of: idOf(1) });
+    await sendNow();
+    expect(words()).not.toContain("Waiting to be saved");
+    await put(3);
+    answers(MARK, went("gone"));
+    await sendNow();
+    expect(words()).not.toContain("Waiting to be saved");
+  });
+
+  it("says a week later that some were saved, without the time", async () => {
+    await put(1, { medicationIds: [MED, OTHER_MED] });
+    answers(MARK, went("created", "gone"));
+    await send();
+    vi.setSystemTime(NOW + 9 * DAY);
+    await signOutHere("ada", "ended");
+    await show(<TodayScreen />);
+    await sendNow();
+    expect(words()).toContain("Some doses from your watch or Siri were saved, others not.");
+  });
+
   it("loads again once it is saved, and only then says Taken", async () => {
     await put(1);
     answers(MARK, "lost");
@@ -712,6 +917,28 @@ describe("Today's medications", () => {
   });
 });
 
+it("the past doses load again too once something is settled", async () => {
+  const past = (some: Partial<DayDose> = {}) => {
+    const { medications, doses } = day({ state: "not_recorded", ...some });
+    const [first] = doses;
+    return {
+      ...{ now: "2027-01-05T09:00", medications, olderUntil: null },
+      days: [{ day: "2027-01-04", doses: [first] }],
+    };
+  };
+  answers("GET medication-day/history", [200, past()]);
+  await put(1);
+  answers(MARK, "lost");
+  await show(<PastDosesScreen />);
+  await sendNow();
+  expect(words()).toContain("Waiting to be saved");
+  answers(MARK, went("created"));
+  answers("GET medication-day/history", [200, past({ state: "taken", markId: "mark" })]);
+  await sendNow();
+  await vi.waitFor(() => expect(words()).toContain("Taken"));
+  expect(words()).not.toContain("Waiting to be saved");
+});
+
 describe("the check-in", () => {
   const Page = () => <CheckInScreen route={{ params: {} } as never} />;
 
@@ -775,13 +1002,63 @@ describe("signing out", () => {
     vi.spyOn(api, "markLateDoses").mockReturnValueOnce(
       new Promise((resolve) => (answer = () => resolve({ doses: [] }))),
     );
-    expect(await leftToSend(20)).toBe(1);
+    expect(await leftToSend(20)).toEqual({ waiting: 1, isUnread: false });
     answer();
     await send();
   });
 
-  it("works also if the phone can't tell what is left", async () => {
+  const UNREAD = "Something from your watch or Siri may not be saved.";
+  it.each<[string, [number, unknown]]>([
+    ["is refused", [404, {}]],
+    ["is saved only in part", went("created", "gone")],
+  ])("stays signed in to say so if a mark %s in those seconds", async (_, answer) => {
+    await put(1, { medicationIds: [MED, OTHER_MED] });
+    answers(MARK, answer);
+    await show(<SignOutButton />);
+    await press("Sign out");
+    await vi.waitFor(() => expect(words()).toContain(UNREAD));
+    expect(words()).not.toContain("not saved yet");
+    expect(signOut).not.toHaveBeenCalled();
+    expect(toSay()).toHaveLength(1);
+    await press("Sign out");
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("does the same for one that is too old, and for one that was not read before", async () => {
+    await put(1, ago(8 * DAY));
+    expect(await leftToSend(1000)).toEqual({ waiting: 0, isUnread: true });
+    expect(await leftToSend(1000)).toEqual({ waiting: 0, isUnread: true });
+  });
+
+  it("counts one that this version can't read", async () => {
+    await refresh();
+    await put(1, { v: 2 });
+    // Nothing can be settled while the account can't be used.
+    await rest();
+    expect(await leftToSend(20)).toEqual({ waiting: 1, isUnread: false });
+    await refresh();
+    expect(await leftToSend(1000)).toEqual({ waiting: 0, isUnread: true });
+  });
+
+  it("says what it knew before if the phone can't tell any more", async () => {
+    await put(1);
+    await put(2);
+    answers(MARK, () => {
+      phone.fails.set("actions", "failed");
+      return [500, {}];
+    });
+    expect(await leftToSend(1000)).toEqual({ waiting: 2, isUnread: false });
+  });
+
+  it("asks without a number if the phone can't tell at all, and works all the same", async () => {
     phone.fails.set("actions", "failed");
-    expect(await leftToSend(20)).toBe(0);
+    await show(<SignOutButton />);
+    await press("Sign out");
+    await vi.waitFor(() =>
+      expect(words()).toContain("We can't tell if everything from your watch or Siri is saved."),
+    );
+    expect(signOut).not.toHaveBeenCalled();
+    await press("Sign out");
+    expect(signOut).toHaveBeenCalledTimes(1);
   });
 });
