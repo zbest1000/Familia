@@ -12,6 +12,9 @@ const fresh = () => ({
   fails: new Map<string, Why>(),
   /** What was called, in order. */
   calls: [] as string[],
+  isUnlocked: true,
+  /** What a shortcut was told, by the ID of its action. */
+  told: new Map<string, string>(),
   /** How many jobs have asked for time and have not said that they are done. */
   open: 0,
 });
@@ -43,9 +46,9 @@ const native: Native = {
     if (one) phone.actions.set(id, { ...one, triedAt: one.triedAt ?? new Date().toISOString() });
   },
   removeAction: async (id) => (await call("removeAction"), void phone.actions.delete(id)),
-  tell: async () => call("tell"),
+  tell: async (id, went) => (await call("tell"), void phone.told.set(id, went)),
   reloadWidgets: async () => call("reloadWidgets"),
-  isUnlocked: async () => (await call("isUnlocked"), true),
+  isUnlocked: async () => (await call("isUnlocked"), phone.isUnlocked),
   beginTime: async () => (await call("beginTime"), ++phone.open),
   endTime: async () => (await call("endTime"), void phone.open--),
   watch: async () => (await call("watch"), { isPaired: false, hasApp: false }),

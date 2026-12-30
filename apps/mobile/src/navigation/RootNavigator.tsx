@@ -4,6 +4,7 @@ import { AppState } from "react-native";
 import { useAccount } from "../lib/account";
 import { bootstrapSession, onAuthChange, storeAgain } from "../lib/api";
 import { KeepGlance, useForgetGlance, useRestGlance } from "../lib/glance/KeepGlance";
+import { KeepOutbox } from "../lib/glance/KeepOutbox";
 import { draftsInMemory, forgetInMemory } from "../lib/in-memory";
 import { KeepsCardCopy } from "../lib/me/follow-card";
 import { notice } from "../lib/notice";
@@ -76,6 +77,7 @@ function ForAccount({ view, check }: ReturnType<typeof useAccount>) {
         <KeepsCardCopy />
         <MainNavigator />
         <KeepGlance />
+        <KeepOutbox />
         {/* After the screens, so that a notification or a widget can open one of them. */}
         <KeepReminders />
         <OpenFrom />

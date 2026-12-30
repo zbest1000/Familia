@@ -7,6 +7,7 @@ import { useDrafts } from "../../lib/drafts";
 import { whyNotSurelySaved } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
 import { Button, SaveFoot, Screen, useForm } from "../../ui";
+import { SentNotes } from "../glance/SentNotes";
 
 import {
   answersOf,
@@ -55,6 +56,7 @@ function NewCheckIn({ fromList }: { fromList: boolean }) {
         <SavedCheckIn saved={saved} fromList={fromList} />
       ) : (
         <>
+          <SentNotes about="checkIns" />
           <CheckInFields
             answers={form.values}
             onChange={onChange}

@@ -4,7 +4,7 @@
 // and everything goes when they sign out. An iPhone has files that only this app and its widgets can
 // read (modules/glance). On Android the app draws its widgets itself, from expo-secure-store.
 
-import { Glance, readGlanceFile, type GlanceWhose } from "@familia/domain";
+import { Glance, GlanceSettled, readGlanceFile, type GlanceWhose } from "@familia/domain";
 import { Platform } from "react-native";
 
 import * as phone from "../../../modules/glance";
@@ -15,6 +15,7 @@ import { oneByOne, type InParts } from "../in-parts";
 import { zoneHere } from "../reminders/phone";
 
 import { forWidgets } from "./file";
+import { dropOld, ownerIn } from "./kept-actions";
 import { headOf, makeAllergies, makeDoses, makeGlance, type Asked } from "./make";
 import {
   readSwitches,
@@ -90,6 +91,34 @@ const check = ({ isOver }: Mine): void => {
   if (isOver()) throw new Over("someone else is here by now, or nobody");
 };
 
+/** What outbox.ts needs, for the one who is here now. */
+export type ForOutbox = Pick<Mine, "isOver"> & {
+  /** What `GlanceWhose` calls them. It also drops all that is of anyone else, so do it first. */
+  begin: () => Promise<string>;
+  /** Never beside a write or a wipe. It fails if they are not here any more. */
+  inTurn: <T>(job: () => Promise<T>) => Promise<T>;
+};
+/** Null if there is nobody, if their account can't be used, or without the module. */
+export function forOutbox(): ForOutbox | null {
+  const who = phone.canKeep && !isResting ? mine() : null;
+  return (
+    who && {
+      isOver: who.isOver,
+      begin: () => inTurn(async () => (await begin(who)).whose.owner),
+      inTurn: (job) =>
+        inTurn(async () => {
+          check(who);
+          return job();
+        }),
+    }
+  );
+}
+/** What `GlanceWhose` calls whoever is here, also while nothing can be sent. Null for nobody. */
+export async function ownerHere(): Promise<string | null> {
+  const userId = getUserId();
+  return userId && ownerOf(userId);
+}
+
 // ---- Wiping ----
 
 /** Each of them, also if another one fails. Fails if one did. */
@@ -103,28 +132,23 @@ async function dropActions(isGone: (owner: string | null) => boolean): Promise<v
   const gone = (await phone.actions()).filter(({ json }) => isGone(ownerIn(json)));
   await all(gone.map((one) => () => phone.removeAction(one.id)));
 }
-/**
- * Also of an action that this version can't read otherwise: it is still theirs, and the outbox has
- * to say what became of it. Null if nobody can tell whose it is.
- */
-function ownerIn(json: string): string | null {
-  try {
-    const { owner } = JSON.parse(json) as { owner?: unknown };
-    return typeof owner === "string" ? owner : null;
-  } catch {
-    return null;
-  }
+/** What became of them, which only the same person is told. Also one that nobody can read. */
+async function dropSettled(owner: string): Promise<void> {
+  const json = await phone.read("settled");
+  if (json === null || readGlanceFile(GlanceSettled, json)?.owner === owner) return;
+  await phone.remove("settled");
 }
-
 async function wipe(why: WhyOver): Promise<void> {
   const onIPhone = [
     // Without it nothing new is taken from the watch or Siri.
     () => phone.remove("whose"),
     () => phone.remove("doses"),
     () => phone.remove("waiting"),
-    () => phone.remove("settled"),
-    // If the session only ended, the same person may come back for them.
-    ...(why === "signedOut" ? [() => dropActions(() => true)] : []),
+    // If the session only ended, the same person may come back for what waits, and for what became
+    // of the rest. But not for longer than if they were here.
+    ...(why === "signedOut"
+      ? [() => phone.remove("settled"), () => dropActions(() => true)]
+      : [dropOld]),
   ];
   const there = [...(phone.canKeep ? onIPhone : []), ...(hasWidgets() ? [file.remove] : [])];
   await all([
@@ -149,6 +173,11 @@ export function forget(why: WhyOver): Promise<void> {
 }
 atSignOut((_, why) => forget(why));
 
+/** While nobody is signed in: what waits is not kept for longer than if they were. */
+export async function forgetOld(): Promise<void> {
+  if (phone.canKeep) await inTurn(dropOld);
+}
+
 /** From `rest` until the next `refresh`. */
 let isResting = false;
 
@@ -163,7 +192,9 @@ export function rest(): Promise<void> {
   isResting = true;
   return inTurn(async () => {
     if (!hasWidgets()) return;
-    const there = [file.remove, ...(phone.canKeep ? [() => phone.remove("doses")] : [])];
+    // Nothing is sent now, but nothing stays for longer because of that.
+    const onIPhone = [() => phone.remove("doses"), dropOld];
+    const there = [file.remove, ...(phone.canKeep ? onIPhone : [])];
     await all(there).finally(drawAgain);
   });
 }
@@ -221,6 +252,7 @@ async function begin(who: Mine): Promise<{ whose: GlanceWhose; on: Set<SwitchNam
   }
   if (phone.canKeep) {
     await dropActions((one) => one !== null && one !== owner);
+    await dropSettled(owner);
     check(who);
     const json = JSON.stringify(whose);
     if ((await phone.read("whose")) !== json) await phone.write("whose", json);

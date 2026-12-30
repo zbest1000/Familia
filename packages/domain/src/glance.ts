@@ -161,6 +161,37 @@ export type GlanceAction = z.infer<typeof GlanceAction>;
 export const Went = z.enum(["saved", "already", "partly", "refused", "unknown"]);
 export type Went = z.infer<typeof Went>;
 
+/** Of one action. `canUndo`: it saved something that its undo can still take back. */
+const settledAction = { id: z.uuid(), went: Went, canUndo: z.boolean() };
+
+/** How long a result is kept. Longer than an action can be sent, so a second copy gets the same. */
+export const SETTLED_DAYS = 8;
+/** An older action isn't sent any more. */
+export const ACTION_DAYS = 7;
+
+/**
+ * iPhone: what became of the actions. An ID that is in `settled` gets its result again, and no new
+ * file. It belongs to a person and not to a sign-in, as the actions do.
+ */
+export const GlanceSettled = z.strictObject({
+  v: Version,
+  /** See `GlanceWhose`. */
+  owner: z.string().min(1),
+  settled: z.array(z.strictObject({ ...settledAction, at: Moment })),
+  /** What the phone app still has to say, until the person closes it. */
+  toSay: z.array(
+    z.strictObject({
+      /** The name of the file of the action. */
+      id: z.string().min(1),
+      is: z.enum(["mark", "undo", "checkIn"]),
+      went: Went.exclude(["saved"]),
+      /** The dose time of a mark, if it could be read. */
+      at: DoseTime.nullable(),
+    }),
+  ),
+});
+export type GlanceSettled = z.infer<typeof GlanceSettled>;
+
 /** All that the watch gets, except the card itself. A newer one takes the place of all of it. */
 export const ForWatch = z.strictObject({
   v: Version,
@@ -180,7 +211,7 @@ export const ForWatch = z.strictObject({
     z.strictObject({ is: z.literal("remove") }),
   ]),
   /** Each stays until the watch no longer has it in `open`, at most 8 days. */
-  settled: z.array(z.strictObject({ id: z.uuid(), went: Went, canUndo: z.boolean() })),
+  settled: z.array(z.strictObject(settledAction)),
 });
 export type ForWatch = z.infer<typeof ForWatch>;
 

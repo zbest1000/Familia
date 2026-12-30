@@ -33,6 +33,7 @@ import {
   useNow,
   WhenLoaded,
 } from "../../ui";
+import { SentNotes } from "../glance/SentNotes";
 
 import { DoseList, WhichOne } from "./DoseList";
 import { Lines } from "./Lines";
@@ -79,6 +80,7 @@ export function TodayScreen() {
     <Touched page={page}>
       <Screen intro={intro} refresh={refresh} parts>
         <WidgetOffer />
+        <SentNotes about="doses" />
         <WhenLoaded of={loaded}>
           {(shown) => <Day day={shown} clock={clockFor(now, shown.now)} page={page} />}
         </WhenLoaded>
