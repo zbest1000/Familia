@@ -400,6 +400,17 @@ describe("the widgets of Android", () => {
     ]);
   });
 
+  it("have pictures that no other app can find", () => {
+    // The home screen is another app, so the library lets every app ask for a picture by its name.
+    // Only a name that can't be guessed keeps the others out. Look again after an update of it.
+    const library = require("react-native-android-widget/package.json");
+    expect(library.version).toBe("0.26.1");
+    const java = "node_modules/react-native-android-widget/android/src/main/java";
+    const provider = read(`${java}/com/reactnativeandroidwidget/RNWidgetImageProvider.java`);
+    expect(provider).toContain("new SecureRandom()");
+    expect(provider).toContain("byte[] randomBytes = new byte[32]");
+  });
+
   it("are not left out in silence, if someone makes the project from another folder", () => {
     expect(() => files(root)).toThrow("Run this in");
   });
