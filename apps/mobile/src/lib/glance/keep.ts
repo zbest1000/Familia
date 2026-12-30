@@ -8,11 +8,13 @@ import { Glance, readGlanceFile, type GlanceWhose } from "@familia/domain";
 import { Platform } from "react-native";
 
 import * as phone from "../../../modules/glance";
+import { drawWidgets } from "../../widgets/draw";
 import { api, getUserId } from "../api";
 import { atSignOut, type WhyOver } from "../at-sign-out";
-import { inParts, oneByOne, type InParts } from "../in-parts";
+import { oneByOne, type InParts } from "../in-parts";
 import { zoneHere } from "../reminders/phone";
 
+import { forWidgets } from "./file";
 import { headOf, makeAllergies, makeDoses, makeGlance, type Asked } from "./make";
 import {
   readSwitches,
@@ -35,13 +37,14 @@ const ON_IPHONE: InParts = {
   },
   remove: () => phone.remove("glance"),
 };
-const file = phone.canKeep ? ON_IPHONE : inParts("familia.glance");
+const file = phone.canKeep ? ON_IPHONE : forWidgets;
 const readGlance = async () => readGlanceFile(Glance, await file.read());
 
-/** After each change. On Android the app will draw them here itself. */
-const drawAgain = async (): Promise<void> => {
-  if (phone.canKeep) await phone.reloadWidgets();
-};
+/**
+ * After each change. On Android the app draws them itself, and never hears whether that worked: see
+ * `drawWidgets`. So there each `refresh` draws them too.
+ */
+const drawAgain = (): Promise<void> => (phone.canKeep ? phone.reloadWidgets() : drawWidgets());
 
 // ---- What the page shows ----
 
@@ -132,7 +135,10 @@ async function wipe(why: WhyOver): Promise<void> {
   ]);
 }
 
-/** They signed out, or the session is over. Fails if something may still be there. */
+/**
+ * They signed out, or the session is over. Fails if something may still be there, but see
+ * `drawWidgets`: a start without anyone does it again.
+ */
 export function forget(why: WhyOver): Promise<void> {
   session++;
   waiting = null;
@@ -242,7 +248,15 @@ const askFor = async <T>(isWanted: boolean, ask: () => Promise<T>) =>
   isWanted ? { said: await ask() } : undefined;
 
 async function bringUpToDate(who: Mine): Promise<void> {
-  const { whose, on } = await inTurn(() => begin(who));
+  const { whose, on } = await inTurn(async () => {
+    try {
+      return await begin(who);
+    } finally {
+      // Also if nothing is on and nothing has changed, and before the API is asked: a drawing that
+      // failed, or that the app was closed before, may have left what was turned off.
+      if (!phone.canKeep) await drawAgain().catch(() => undefined);
+    }
+  });
   const { turn } = whose;
   if (on.size > 0) {
     const asked: Asked = { turn, at: new Date(), timeZone: zoneHere() };
@@ -351,7 +365,10 @@ export async function look(): Promise<void> {
   await inTurn(async () => see(who, (await begin(who)).whose.turn));
 }
 
-/** Fails if it could not be kept, or if what was turned off may still be seen. */
+/**
+ * Fails if it could not be kept, or if what was turned off is still in the file. If only its drawing
+ * failed on Android, the next `refresh` takes it away.
+ */
 export async function turnSwitch(name: SwitchName, isOn: boolean): Promise<void> {
   const who = mine();
   if (!who) throw new Error("there is nobody to keep it for");

@@ -20,6 +20,7 @@ export default defineConfig({
       "expo-file-system": standIn("files.ts"),
       "expo-image-picker": standIn("files.ts"),
       "expo-notifications": standIn("notifications.ts"),
+      "react-native-android-widget": standIn("android-widget.ts"),
       "@react-navigation/native": standIn("navigation.tsx"),
       "@react-navigation/native-stack": standIn("navigation.tsx"),
       "@react-navigation/bottom-tabs": standIn("navigation.tsx"),

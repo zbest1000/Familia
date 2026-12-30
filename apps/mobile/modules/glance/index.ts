@@ -1,8 +1,8 @@
 // What JavaScript can do with the part of the app that is written in Swift and Kotlin: the files for
 // widgets and Siri, and the way to the watch. See section 8.6 of
-// docs/superpowers/specs/2026-12-30-widgets-watch-siri-design.md. The native code isn't there yet:
-// until it is, `canKeep` is false and nothing here does anything. A test has it as
-// tests/glance-module.ts.
+// docs/superpowers/specs/2026-12-30-widgets-watch-siri-design.md. On Android it is in the folder
+// android, and only has `drawAgainAt`. The one of the iPhone isn't there yet: until it is, `canKeep`
+// is false and nothing else here does anything. A test has it as tests/glance-module.ts.
 
 import { requireOptionalNativeModule } from "expo";
 import { Platform } from "react-native";

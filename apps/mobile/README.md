@@ -57,9 +57,12 @@ To make an app that can be installed, see [BUILD.md](BUILD.md).
 
 ## Widgets, watch and Siri
 
-The [design](../../docs/superpowers/specs/2026-12-30-widgets-watch-siri-design.md) has the whole plan. The native parts are not there yet, so no row leads to the page (`src/features/glance.ts`), and an iPhone keeps nothing for them.
+The [design](../../docs/superpowers/specs/2026-12-30-widgets-watch-siri-design.md) has the whole plan. Android has its widgets. The parts for an iPhone and the watch are not there yet, so there no row leads to the page (`src/features/glance.ts`), and an iPhone keeps nothing for them.
 
 - `src/lib/glance/keep.ts` writes what they show and wipes it. Other people see them, so everything about health is off until the person turns it on, and nothing ever has the name of a medicine. The shape of the files is in `packages/domain/src/glance.ts`, with examples in `packages/domain/fixtures/glance` that the types in Swift are tested with too. A new field needs a new version.
+- `src/widgets` draws the three widgets of Android, with `react-native-android-widget`. That makes a picture out of a tree of its own parts: no hooks, nothing of React Native, and one name for a screen reader that says all of it. A picture may stay for hours longer than it should, so **each time has the name of its day beside it**, never "today". Android doesn't say if words fit, so `fit.ts` reckons it: nothing may ever be cut off.
+- `src/widgets/draw.android.tsx` reads only what `keep.ts` has written. Android also starts it while the app is closed, with the same `index.js`, so it never asks the API and never looks who is signed in. It draws after each change of what is kept, when Android asks (about every half hour), in another time zone, and at the next moment at which something changes (`next-change.ts`): an inexact alarm in `modules/glance/android`, which needs no permission.
+- `plugins/with-glance.js` adds the widgets to the Android project. Run `expo prebuild` in `apps/mobile`: the library writes its files into the folder that the command runs in. The library lets any app ask for the picture of a widget, because the home screen is another app; only its random name of 32 bytes keeps others out, so look at that again before you update it.
 - `modules/glance` is the interface of the native part. In a test, use `vi.mock("expo", () => import("./glance-module"))`: `tests/glance-module.ts` is an iPhone that has it.
 - Widgets and Siri open one of three addresses: `familia://check-in`, `familia://card` and `familia://doses` (`src/navigation/open-from.ts`). Any app can open them too, so they have no values and never save anything.
 

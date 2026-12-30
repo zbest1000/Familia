@@ -1,12 +1,15 @@
 // The addresses that a build of the app gets, and what it may do on an Android phone.
 
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { BROUGHT, faults } from "../../../tools/android-permissions.mjs";
 
 const require = createRequire(import.meta.url);
 const configFor = require("../app.config.js");
@@ -154,6 +157,9 @@ describe("on Android", () => {
       "android.permission.READ_EXTERNAL_STORAGE",
       "android.permission.WRITE_EXTERNAL_STORAGE",
       "android.permission.SYSTEM_ALERT_WINDOW",
+      // Comes with androidx.work, which starts the drawing of a widget. Nothing here runs for long
+      // enough to need it, and Google wants a reason for it.
+      "android.permission.FOREGROUND_SERVICE",
       // These come with expo-notifications: for messages from Google's servers, and for a number
       // on the icon of the app, which it doesn't show. That is ShortcutBadger 1.1.22.
       "com.google.android.c2dm.permission.RECEIVE",
@@ -210,6 +216,17 @@ describe("on Android", () => {
     expect(wanted.map(([, name]) => name).filter((name) => !known.includes(name))).toEqual([]);
     // Another version can want more. Then look at its manifest, and at the list above.
     expect(read("build.gradle")).toContain("me.leolin:ShortcutBadger:1.1.22@aar");
+  });
+
+  it("says why, of each permission that libraries bring and that stays", () => {
+    // CI looks at the finished app with it: tools/android-permissions.mjs.
+    const brought = Object.keys(BROUGHT);
+    expect(brought.filter((one) => android.blockedPermissions.includes(one))).toEqual([]);
+    expect(faults([...android.permissions, ...brought])).toEqual([]);
+    expect(
+      faults([...android.permissions, ...brought, "android.permission.READ_CONTACTS"]),
+    ).toEqual(["Nobody has a reason for android.permission.READ_CONTACTS"]);
+    expect(faults(brought)).toHaveLength(android.permissions.length);
   });
 
   it("is not copied into the person's Google backup", () => {
@@ -311,4 +328,108 @@ it("the reminders on Android move to another time zone while the app is closed",
   const file = join(made, "app/src/main/java/com/familia/reminders/ZoneChangedReceiver.kt");
   expect(readFileSync(file, "utf8")).toContain("package com.familia.reminders\n");
   rmSync(made, { recursive: true });
+});
+
+describe("the widgets of Android", () => {
+  const names = ["NextDose", "CheckIn", "EmergencyCard"];
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const read = (file) => readFileSync(join(root, file), "utf8");
+  const bare = () => ({ name: "a", slug: "a", android: { package: "com.familia.app" } });
+  const withGlance = require("../plugins/with-glance");
+  let made;
+  beforeEach(() => {
+    made = realpathSync(mkdtempSync(join(tmpdir(), "familia-")));
+    cpSync(join(root, "src/assets/widgets"), join(made, "src/assets/widgets"), { recursive: true });
+  });
+  afterEach(() => rmSync(made, { recursive: true }));
+  /**
+   * Makes the files of the project, as `expo prebuild` does. The library writes them into the folder
+   * that the command runs in, so this is a command of its own.
+   */
+  function files(projectRoot) {
+    const run = `
+      const config = require(process.argv[1])(${JSON.stringify(bare())});
+      const modRequest = { projectRoot: process.argv[2], platformProjectRoot: "" };
+      config.mods.android.dangerous({ ...config, modRequest });
+    `;
+    const args = ["-e", run, join(root, "plugins/with-glance.js"), projectRoot];
+    execFileSync(process.execPath, args, { cwd: made, stdio: "pipe" });
+  }
+
+  it("are in the plugins of the app", () => {
+    expect(expo.plugins).toContain("./plugins/with-glance");
+  });
+
+  it("are three receivers that no other app can reach", async () => {
+    const { compileModsAsync } = require("expo/config-plugins");
+    const options = { projectRoot: root, introspect: true, platforms: ["android"] };
+    const { _internal } = await compileModsAsync(withGlance(bare()), options);
+    const [{ receiver }] = _internal.modResults.android.manifest.manifest.application;
+    const ours = receiver.filter(({ $ }) => $["android:name"].startsWith(".widget."));
+    expect(ours.map(({ $ }) => $)).toEqual(
+      [
+        ["NextDose", "Next dose"],
+        ["CheckIn", "Check-in"],
+        ["EmergencyCard", "Emergency card"],
+      ].map(([name, label]) => ({
+        "android:name": `.widget.${name}`,
+        "android:exported": "false",
+        "android:label": label,
+      })),
+    );
+  });
+
+  it("are never on the lock screen, can be resized, and have a picture", () => {
+    files(made);
+    const res = join(made, "android/app/src/main/res");
+    const about = names.map((name) => {
+      const id = name.toLowerCase();
+      const xml = readFileSync(join(res, `xml/widgetprovider_${id}.xml`), "utf8");
+      const said = (key) => xml.split(`android:${key}="`)[1]?.split('"')[0];
+      expect(said("widgetCategory"), name).toBe("home_screen|not_keyguard");
+      expect(said("resizeMode"), name).toBe("horizontal|vertical");
+      expect(existsSync(join(res, `drawable/${id}_preview.png`)), name).toBe(true);
+      const keys = ["minWidth", "minHeight", "targetCellWidth", "targetCellHeight"];
+      return [name, ...keys.map(said), said("updatePeriodMillis")];
+    });
+    expect(about).toEqual([
+      ["NextDose", "110dp", "110dp", "2", "2", "1800000"],
+      ["CheckIn", "110dp", "40dp", "2", "1", "1800000"],
+      // It has no time, so Android need not draw it by itself.
+      ["EmergencyCard", "110dp", "40dp", "2", "1", "0"],
+    ]);
+  });
+
+  it("have pictures that no other app can find", () => {
+    // The home screen is another app, so the library lets every app ask for a picture by its name.
+    // Only a name that can't be guessed keeps the others out. Look again after an update of it.
+    const library = require("react-native-android-widget/package.json");
+    expect(library.version).toBe("0.26.1");
+    const java = "node_modules/react-native-android-widget/android/src/main/java";
+    const provider = read(`${java}/com/reactnativeandroidwidget/RNWidgetImageProvider.java`);
+    expect(provider).toContain("new SecureRandom()");
+    expect(provider).toContain("byte[] randomBytes = new byte[32]");
+  });
+
+  it("are not left out in silence, if someone makes the project from another folder", () => {
+    expect(() => files(root)).toThrow("Run this in");
+  });
+
+  it("have the same names wherever they are drawn or asked for", () => {
+    const draws = read("src/widgets/draw.android.tsx");
+    const asks = read("modules/glance/android/src/main/java/com/familia/glance/Drawing.kt");
+    for (const name of names) {
+      expect(draws).toContain(`"${name}"`);
+      expect(asks).toContain(`"${name}"`);
+    }
+  });
+
+  it("need no exact alarm, and Android starts the module that sets theirs", () => {
+    const module = "modules/glance/android/src/main/java/com/familia/glance";
+    expect(read(`${module}/Drawing.kt`)).not.toMatch(/setExact|setAlarmClock|setAndAllowWhileIdle/);
+    const { android } = JSON.parse(read("modules/glance/expo-module.config.json"));
+    expect(android.modules).toEqual(["com.familia.glance.GlanceModule"]);
+    expect(read(`${module}/GlanceModule.kt`)).toContain('Name("FamiliaGlance")');
+    expect(read("native/ZoneChangedReceiver.kt")).toContain("Drawing.askThoseWithTime(context)");
+  });
 });

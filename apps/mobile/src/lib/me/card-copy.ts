@@ -1,6 +1,7 @@
-// The copy of the emergency card on this phone, which opens without a connection. It is the only
-// thing about a person's health that the app keeps, and only after they asked for it here. It is
-// in expo-secure-store like the tokens: encrypted, and never in a backup or on another phone.
+// The copy of the emergency card on this phone, which opens without a connection. It is only here
+// after they asked for it. Besides it, the app keeps only what they turned on for their widgets
+// (lib/glance) about their health. It is in expo-secure-store like the tokens: encrypted, and never
+// in a backup or on another phone.
 //
 // It goes with the session: lib/api.ts removes it when they sign out or the session ends.
 

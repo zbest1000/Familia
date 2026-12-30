@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- Only the alarm of the app itself reaches it. -->
+    <receiver android:name=".DrawAgainReceiver" android:exported="false" />
+  </application>
+</manifest>

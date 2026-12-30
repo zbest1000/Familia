@@ -12,6 +12,8 @@ export const glance = {
   // The page. An Android phone has only widgets
   "phone.out.title": PAGE,
   "phone.out.title.android": "Widgets",
+  // Below its name, in Me
+  "phone.out.about": "What shows outside the app",
   "phone.out.intro": `Small parts of ${APP_NAME} outside the app. They show nothing about your health until you turn it on.`,
 
   "phone.out.home": "On your home and lock screen",
@@ -141,6 +143,7 @@ export const glance = {
   "widget.day": "{day}, {words}",
   "widget.day.noTimes": "No dose times on {day}.",
   "widget.day.saved": "Saved {day}, {time}",
+  "widget.day.later": "{count} later times",
 
   // The same for a screen reader: a widget has one name that says all of it
   "widget.said.private": `${APP_NAME}. Open to see your day.`,
@@ -158,6 +161,13 @@ export const glance = {
   "widget.said.card": "Open emergency card.",
   "widget.said.card.names":
     "Emergency card. Allergies: {names}. Entered by the patient, not verified. Updated {date}.",
+
+  // The same on Android, where the day has its name here too
+  "widget.said.on.next": "Next dose on {day} at {time}, {doses}.",
+  "widget.said.on.now": "Now: {day} at {time}, {count} to mark.",
+  "widget.said.on.still": "{count} still to mark on {day}.",
+  "widget.said.on.all": "{day}, {count} of {all} marked.",
+  "widget.said.on.saved": "Check-in saved on {day} at {time}. Start another one.",
 
   // The watch
   "watch.signedOut": `Open ${APP_NAME} on your iPhone and sign in there. This watch follows by itself.`,

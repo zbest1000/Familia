@@ -3,6 +3,7 @@ package com.familia.reminders
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.familia.glance.Drawing
 import expo.modules.notifications.notifications.model.NotificationRequest
 import expo.modules.notifications.notifications.triggers.DateTrigger
 import expo.modules.notifications.service.delegates.ExpoSchedulingDelegate
@@ -15,11 +16,14 @@ import java.util.TimeZone
  * Android tells this when the phone is in another time zone, also while the app is closed. Then
  * the reminders move with the clock on the wall, as an iPhone does by itself. `withZoneChanges`
  * in app.config.js adds it to the app. It does what `follow` in src/lib/reminders/keep.ts does
- * when the app is opened, and leaves the same behind.
+ * when the app is opened, and leaves the same behind. The widgets draw themselves anew: a dose time
+ * of the zone before is no longer shown.
  */
 class ZoneChangedReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     if (intent.action != Intent.ACTION_TIMEZONE_CHANGED) return
+    // First, so that a reminder that can't be moved doesn't leave an old time on the home screen.
+    Drawing.askThoseWithTime(context)
     val zone = TimeZone.getDefault()
     val phone = ExpoSchedulingDelegate(context)
     for (request in phone.getAllScheduledNotifications()) {

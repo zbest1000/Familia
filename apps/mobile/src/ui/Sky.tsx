@@ -152,7 +152,7 @@ export function BehindClock({ color, fades, ends }: ClockGround) {
 }
 
 /** `x` is a part of the width, `y` counts from the top of the picture. None is behind what is `pinned`. */
-const SKIES: Record<
+export const SKIES: Record<
   TimeOfDay,
   Record<"high" | "low" | "far" | "middle" | "near", string> & {
     sun: { color: string; glow: string; x: `${number}%`; y: number; size: number };
@@ -206,7 +206,13 @@ const REST_OF_HOME = 640;
 const NEAREST = 30;
 /** The least between the clock of the phone and the sun or the moon. */
 const BELOW_CLOCK = 8;
-const HILLS = 120;
+export const HILLS = 120;
+/** From the one at the back to the one in front, in a picture of 400 x 120. */
+export const HILL_LINES = {
+  far: "M0 58C60 18 110 22 170 48S300 74 400 20V121H0z",
+  middle: "M0 88C70 92 120 50 200 58S330 96 400 66V121H0z",
+  near: "M0 96C90 74 170 116 260 108S360 92 400 100V121H0z",
+} as const;
 const STRIP = 96;
 
 /** Still ones, at night. `x` is a part of the width and `y` one of the height. */
@@ -334,9 +340,9 @@ function Picture({
         preserveAspectRatio="none"
         style={styles.hills}
       >
-        <Path fill={far} d="M0 58C60 18 110 22 170 48S300 74 400 20V121H0z" />
-        <Path fill={middle} d="M0 88C70 92 120 50 200 58S330 96 400 66V121H0z" />
-        <Path fill={near} d="M0 96C90 74 170 116 260 108S360 92 400 100V121H0z" />
+        <Path fill={far} d={HILL_LINES.far} />
+        <Path fill={middle} d={HILL_LINES.middle} />
+        <Path fill={near} d={HILL_LINES.near} />
       </Svg>
     </View>
   );
