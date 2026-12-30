@@ -9,12 +9,12 @@ import { Glance, readGlanceFile } from "@familia/domain";
 import { FONTS, LETTERS } from "@familia/ui-mobile";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { forget, turnSwitch } from "../src/lib/glance/keep";
+import { forget, refresh, turnSwitch } from "../src/lib/glance/keep";
 import { WIDTHS } from "../src/widgets/fit";
 import { nextChange } from "../src/widgets/next-change";
 import { registerWidgets } from "../src/widgets/register.android";
 
-import { ask, drawn, home, newHome, widget, type Tree } from "./android-widget";
+import { ask, broken, drawn, home, newHome, widget, type Tree } from "./android-widget";
 import { newPhone, phone } from "./glance-module";
 import { kept } from "./secure-store";
 
@@ -390,7 +390,13 @@ const SIZES = [
 ];
 /** Android makes none smaller than it says in plugins/with-glance.js. */
 const sizesOf = (name: string) =>
-  SIZES.filter(([, height]) => name !== "NextDose" || height >= 110);
+  name === "EmergencyCard"
+    ? [...SIZES, ...EDGES]
+    : SIZES.filter(([, height]) => name !== "NextDose" || height >= 110);
+/** Around where the allergies of the card begin to have room, in one line and in two. */
+const EDGES = [250, 330].flatMap((width) =>
+  [114, 116, 118, 120, 122, 138, 140, 142, 144, 146].map((height) => [width, height]),
+);
 
 describe("in every state, size and size of letters", () => {
   /** Reckoned apart from the app: how wide a line of text is, in the files of the letters. */
@@ -430,12 +436,16 @@ describe("in every state, size and size of letters", () => {
   function highOf({ type, props, children }: Tree, width: number): number {
     const style = (props.style ?? {}) as Record<string, number | string | undefined>;
     const number = (key: string) => (typeof style[key] === "number" ? (style[key] as number) : 0);
+    // The library adds the frame to the padding.
+    const frame = 2 * number("borderWidth");
     const inner =
       (typeof style.width === "number" ? style.width : width) -
+      frame -
       2 * (number("padding") || number("paddingHorizontal")) -
       number("paddingLeft") -
       number("paddingRight");
     const around =
+      frame +
       2 * (number("padding") || number("paddingVertical")) +
       number("paddingBottom") +
       number("marginTop");
@@ -546,6 +556,41 @@ describe("drawing", () => {
     expect(texts(3)).toEqual(["Emergency card", "Open"]);
     expect(phone.calls.at(-1)).toBe("drawAgainAt null");
     expect(home).toHaveLength(3);
+  });
+
+  it("takes away what a failed drawing has left, the next time the app opens", async () => {
+    kept.clear();
+    newHome(widget({ widgetName: "EmergencyCard", width: 330 }));
+    const texts = () => textsIn(drawn.get(1)?.light ?? expect.fail("not drawn"));
+    api.shownEmergencyCard.mockResolvedValue({
+      card: {
+        ...{ country: "GB", updatedAt: "2026-12-28T10:00:00.000Z" },
+        allergies: [{ name: "Example allergy", status: "active" }],
+      },
+      hasSensitiveAllergy: false,
+    });
+    await turnSwitch("allergies", true);
+    expect(texts()).toContain("Example allergy");
+    broken.is = true;
+    await turnSwitch("allergies", false);
+    expect(texts()).toContain("Example allergy");
+    broken.is = false;
+    await refresh();
+    expect(texts()).toEqual(["Emergency card", "Open"]);
+  });
+
+  it("draws what is there at once, before the API answers", async () => {
+    kept.clear();
+    newHome(widget({ width: 330 }));
+    api.getComingDoses.mockRejectedValue(new TypeError("Network failed"));
+    await turnSwitch("nextDose", true);
+    drawn.clear();
+    let fail = (_: Error) => {};
+    api.getComingDoses.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    const opened = refresh();
+    await vi.waitFor(() => expect(drawn.has(1)).toBe(true));
+    fail(new TypeError("Network failed"));
+    await opened;
   });
 });
 

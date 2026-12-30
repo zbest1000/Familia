@@ -50,7 +50,12 @@ export function EmergencyCard({ says, room }: { says: Allergies | null; room: Ro
   const colors = groundOf("light");
   const isLow = room.height < HIGH;
   const edge = { x: isLow ? 10 : EDGE, y: isLow ? 0 : EDGE };
-  const inside = { ...room, width: room.width - 2 * edge.x, height: room.height - 2 * edge.y };
+  // The library adds the frame to the padding.
+  const inside = {
+    ...room,
+    width: room.width - 2 * (edge.x + FRAME),
+    height: room.height - 2 * (edge.y + FRAME),
+  };
   const details = says && room.width >= WIDE ? drawDetails(says, inside) : null;
   return (
     <FlexWidget
@@ -72,7 +77,7 @@ const beside = (room: Room) => (
     icon={ICONS.emergency}
     name={TITLE}
     more={t("en", "widget.card.open")}
-    room={{ ...room, height: room.height - 2 * FRAME }}
+    room={room}
     colors={groundOf("light")}
   />
 );

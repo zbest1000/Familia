@@ -66,7 +66,13 @@ async function setAlarm(found: Found, { now, zone }: Here, isThere: boolean): Pr
   await drawAgainAt(isThere ? nextChange(glanceIn(found), now, zone) : null);
 }
 
-/** All that are on the home screen. Fails if they may still show the old one. */
+/**
+ * All that are on the home screen. Fails if the phone can't say which there are.
+ *
+ * If one can't be drawn, nobody hears of it: the library doesn't wait for its drawings, and only logs
+ * what goes wrong in them. It then still shows the old one. So don't take this for a proof that
+ * something is gone, and call it again at the next occasion, as lib/glance/keep.ts does.
+ */
 export const drawWidgets = (): Promise<void> =>
   inTurn(async () => {
     const found = await find();

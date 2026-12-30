@@ -40,6 +40,7 @@ export function treeOf(from: ReactElement): Tree {
 export const home: WidgetInfo[] = [];
 export const newHome = (...all: WidgetInfo[]): void => {
   home.splice(0, home.length, ...all);
+  broken.is = false;
   drawn.clear();
 };
 /** What each shows now, by its ID. */
@@ -54,7 +55,12 @@ export const widget = (some: Partial<WidgetInfo> & { fontScale?: number } = {}):
   };
 };
 
+/** While true, no picture can be made, for example because the phone has no memory left. */
+export const broken = { is: false };
+
 function draw(id: number, picture: WidgetRepresentation): void {
+  // The real one catches it, and tells nobody.
+  if (broken.is) return;
   if (!("light" in picture) || !picture.dark) throw new Error("it needs both looks");
   drawn.set(id, { light: treeOf(picture.light), dark: treeOf(picture.dark) });
 }

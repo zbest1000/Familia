@@ -65,19 +65,11 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
     ],
   },
   health_data: {
-    version: "2026-12-29",
+    version: "2026-12-30",
     draft: true,
-    // Doses, checkups and visits can now decide when we send an email: a new use of them.
-    // This alone is why everyone is asked again. The rest of what is new would not ask:
-    // Sharing in a family, as for the terms.
-    // What is only about people from 13 to 17 and whoever confirms them.
-    // Showing records to a doctor, and a card for a phone's wallet: the person makes each, on a
-    // page that says who can then see what. The lawyer should look at both.
-    // The numbers from a phone's health app. Each kind comes in only after the person turns
-    // it on. Whether that is enough, or everyone has to agree again, is a question for the lawyer.
-    // Widgets, the Apple Watch and Siri: what they show is only on the person's own devices, and off
-    // until they turn it on.
-    asksAgain: true,
+    // What is new is about widgets, the Apple Watch and Siri: what they show is only on the person's
+    // own devices, and off until they turn it on.
+    asksAgain: false,
     title: "Keeping your health data",
     body: [
       "We keep what you enter and upload: conditions, medications, allergies, vaccines, visits, check-ins and documents. We also keep the text that we read from your documents, and what you tell us in the health questions.",
@@ -176,6 +168,15 @@ const EARLIER: Record<ConsentKind, Version[]> = {
     { version: "2026-12-27-3", asksAgain: true },
     { version: "2026-12-27-4", asksAgain: true },
     { version: "2026-12-28", asksAgain: false },
+    // Doses, checkups and visits can now decide when we send an email: a new use of them.
+    // This alone is why everyone is asked again. The rest of what was new would not ask:
+    // Sharing in a family, as for the terms.
+    // What is only about people from 13 to 17 and whoever confirms them.
+    // Showing records to a doctor, and a card for a phone's wallet: the person makes each, on a
+    // page that says who can then see what. The lawyer should look at both.
+    // The numbers from a phone's health app. Each kind comes in only after the person turns
+    // it on. Whether that is enough, or everyone has to agree again, is a question for the lawyer.
+    { version: "2026-12-29", asksAgain: true },
   ],
   family_name_age: [
     { version: "2026-12-26", asksAgain: true },
