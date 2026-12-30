@@ -92,6 +92,7 @@ export const LEGAL: Record<ConsentKind, LegalText> = {
       "The phone app can show a little outside the app: in widgets, on an Apple Watch and through Siri, as far as your phone has them. All of it is off until you turn it on there.",
       "For doses it shows the times and how many, and never the name of a medication. For check-ins it shows when you saved one that day. For your emergency card it shows the allergies on it, or only how many. If you ask for it, your watch keeps the whole card.",
       "This is kept on your phone and your watch, not in your account. Anyone who can see them can read it. It goes when you turn it off or sign out. Your watch follows the next time the app opens there.",
+      "What you mark on your watch or with Siri, and a check-in from your watch, waits on your phone or watch until it is saved, also if your session ends by itself. After 7 days it is no longer sent, and goes the next time the app opens.",
       "If the app hears nothing new, dose times go after a day, and allergies on a widget after 30 days. If you lose a phone or a watch, signing it out from another device doesn't empty it at once.",
       "Some of what we keep, you can't see in the app yet: the text from your documents.",
       "You can delete a condition, medication, allergy, vaccine, visit or check-in in the app. This can't be undone. Our log still says that a record was deleted, and when, but not what it said. You can't delete a document yet.",

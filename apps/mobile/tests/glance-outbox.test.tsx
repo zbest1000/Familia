@@ -739,6 +739,36 @@ describe("the times that wait, for the widgets", () => {
     await send();
     expect(phone.files.has("waiting")).toBe(false);
   });
+
+  it("follow the switch at once, also without anything new and without a connection", async () => {
+    const coming = [200, { now: "2027-01-04T14:05", hasTimes: true, doses: [] }] as const;
+    answers("GET medication-day/coming", [...coming]);
+    await put(1);
+    answers(MARK, "lost");
+    await show(<KeepOutbox />);
+    expect(waiting()).toBeNull();
+    await act(async () => turnSwitch("nextDose", true));
+    await vi.waitFor(() => expect(waiting()?.times).toEqual([{ at: AT, actionId: idOf(1) }]));
+    await act(async () => turnSwitch("nextDose", false));
+    await vi.waitFor(() => expect(phone.files.has("waiting")).toBe(false));
+    expect(left()).toEqual([idOf(1)]);
+  });
+
+  it("don't make the outbox send again when nothing of the switch has changed", async () => {
+    answers("GET medication-day/coming", [
+      200,
+      { now: "2027-01-04T14:05", hasTimes: true, doses: [] },
+    ]);
+    await turnSwitch("nextDose", true);
+    await put(1);
+    answers(MARK, "lost");
+    await show(<KeepOutbox />);
+    await act(async () => send());
+    const tries = sentTo(MARK).length;
+    await act(async () => refresh());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(sentTo(MARK)).toHaveLength(tries);
+  });
 });
 
 const medication = {

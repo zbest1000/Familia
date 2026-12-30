@@ -36,3 +36,11 @@ it("the first page promises no more than the text that people agree to", () => {
     expect(text, key).not.toMatch(/\b(never|without your consent)\b/i);
   }
 });
+
+it("the text on health data says what waits on a phone or watch, and for how long", () => {
+  const agreed = LEGAL.health_data.body.join(" ");
+  // Section 7.2 of the design of widgets, watch and Siri. Nothing can remove it while the app is closed.
+  expect(agreed).toContain("waits on your phone or watch until it is saved");
+  expect(agreed).toContain("also if your session ends by itself");
+  expect(agreed).toContain("After 7 days it is no longer sent, and goes the next time the app opens");
+});
