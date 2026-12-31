@@ -411,6 +411,47 @@ describe("the widgets of Android", () => {
     expect(provider).toContain("byte[] randomBytes = new byte[32]");
   });
 
+  it("open the app at the first press, and nothing but the app", () => {
+    // From patches/ in the root of the repository. Look again after an update of the library: without
+    // it, a widget that isn't as large as the library thinks takes the first press and does nothing.
+    const java = "node_modules/react-native-android-widget/android/src/main/java";
+    const provider = read(`${java}/com/reactnativeandroidwidget/RNWidgetProvider.java`);
+    const between = (from, to) => provider.split(from)[1]?.split(to)[0] ?? "";
+    const pressed = between("public void onReceive(", "public void onDeleted(");
+    expect(pressed).toContain('boolean opens = "OPEN_URI".equals(');
+    // Each place that lets go of a press asks for it.
+    expect(pressed.split("if (!opens) return;")).toHaveLength(2);
+    expect(pressed).toContain("} else if (!opens && RNWidgetSizing.hasOutdatedSize(");
+    const opening = between("private void openUri(", "private void handleWidgetClick(");
+    for (const address of ["familia://doses", "familia://check-in", "familia://card"]) {
+      expect(provider).toContain(`"${address}"`);
+    }
+    expect(opening).toContain("if (!OWN_ADDRESSES.contains(uri)) return;");
+    expect(opening).toContain("intent.setPackage(context.getPackageName());");
+    expect(opening).not.toContain("resolveActivity");
+  });
+
+  it("get their names also in a project that was made before", async () => {
+    // The library adds a receiver only if there is none, so an older one would keep its label.
+    const old = ["NextDose", "CheckIn", "EmergencyCard"].map((name) => ({
+      $: { "android:name": `.widget.${name}`, "android:label": "An older name" },
+    }));
+    const { withAndroidManifest, compileModsAsync } = require("expo/config-plugins");
+    const options = { projectRoot: root, introspect: true, platforms: ["android"] };
+    // What is registered last runs first: as if the file had them already.
+    const config = withAndroidManifest(withGlance(bare()), (mod) => {
+      mod.modResults.manifest.application[0].receiver = old;
+      return mod;
+    });
+    const { _internal } = await compileModsAsync(config, options);
+    const [{ receiver }] = _internal.modResults.android.manifest.manifest.application;
+    expect(receiver.map(({ $ }) => $["android:label"])).toEqual([
+      "Next dose",
+      "Check-in",
+      "Emergency card",
+    ]);
+  });
+
   it("are not left out in silence, if someone makes the project from another folder", () => {
     expect(() => files(root)).toThrow("Run this in");
   });

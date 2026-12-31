@@ -230,6 +230,9 @@ Install it with `adb install -r <file>`, or drop it on the emulator.
   come with `plugins/with-glance.js`, and are never on the lock screen. After a change of
   them, look at a Pixel and a Samsung: at what is in the list of widgets, after a restart,
   while the phone saves power, with large text, and with TalkBack.
+  Press each one once, just after it was added: the first press must open the app. The
+  library let that one go if the phone gives a widget another size than it thinks, so we
+  changed it in `patches/`. After an update of the library, make that change again.
 
 ### Health Connect
 

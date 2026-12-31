@@ -12,6 +12,11 @@ overrides:
 
 packageExtensionsChecksum: c04828d6c6e079a2b8d15dfb5d0c0aa7
 
+patchedDependencies:
+  react-native-android-widget@0.26.1:
+    hash: vsoajfj2l3ybsd736btddcx4lq
+    path: patches/react-native-android-widget@0.26.1.patch
+
 importers:
 
   .:
@@ -265,7 +270,7 @@ importers:
         version: 0.86.3(@babel/core@7.29.21)(@types/react@19.2.18)(react@19.2.3)
       react-native-android-widget:
         specifier: 0.26.1
-        version: 0.26.1(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.21)(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
+        version: 0.26.1(patch_hash=vsoajfj2l3ybsd736btddcx4lq)(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.21)(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
       react-native-health-connect:
         specifier: ^5.2.0
         version: 5.2.0(@expo/config-plugins@57.0.13(typescript@5.9.3))(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.21)(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
@@ -15790,7 +15795,7 @@ snapshots:
 
   react-is@19.3.1: {}
 
-  react-native-android-widget@0.26.1(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.21)(@types/react@19.2.18)(react@19.2.3))(react@19.2.3):
+  react-native-android-widget@0.26.1(patch_hash=vsoajfj2l3ybsd736btddcx4lq)(expo@57.0.34)(react-native@0.86.3(@babel/core@7.29.21)(@types/react@19.2.18)(react@19.2.3))(react@19.2.3):
     dependencies:
       react: 19.2.3
       react-native: 0.86.3(@babel/core@7.29.21)(@types/react@19.2.18)(react@19.2.3)

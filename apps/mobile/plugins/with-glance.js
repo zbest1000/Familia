@@ -4,10 +4,10 @@
 const { realpathSync } = require("node:fs");
 
 const { t } = require("@familia/copy");
-const { withDangerousMod } = require("expo/config-plugins");
+const { withAndroidManifest, withDangerousMod } = require("expo/config-plugins");
 const withLibrary = require("react-native-android-widget/app.plugin.js").default;
 
-/** Half an hour: Android takes nothing less. */
+/** Half an hour: Android takes nothing less. It wakes the phone for this, unlike for our alarm. */
 const HALF_HOUR = 30 * 60 * 1000;
 
 const shared = {
@@ -65,5 +65,24 @@ const onlyFromHere = (config) =>
     },
   ]);
 
-/** @param {import("expo/config").ExpoConfig} config */
-module.exports = (config) => onlyFromHere(withLibrary(config, { widgets: WIDGETS }));
+/**
+ * The library writes the name of a widget only when it adds it. In a project that was made before,
+ * without `--clean`, a widget would keep the name that it had.
+ * @param {import("expo/config").ExpoConfig} config
+ */
+const withNames = (config) =>
+  withAndroidManifest(config, (context) => {
+    const receivers = context.modResults.manifest.application?.[0]?.receiver ?? [];
+    for (const { name, label } of WIDGETS) {
+      const ours = receivers.find(({ $ }) => $["android:name"] === `.widget.${name}`);
+      if (!ours) throw new Error(`The widget ${name} is not in the manifest`);
+      ours.$["android:label"] = label;
+    }
+    return context;
+  });
+
+/**
+ * What is added first runs last, so the names come after the library.
+ * @param {import("expo/config").ExpoConfig} config
+ */
+module.exports = (config) => onlyFromHere(withLibrary(withNames(config), { widgets: WIDGETS }));
