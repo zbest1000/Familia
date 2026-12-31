@@ -46,6 +46,8 @@ export type DoseWords =
       time: string;
       /** Below the time. Null if there is nothing to say there. */
       note: string | null;
+      /** The same without the day, for where the day stands above the time. Null if it is no use. */
+      shortNote: string | null;
       said: string;
       line: DayLine | null;
     };
@@ -112,6 +114,9 @@ export function doseWords(found: Found, { now, zone, locale }: Here): DoseWords 
     // Not "Nothing left today" beside the next day: who knows on which day it is read.
     return is === "next" ? on(day, doses) : null;
   };
+  // What is still open must not go only because the name of the day has no room beside it.
+  const shortNote =
+    is === "next" && still > 0 ? t("en", "widget.day.earlier", { count: still }) : null;
   const ofToday = times.filter(({ at }) => dayOfDose(at) === dayOfDose(clock));
   // Just after midnight, now can be a time of the day before.
   const isOfToday = dayOfDose(shown.at) === dayOfDose(clock);
@@ -123,6 +128,7 @@ export function doseWords(found: Found, { now, zone, locale }: Here): DoseWords 
     day,
     time,
     note: note(),
+    shortNote,
     said: inSentences(next, left),
     line: hasLine
       ? lineOf(ofToday, {

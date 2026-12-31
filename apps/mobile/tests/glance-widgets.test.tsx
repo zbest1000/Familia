@@ -243,6 +243,21 @@ describe("the next dose", () => {
       });
     }
   });
+
+  it("keeps the count of what is open earlier for as long as it has room without the day", async () => {
+    keep(withTimes(["2027-01-04T08:00", 1, 1], ["2027-01-04T21:00", 1, 1]));
+    for (const [width, height, fontScale] of [
+      [110, 110, 0.85],
+      [150, 150, 1.3],
+      [160, 190, 1.5],
+    ] as const) {
+      // The day is never left out: it goes above the time.
+      expect(await see({ width, height, fontScale }), `${width} x ${height}`).toMatchObject({
+        texts: ["Monday", "9:00", "PM", "1 earlier to mark"],
+        said: "Next dose on Monday at 9:00 PM, 1 dose. 1 still to mark on Monday.",
+      });
+    }
+  });
 });
 
 describe("the check-in", () => {

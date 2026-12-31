@@ -129,10 +129,11 @@ function clockOf(time: string, { width, height }: Inside, scale: number, color: 
 
 /**
  * Without room for all of it, the last line goes first. Then the day stands above the time instead of
- * "Next dose" or "Now": the picture may stay for longer than that day.
+ * "Next dose" or "Now": the picture may stay for longer than that day. What is still open from
+ * earlier stays below the time for as long as it has room there without the day.
  */
 function oneTime(
-  { isNow, label, day, time, note }: Time,
+  { isNow, label, day, time, note, shortNote }: Time,
   { width, height }: Inside,
   fontScale: number,
   colors: Ground,
@@ -169,22 +170,33 @@ function oneTime(
       </Box>
     );
   };
-  const onlyDay = (scale: number) => {
+  const underDay = (scale: number, below: string | null) => {
     const above = heightOf(day, "label", scale, width);
-    const clock = clockOf(time, { width, height: height - above }, scale, colors.words);
+    const under = below ? heightOf(below, "bodySmall", scale, width) : 0;
+    const clock = clockOf(time, { width, height: height - above - under }, scale, colors.words);
     if (!clock) return null;
     return (
       <Box width="match_parent" height="match_parent" justifyContent="space-between">
         <Words letters="label" scale={scale} color={colors.notes}>
           {day}
         </Words>
-        {clock.drawn}
+        <Box width="match_parent">
+          {clock.drawn}
+          {below ? (
+            <Words letters="bodySmall" scale={scale} color={colors.notes}>
+              {below}
+            </Words>
+          ) : null}
+        </Box>
       </Box>
     );
   };
   return (
     largest(fontScale, fontScale * 0.85, whole) ??
-    largest(fontScale, 0.4, onlyDay) ??
+    (shortNote
+      ? largest(fontScale, fontScale * 0.85, (scale) => underDay(scale, shortNote))
+      : null) ??
+    largest(fontScale, 0.4, (scale) => underDay(scale, null)) ??
     // Lower than Android ever makes it.
     inWords(day, t("en", "widget.day", { day, words: time }), { width, height }, fontScale, colors)
   );
