@@ -151,6 +151,45 @@ describe("without an answer", () => {
     expect(glance()?.allergies?.names).toEqual(["Another one"]);
   });
 
+  it("new doses are written all the same if only the check-ins have no answer", async () => {
+    await turnOnAll();
+    const before = glance();
+    const { now, doses: all } = coming();
+    const taken = { now, hasTimes: true, doses: all.map((one) => ({ ...one, state: "taken" })) };
+    api.getComingDoses.mockResolvedValue(taken);
+    api.listCheckIns.mockRejectedValue(new TypeError("Network failed"));
+    await refresh();
+    expect(glance()?.nextDose?.times).toMatchObject([{ all: 1, open: 0 }]);
+    expect(glance()?.checkIn).toEqual(before?.checkIn);
+    // They have one time at which they are too old: that of the older one.
+    expect(glance()?.writtenAt).toBe(before?.writtenAt);
+    expect(glance()?.freshUntil).toBe(before?.freshUntil);
+  });
+
+  it("doses that were just turned on are there, also if the check-ins have no answer", async () => {
+    await turnSwitch("checkIn", true);
+    api.listCheckIns.mockRejectedValue(new TypeError("Network failed"));
+    await turnSwitch("nextDose", true);
+    expect(parts().sort()).toEqual(["checkIn", "nextDose"]);
+    expect(glanceNow()?.notYet).toEqual(new Set());
+  });
+
+  it("what is too old, or of another time zone, never holds back what is new", async () => {
+    for (const other of [
+      { timeZone: "Etc/GMT+12" },
+      { freshUntil: new Date(Date.now() - 1000).toISOString() },
+    ]) {
+      online();
+      await turnOnAll();
+      await refresh();
+      phone.files.set("glance", JSON.stringify({ ...glance(), ...other }));
+      api.listCheckIns.mockRejectedValue(new TypeError("Network failed"));
+      await refresh();
+      expect(parts().sort()).toEqual(["allergies", "nextDose"]);
+      expect(glance()).not.toMatchObject(other);
+    }
+  });
+
   it("a switch can be turned on, and the page says that nothing is there yet", async () => {
     offline();
     await turnSwitch("nextDose", true);
@@ -261,6 +300,36 @@ describe("the emergency card", () => {
       await vi.waitFor(() => expect(glance()?.allergies?.names).toEqual(["Another one"]));
       expect(api.shownEmergencyCard).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("that may have changed by a save here names nothing until it is loaded again", async () => {
+    await turnSwitch("allergies", true);
+    api.shownEmergencyCard.mockRejectedValue(new TypeError("Network failed"));
+    // Without a save, the names stay as long as they may.
+    await refresh();
+    expect(glance()?.allergies).toMatchObject({ names: ["Example allergy"], count: 1 });
+    await refresh({ afterSave: true });
+    expect(glance()?.allergies).toMatchObject({ names: null, count: 1 });
+    await refresh();
+    expect(glance()?.allergies?.names).toBeNull();
+    online();
+    await refresh();
+    expect(glance()?.allergies?.names).toEqual(["Example allergy"]);
+  });
+
+  it("is not named by an answer from before the save, if there is none after it", async () => {
+    await turnSwitch("allergies", true);
+    let answer = (_: object) => {};
+    api.shownEmergencyCard
+      .mockReset()
+      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    api.shownEmergencyCard.mockRejectedValue(new TypeError("Network failed"));
+    const early = refresh();
+    await vi.waitFor(() => expect(api.shownEmergencyCard).toHaveBeenCalledTimes(1));
+    const late = refresh({ afterSave: true });
+    answer(card());
+    await Promise.all([early, late]);
+    expect(glance()?.allergies?.names).toBeNull();
   });
 
   it("is not asked for twice if another page has the same news first", async () => {

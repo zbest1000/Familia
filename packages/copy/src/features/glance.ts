@@ -27,6 +27,8 @@ export const glance = {
   "phone.out.whoSees":
     "Anyone who sees your phone can read what you turn on, also while it is locked.",
   "phone.out.whoSees.android": "Anyone who sees your home screen can read what you turn on.",
+  "phone.out.stays.android":
+    "A widget keeps its last picture if you stop the app in your phone's settings, or if the phone puts it to sleep, until you open the app again.",
   "phone.out.needsNewer": "Widgets need iOS 17 or newer.",
   "phone.out.loadFailed": "We couldn't load what is turned on.",
   "phone.out.notOn": "We couldn't turn this on. Try again.",

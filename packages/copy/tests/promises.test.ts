@@ -45,4 +45,17 @@ it("the text on health data says what waits on a phone or watch, and for how lon
   expect(agreed).toContain(
     "After 7 days it is no longer sent, and goes the next time the app opens",
   );
+  // The table LateAction of the API, which its sweep empties.
+  expect(agreed).toContain("a random number and the time at which it came, for about 30 days");
+});
+
+it("the text on health data and the page say when a widget of Android can't be brought up to date", () => {
+  const agreed = LEGAL.health_data.body.join(" ");
+  // Android then runs nothing of the app, not even what empties the widget.
+  for (const text of [agreed, t("en", "phone.out.stays.android")]) {
+    expect(text).toMatch(
+      /keeps its last picture if you stop the app .* or if the phone puts it to sleep/,
+    );
+    expect(text).toMatch(/until you open the app again/);
+  }
 });

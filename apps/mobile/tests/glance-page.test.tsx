@@ -1,7 +1,7 @@
 // The page where a person turns on what widgets show.
 
 import { t } from "@familia/copy";
-import { Platform } from "react-native";
+import { AccessibilityInfo, Platform } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -103,6 +103,22 @@ describe("the switches", () => {
     expect(words()).toContain(t("en", "phone.out.notOff"));
   });
 
+  it("say aloud what went wrong, which a screen reader doesn't notice by itself", async () => {
+    const said = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    await show(<GlanceScreen />);
+    await press(CARD);
+    expect(said).not.toHaveBeenCalled();
+    phone.fails.set("write glance", "noRoom").set("remove glance", "failed");
+    await press(CARD);
+    expect(said.mock.calls).toEqual([[t("en", "phone.out.notOff")]]);
+    phone.fails.clear();
+
+    said.mockClear();
+    api.getComingDoses.mockRejectedValue(new TypeError("Network failed"));
+    await press(DOSE);
+    expect(said.mock.calls).toEqual([[t("en", "phone.out.notYet")]]);
+  });
+
   it("are not shown as off if the phone can't tell", async () => {
     phone.fails.set("read", "locked");
     await show(<GlanceScreen />);
@@ -138,6 +154,7 @@ it("an Android phone has its own words, and none about a watch", async () => {
   for (const key of [
     "phone.out.home.android",
     "phone.out.whoSees.android",
+    "phone.out.stays.android",
     "phone.out.lost.about.android",
     "phone.out.emergency.about.android",
   ] as const) {

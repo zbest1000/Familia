@@ -574,6 +574,22 @@ describe("while nobody is signed in", () => {
     expect(toSay()).toEqual([["mark", "refused"]]);
   });
 
+  it("one from a clock that was ahead counts from when it was first seen here", async () => {
+    await refresh();
+    await put(1, ago(-10 * DAY));
+    await put(2, { is: "checkIn", pain: 3, ...ago(-365 * DAY) });
+    // A few minutes ahead are nothing special.
+    await put(3, ago(-2 * 60_000));
+    await startAfter(HOUR);
+    expect(left()).toEqual([idOf(1), idOf(2), idOf(3)]);
+    expect(phone.actions.get(idOf(3))?.triedAt).toBeNull();
+    await startAfter(7 * DAY);
+    expect(left()).toEqual([idOf(1), idOf(2), idOf(3)]);
+    await startAfter(7 * DAY + 2 * HOUR);
+    expect(left()).toEqual([]);
+    expect(allKept()).not.toMatch(/pain|medicationIds/);
+  });
+
   it("a mark that was taken back is not said to be missing", async () => {
     await refresh();
     await put(1);

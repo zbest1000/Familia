@@ -21,6 +21,7 @@ import { useSyncExternalStore } from "react";
 import * as phone from "../../../modules/glance";
 import { api } from "../api";
 import { atSignOut } from "../at-sign-out";
+import { isNotRenewed } from "../not-renewed";
 
 import { forOutbox, ownerHere, refresh, type ForOutbox } from "./keep";
 import {
@@ -197,6 +198,8 @@ async function whyNot(one: Kept, err: unknown): Promise<Outcome> {
   if (err instanceof NotNow) throw err;
   const status = statusOf(err);
   if (status === null) throw new NotNow(true);
+  // Then the API has not looked at the action at all.
+  if (isNotRenewed(err)) throw new NotNow(false, (waitAfter(err) ?? 0) * 1000);
   // 401: the session may be over. 403: the account can't be used now. 408: that is no answer.
   if (status < 400 || status >= 500 || [401, 403, 408, 429].includes(status)) {
     throw new NotNow(false, (waitAfter(err) ?? 0) * 1000);

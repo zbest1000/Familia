@@ -22,6 +22,8 @@ vi.mock("../src/navigation/AuthStack", () => ({ AuthStack: "AuthStack" }));
 vi.mock("../src/navigation/MainNavigator", () => ({ MainNavigator: "MainNavigator" }));
 
 let offline: boolean;
+/** What the API says when the session is to be renewed. Null: it doesn't have to be. */
+let renewal: number | null;
 let state: string;
 /** The actions that the API got, with the token that each came with. */
 let marked: { id: unknown; as: string | null }[];
@@ -40,6 +42,8 @@ const open = async () => {
 };
 const theirs = () => ["glance", "doses"].filter((name) => phone.files.has(name as never));
 const writes = () => phone.calls.filter((one) => one === "write glance").length;
+/** All that was done, but for looking whether something from the watch is too old. */
+const done = () => phone.calls.filter((one) => one !== "actions" && one !== "read settled");
 /** Everything that was begun is done. */
 const quiet = async () => {
   await wait(30);
@@ -47,11 +51,11 @@ const quiet = async () => {
 };
 
 /** Pressed on the watch just now, and kept by the native part. */
-const pressed = async () => {
+const pressed = async (tappedAt = new Date()) => {
   const id = "00000000-0000-4000-9000-000000000001";
   const action = {
     ...{ v: 1, id, owner: await ownerOf("ada"), from: "watch", n: 1, is: "mark", state: "taken" },
-    ...{ tappedAt: new Date().toISOString(), timeZone: "Europe/Madrid", at: "2027-01-04T08:00" },
+    ...{ tappedAt: tappedAt.toISOString(), timeZone: "Europe/Madrid", at: "2027-01-04T08:00" },
     medicationIds: ["00000000-0000-4000-8000-000000000001"],
   };
   phone.actions.set(id, { json: JSON.stringify(action), triedAt: null });
@@ -66,6 +70,7 @@ const signIn = () => {
 
 beforeEach(async () => {
   offline = false;
+  renewal = null;
   state = "ready";
   marked = [];
   vi.stubGlobal("fetch", async (request: Request) => {
@@ -79,6 +84,8 @@ beforeEach(async () => {
         accountState: state,
       });
     }
+    if (path === "/auth/refresh") return json(renewal ?? 500, {});
+    if (path === "/medication-day/actions" && renewal !== null) return json(401, {});
     if (path === "/medication-day/actions") {
       const { id, medicationIds } = (await request.json()) as {
         id: string;
@@ -176,7 +183,7 @@ describe("it is wiped", () => {
     await quiet();
     await comeBack();
     await wait(20);
-    expect(phone.calls).toEqual([]);
+    expect(done()).toEqual([]);
   });
 
   it("not while the account is not known", async () => {
@@ -186,7 +193,7 @@ describe("it is wiped", () => {
     await comeBack();
     await wait(20);
     expect(phone.files).toEqual(before);
-    expect(phone.calls).toEqual([]);
+    expect(done()).toEqual([]);
   });
 
   it("at a start without anyone", async () => {
@@ -211,6 +218,66 @@ it("what was pressed on the watch waits while the account can't be used, and is 
   await comeBack();
   await until(() => expect(phone.actions.size).toBe(0));
   expect(marked).toEqual([{ id, as: "Bearer secret-token" }]);
+});
+
+it.each([400, 404, 410, 429, 500])(
+  "what was pressed on the watch stays if the session can't be renewed now: %s",
+  async (status) => {
+    renewal = status;
+    await pressed();
+    await open();
+    await wait(30);
+    // Nobody has judged the action itself.
+    expect(phone.actions.size).toBe(1);
+    expect(phone.told.size).toBe(0);
+
+    renewal = null;
+    await comeBack();
+    await until(() => expect(phone.actions.size).toBe(0));
+    expect(marked).toHaveLength(1);
+  },
+);
+
+describe("what was pressed more than 7 days ago goes", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const old = () => pressed(new Date(Date.now() - 9 * DAY));
+  const waits = () => phone.actions.size;
+
+  it("at a start without a connection", async () => {
+    await old();
+    offline = true;
+    await open();
+    await until(() => expect(waits()).toBe(0));
+    expect(theirs()).toEqual(["glance", "doses"]);
+  });
+
+  it("when the app comes to the front, while the account is not known", async () => {
+    offline = true;
+    await open();
+    await old();
+    await comeBack();
+    await until(() => expect(waits()).toBe(0));
+  });
+
+  it("when the app comes to the front, while the account can't be used", async () => {
+    await open();
+    state = "restricted";
+    await comeBack();
+    await until(() => expect(theirs()).toEqual([]));
+    await quiet();
+    await old();
+    await comeBack();
+    await until(() => expect(waits()).toBe(0));
+  });
+
+  it("and not one of today", async () => {
+    offline = true;
+    await pressed();
+    await open();
+    await comeBack();
+    await wait(30);
+    expect(waits()).toBe(1);
+  });
 });
 
 describe("when the phone is unlocked, also while the app stays at the back", () => {

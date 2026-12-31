@@ -17,6 +17,8 @@ import {
 import * as phone from "../../../modules/glance";
 
 const DAY = 24 * 60 * 60 * 1000;
+/** How far the clock of a watch may be ahead of the one of the phone. */
+const MOST_AHEAD = 5 * 60 * 1000;
 
 export type ToSay = GlanceSettled["toSay"][number];
 
@@ -88,10 +90,15 @@ export const only = (of: Kept, went: Went, canUndo = false): Outcome => ({
 
 // ---- Too old ----
 
-/** One that doesn't say when it was pressed counts from when `dropOld` first saw it. */
+/**
+ * One that doesn't say when it was pressed counts from when `dropOld` first saw it. So does one from
+ * a clock that was ahead: it can't have been pressed after that.
+ */
 export function isOld({ tappedAt, triedAt }: Kept, now: number): boolean {
-  const since = tappedAt ?? (triedAt === null ? null : Date.parse(triedAt));
-  return since !== null && now - since > ACTION_DAYS * DAY;
+  const known = [tappedAt, triedAt === null ? null : Date.parse(triedAt)].filter(
+    (one) => one !== null,
+  );
+  return known.length > 0 && now - Math.min(...known) > ACTION_DAYS * DAY;
 }
 
 /** Without a try it was surely not saved. */
@@ -180,7 +187,8 @@ export async function dropOld(): Promise<void> {
   const now = Date.now();
   const all = await readActions();
   for (const { id, tappedAt, triedAt } of all) {
-    if (tappedAt === null && triedAt === null) await phone.noteTry(id);
+    const saysWhen = tappedAt !== null && tappedAt <= now + MOST_AHEAD;
+    if (!saysWhen && triedAt === null) await phone.noteTry(id);
   }
   const old = all.filter((one) => isOld(one, now));
 

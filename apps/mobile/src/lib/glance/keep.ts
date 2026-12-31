@@ -4,7 +4,13 @@
 // and everything goes when they sign out. An iPhone has files that only this app and its widgets can
 // read (modules/glance). On Android the app draws its widgets itself, from expo-secure-store.
 
-import { Glance, GlanceSettled, readGlanceFile, type GlanceWhose } from "@familia/domain";
+import {
+  Glance,
+  GlanceSettled,
+  isUpToDate,
+  readGlanceFile,
+  type GlanceWhose,
+} from "@familia/domain";
 import { Platform } from "react-native";
 
 import * as phone from "../../../modules/glance";
@@ -173,7 +179,7 @@ export function forget(why: WhyOver): Promise<void> {
 }
 atSignOut((_, why) => forget(why));
 
-/** While nobody is signed in: what waits is not kept for longer than if they were. */
+/** While nobody can send: what waits is not kept for longer because of that. */
 export async function forgetOld(): Promise<void> {
   if (phone.canKeep) await inTurn(dropOld);
 }
@@ -275,6 +281,13 @@ async function see(who: Mine, turn: string): Promise<void> {
 /** `updatedAt` of the card that was last asked for here, and null if there was none. */
 let cardAt: string | null | undefined;
 
+/**
+ * How often something was saved here, and up to which of these the card was looked at. A save can take
+ * an allergy off the card or make it sensitive, and then the widget may not go on naming it.
+ */
+let saves = 0;
+let savesInCard = 0;
+
 /** Undefined for what isn't wanted, so that nothing is asked that no switch needs. */
 const askFor = async <T>(isWanted: boolean, ask: () => Promise<T>) =>
   isWanted ? { said: await ask() } : undefined;
@@ -292,6 +305,7 @@ async function bringUpToDate(who: Mine): Promise<void> {
   const { turn } = whose;
   if (on.size > 0) {
     const asked: Asked = { turn, at: new Date(), timeZone: zoneHere() };
+    const savesBefore = saves;
     const [doses, checkIn, card] = await Promise.allSettled([
       askFor(on.has("nextDose") || on.has("siri"), () => api.getComingDoses(asked.timeZone)),
       askFor(on.has("checkIn"), async () => (await api.listCheckIns(1))[0] ?? null),
@@ -309,7 +323,9 @@ async function bringUpToDate(who: Mine): Promise<void> {
         }
       }
       const before = await readGlance();
-      await write(who, merged(asked, still, before, { doses, checkIn, card }));
+      const mayBeOther = savesBefore > savesInCard;
+      await write(who, merged(asked, still, before, { doses, checkIn, card, mayBeOther }));
+      savesInCard = Math.max(savesInCard, savesBefore);
       if (phone.canKeep && still.has("siri") && doses.status === "fulfilled" && doses.value) {
         const forSiri = makeDoses(asked, doses.value.said);
         check(who);
@@ -333,9 +349,11 @@ function merged(
     doses: Answer<Awaited<ReturnType<typeof api.getComingDoses>>>;
     checkIn: Answer<Awaited<ReturnType<typeof api.listCheckIns>>[number] | null>;
     card: Answer<Awaited<ReturnType<typeof api.shownEmergencyCard>>>;
+    /** Whether the card may be another one than in `before`. */
+    mayBeOther: boolean;
   },
 ): Glance {
-  const { doses, checkIn, card } = answers;
+  const { doses, checkIn, card, mayBeOther } = answers;
   const shown = saidIn(card);
   // They say themselves how old they are.
   const allergies = !on.has("allergies")
@@ -344,28 +362,28 @@ function merged(
       ? shown.card
         ? makeAllergies(asked, { ...shown, card: shown.card })
         : undefined
-      : before?.allergies;
-  const old = {
-    ...(on.has("nextDose") && before?.nextDose && { nextDose: before.nextDose }),
-    ...(on.has("checkIn") && before?.checkIn && { checkIn: before.checkIn }),
-  };
-  // These two share one time at which they are too old. So while one of them can only stay as it
-  // was, both do.
-  const mustStay =
-    (doses.status === "rejected" && old.nextDose) || (checkIn.status === "rejected" && old.checkIn);
-  if (before && mustStay) {
-    const { v, turn, writtenAt, freshUntil, timeZone } = before;
-    return {
-      ...{ v, turn, writtenAt, freshUntil, timeZone },
-      ...old,
-      ...(allergies && { allergies }),
-    };
-  }
-  return makeGlance(asked, {
+      : before?.allergies && {
+          ...before.allergies,
+          // Only how many, until it is loaded again.
+          ...(mayBeOther && { names: null }),
+        };
+  const made = makeGlance(asked, {
     ...(on.has("nextDose") && { coming: saidIn(doses) }),
     ...(on.has("checkIn") && { lastCheckIn: saidIn(checkIn) }),
     ...(allergies && { allergies }),
   });
+  const old = {
+    ...(doses.status === "rejected" && before?.nextDose && { nextDose: before.nextDose }),
+    ...(checkIn.status === "rejected" && before?.checkIn && { checkIn: before.checkIn }),
+  };
+  if (!before || Object.keys(old).length === 0) return made;
+  const { writtenAt, freshUntil, timeZone } = before;
+  const hasNews = made.nextDose !== undefined || made.checkIn !== undefined;
+  // What is new never waits for the other one: a dose that was taken must not go on being asked for.
+  if (hasNews && !isUpToDate(before, asked.at, asked.timeZone)) return made;
+  // The two share one time at which they are too old: that of the older one.
+  const until = hasNews && made.freshUntil < freshUntil ? made.freshUntil : freshUntil;
+  return { ...made, ...old, writtenAt, freshUntil: until, timeZone };
 }
 
 /** One question to the API after the other, or an old answer could come last. */
@@ -374,9 +392,11 @@ let waiting: Promise<void> | null = null;
 
 /**
  * Brings what is outside the app up to date. Call it when the app opens and after a change of
- * anything that is shown there. It never fails: what is there stays until it is too old.
+ * anything that is shown there. It never fails: what is there stays until it is too old. `afterSave`:
+ * something was just saved here.
  */
-export function refresh(): Promise<void> {
+export function refresh({ afterSave = false } = {}): Promise<void> {
+  if (afterSave) saves++;
   isResting = false;
   if (waiting) return waiting;
   const who = mine();

@@ -9,6 +9,7 @@ import * as SecureStore from "expo-secure-store";
 
 import { reachable } from "./address";
 import { forgetAll, type WhyOver } from "./at-sign-out";
+import { noteNotRenewed } from "./not-renewed";
 
 const baseUrl = reachable(
   (Constants.expoConfig?.extra as { apiBaseUrl?: string } | undefined)?.apiBaseUrl ??
@@ -256,6 +257,7 @@ async function askToRenew(session: Session): Promise<Renewal> {
     // Unless the API said no, it may have renewed the session.
     const status = (err as { response?: { status?: number } }).response?.status ?? 0;
     if (status < 400 || status >= 500) session.renewalLost = true;
+    noteNotRenewed(err);
     throw err;
   }
   // Not awaited: requests don't have to wait for it. If the phone was locked just now, it fails,

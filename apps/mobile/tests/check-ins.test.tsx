@@ -132,6 +132,39 @@ describe("the check-in", () => {
     expect(root().findByType("TextInput" as never).props.value).toBe("");
   });
 
+  describe("that a widget asks for", () => {
+    let askAnew = () => {};
+    function Asked() {
+      const [asked, setAsked] = useState<number>();
+      askAnew = () => setAsked((asked ?? 0) + 1);
+      return <CheckInScreen route={{ params: asked === undefined ? {} : { asked } }} />;
+    }
+    const pressWidget = () => act(async () => askAnew());
+
+    it("while one is being saved still says that it was saved, and only then begins anew", async () => {
+      let answer = (_: SavedCheckIn) => {};
+      api.submitCheckIn.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      await show(<Asked />);
+      await press("Pain: 3");
+      await press("Save check-in");
+      await pressWidget();
+      expect(chosen()).toEqual(["Pain: 3"]);
+      await act(async () => answer(saved({ pain: 3 })));
+      expect(() => button("Save check-in")).toThrow();
+
+      await pressWidget();
+      expect(button("Save check-in")).toBeTruthy();
+      expect(chosen()).toEqual([]);
+    });
+
+    it("keeps what they have entered and not saved", async () => {
+      await show(<Asked />);
+      await press("Pain: 3");
+      await pressWidget();
+      expect(chosen()).toEqual(["Pain: 3"]);
+    });
+  });
+
   it("has a pain scale from 0 to 10, where 0 is an answer", async () => {
     await show(<CheckIn />);
     const labels = root()

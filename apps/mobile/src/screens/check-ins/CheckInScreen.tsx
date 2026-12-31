@@ -27,15 +27,17 @@ import type { CheckIn } from "@familia/domain";
 
 /**
  * `fromList`: they came from their past check-ins, which are below this screen. `asked`: when a
- * widget or Siri asked for a new one. If this screen is in front with a saved one, it begins anew.
+ * widget or Siri asked for a new one. If this screen is in front with a saved one, it begins anew. One
+ * that is being saved goes on, so that they still hear that it was.
  */
 export function CheckInScreen({ route }: ScreenProps<{ fromList?: boolean; asked?: number }>) {
   const { fromList = false, asked } = route.params;
-  return <NewCheckIn key={asked ?? "row"} fromList={fromList} />;
-}
-
-function NewCheckIn({ fromList }: { fromList: boolean }) {
   const [saved, setSaved] = useState<CheckIn | null>(null);
+  const [lastAsked, setLastAsked] = useState(asked);
+  if (asked !== lastAsked) {
+    setLastAsked(asked);
+    setSaved(null);
+  }
   const { form, corrected, onChange, onKeepSaved } = useCheckIn(setSaved);
   const go = useGo();
   return (

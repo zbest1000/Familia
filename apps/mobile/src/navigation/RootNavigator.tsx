@@ -4,7 +4,7 @@ import { AppState } from "react-native";
 import { on } from "../../modules/glance";
 import { useAccount } from "../lib/account";
 import { bootstrapSession, onAuthChange, storeAgain } from "../lib/api";
-import { KeepGlance, useForgetGlance, useRestGlance } from "../lib/glance/KeepGlance";
+import { KeepGlance, useForgetGlance, useForgetOld, useRestGlance } from "../lib/glance/KeepGlance";
 import { KeepOutbox } from "../lib/glance/KeepOutbox";
 import { draftsInMemory, forgetInMemory } from "../lib/in-memory";
 import { KeepsCardCopy } from "../lib/me/follow-card";
@@ -36,6 +36,7 @@ function SignedIn() {
   const cantBeUsed = view.is === "known" && view.me.accountState !== "ready";
   useForgetReminders(cantBeUsed);
   useRestGlance(cantBeUsed);
+  useForgetOld(view.is !== "known");
   useEffect(() => {
     if (cantBeUsed) forgetInMemory();
   }, [cantBeUsed]);

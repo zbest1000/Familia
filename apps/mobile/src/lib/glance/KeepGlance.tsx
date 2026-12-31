@@ -17,7 +17,7 @@ export function KeepGlance() {
     const front = AppState.addEventListener("change", (state) => {
       if (state === "active") now();
     });
-    const stopSaved = onSaved(now);
+    const stopSaved = onSaved(() => void refresh({ afterSave: true }));
     const stopZone = on("zoneChanged", now);
     return () => {
       front.remove();
@@ -30,7 +30,8 @@ export function KeepGlance() {
 
 /**
  * While their account can't be used, nothing of it is outside the app. What can't be removed is
- * tried again when the app comes to the front.
+ * tried again when the app comes to the front, and what is too old by then goes: the app can stay
+ * open for days.
  */
 export function useRestGlance(cantBeUsed: boolean): void {
   useEffect(() => {
@@ -44,10 +45,27 @@ export function useRestGlance(cantBeUsed: boolean): void {
     };
     void tryIt();
     const front = AppState.addEventListener("change", (state) => {
-      if (state === "active" && isLeft) void tryIt();
+      if (state !== "active") return;
+      void (isLeft ? tryIt() : forgetOld().catch(() => undefined));
     });
     return () => front.remove();
   }, [cantBeUsed]);
+}
+
+/**
+ * While nobody knows if their account can be used, for example without a connection, nothing is sent.
+ * But what waits is not kept for longer because of that.
+ */
+export function useForgetOld(isUnknown: boolean): void {
+  useEffect(() => {
+    if (!isUnknown || !canKeep) return undefined;
+    const now = () => void forgetOld().catch(() => undefined);
+    now();
+    const front = AppState.addEventListener("change", (state) => {
+      if (state === "active") now();
+    });
+    return () => front.remove();
+  }, [isUnknown]);
 }
 
 /**

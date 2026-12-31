@@ -1,7 +1,7 @@
 import { t, type CopyKey } from "@familia/copy";
 import { space } from "@familia/tokens";
 import { useState, useSyncExternalStore } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { glanceNow, look, onGlance, turnSwitch, type GlanceView } from "../../lib/glance/keep";
@@ -55,6 +55,7 @@ function Widgets() {
       <WhenLoaded of={{ ...found, data: view }}>{(view) => <Switches view={view} />}</WhenLoaded>
       {/* Always in sight, and never only after something is turned on. */}
       <Text>{here("phone.out.whoSees", "phone.out.whoSees.android")}</Text>
+      {Platform.OS === "android" ? <Text>{t("en", "phone.out.stays.android")}</Text> : null}
       <Fold title={t("en", "phone.out.add")}>
         <Text>{here("phone.out.add.iphone", "phone.out.add.android")}</Text>
       </Fold>
@@ -115,13 +116,18 @@ function One({
 }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<CopyKey | null>(null);
+  /** A screen reader doesn't notice it by itself. */
+  const say = (key: CopyKey) => AccessibilityInfo.announceForAccessibility(t("en", key));
   async function turn(isOn: boolean) {
     setBusy(true);
     setProblem(null);
     try {
       await turnSwitch(name, isOn);
+      if (isOn && glanceNow()?.notYet.has(name)) say("phone.out.notYet");
     } catch {
-      setProblem(isOn ? "phone.out.notOn" : "phone.out.notOff");
+      const why = isOn ? "phone.out.notOn" : "phone.out.notOff";
+      setProblem(why);
+      say(why);
     } finally {
       setBusy(false);
     }
