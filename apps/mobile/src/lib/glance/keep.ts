@@ -373,8 +373,12 @@ function merged(
     ...(allergies && { allergies }),
   });
   const old = {
-    ...(doses.status === "rejected" && before?.nextDose && { nextDose: before.nextDose }),
-    ...(checkIn.status === "rejected" && before?.checkIn && { checkIn: before.checkIn }),
+    ...(on.has("nextDose") &&
+      doses.status === "rejected" &&
+      before?.nextDose && { nextDose: before.nextDose }),
+    ...(on.has("checkIn") &&
+      checkIn.status === "rejected" &&
+      before?.checkIn && { checkIn: before.checkIn }),
   };
   if (!before || Object.keys(old).length === 0) return made;
   const { writtenAt, freshUntil, timeZone } = before;
