@@ -1433,7 +1433,8 @@ const QUERY_AND_BODY_ROUTES: Record<
     const medicationId = await F.Medication(b);
     const at = "2026-03-01T08:00";
     // The ID of B's action too: it is A's own from here on, and says nothing about B's.
-    const action = { id: await F.LateAction(b), at, medicationIds: [medicationId], state: "taken" };
+    const id = await F.LateAction(b);
+    const action = { id, at, timeZone: "UTC", medicationIds: [medicationId], state: "taken" };
     const res = await as(a, "post", "/medication-day/actions").send(action).expect(200);
     expect(res.body).toEqual({ doses: [{ medicationId, went: "gone", state: null }] });
     expect(await owner.doseMark.count({ where: { medicationId } })).toBe(0);
