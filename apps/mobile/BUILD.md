@@ -341,7 +341,8 @@ air can't bring them, and the app would show the letters of the phone.
 
 ## CI integration
 
-On every change, CI bundles the app for Android (`expo export --platform android`)
+On every change, CI bundles the app for Android (`expo export --platform android`),
+looks if the bundle has the files that are meant for Android (`tools/split-files.mjs`),
 and makes its Android project (`expo prebuild`). If something in `apps/mobile`, in
 `packages` or in the lock file has changed, it also builds the app for one kind of phone
 (`./gradlew assembleRelease`) and looks at its permissions. It keeps no file to install.

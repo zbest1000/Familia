@@ -298,7 +298,12 @@ jobs:
         # Fails if anything that the app imports does not exist for Android. Started without pnpm,
         # as a real build does: pnpm would also find packages that package.json does not name.
         working-directory: apps/mobile
-        run: node ../../tools/no-reports.mjs node node_modules/expo/bin/cli export --platform android --output-dir "$RUNNER_TEMP/android-bundle"
+        run: node ../../tools/no-reports.mjs node node_modules/expo/bin/cli export --platform android --dump-sourcemap --output-dir "$RUNNER_TEMP/android-bundle"
+
+      - name: Look which files the bundle has
+        # Fails if Android would get a file that is meant for the other phones: then its widgets
+        # would keep showing what was turned off.
+        run: node tools/split-files.mjs android "$RUNNER_TEMP/android-bundle"
 
       - name: Make the Android project
         # Fails if app.json, app.config.js, a plugin or a picture is wrong.
