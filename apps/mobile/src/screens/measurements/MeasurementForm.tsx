@@ -128,7 +128,13 @@ export function MeasurementForm({
   }, [isSavedAlready]);
 
   const set = (some: Partial<Fields>) =>
-    form.set({ ...fields, ...some, base: before, since: saved?.updatedAt ?? "", both });
+    form.set({
+      ...now(form.now()).fields,
+      ...some,
+      base: before,
+      since: saved?.updatedAt ?? "",
+      both,
+    });
   // The card below says these, with what is saved there.
   const problem = form.problem === GONE || form.problem === CHANGED ? null : form.problem;
   const isElsewhere = isGone || (isOlder && !isSavedAlready) || clashes.length > 0;

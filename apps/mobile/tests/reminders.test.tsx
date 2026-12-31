@@ -23,6 +23,7 @@ import {
   setPhone,
   show,
   type,
+  typeAtOnce,
   words,
 } from "./helpers";
 import { alone } from "./navigation";
@@ -467,6 +468,16 @@ describe("the form", () => {
     expect(words().split("Your reminders")[0]).toContain("The reminder is saved.");
     // And not between the two sentences that belong together.
     expect(words()).toContain(`late, or not at all.\n${DONT_RELY}\nThe reminder is saved.\n`);
+  });
+
+  it("keeps what two times say before it is drawn again", async () => {
+    await show(<MainNavigator />);
+    await press("Me");
+    await press("Reminders");
+    await press("Add a reminder");
+    await press("Add another time");
+    await typeAtOnce(["Time 1", "08:00"], ["Time 2", "20:30"]);
+    expect([field("Time 1").props.value, field("Time 2").props.value]).toEqual(["08:00", "20:30"]);
   });
 
   it("asks the phone when the first one is saved", async () => {

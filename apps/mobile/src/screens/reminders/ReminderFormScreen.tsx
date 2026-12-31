@@ -154,7 +154,7 @@ function Form({ saved }: { saved: Reminder | null }) {
                 }
                 value={time}
                 onChange={(value) =>
-                  set({ times: times.map((one, i) => (i === at ? value : one)) })
+                  set({ times: form.now().times.map((one, i) => (i === at ? value : one)) })
                 }
                 problem={typedClock(time) === null ? problemOf("times") : null}
                 disabled={busy}
@@ -167,7 +167,7 @@ function Form({ saved }: { saved: Reminder | null }) {
                     number: at + 1,
                   })}
                   disabled={busy}
-                  onPress={() => set({ times: times.filter((_, i) => i !== at) })}
+                  onPress={() => set({ times: form.now().times.filter((_, i) => i !== at) })}
                 />
               ) : null}
             </View>
@@ -177,7 +177,7 @@ function Form({ saved }: { saved: Reminder | null }) {
               look="quiet"
               label={t("en", "reminders.form.addTime")}
               disabled={busy}
-              onPress={() => set({ times: [...times, ""] })}
+              onPress={() => set({ times: [...form.now().times, ""] })}
             />
           ) : null}
         </>

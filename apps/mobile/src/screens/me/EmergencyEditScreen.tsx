@@ -268,6 +268,8 @@ function EditCard({
     setWrong(null);
     form.set(some);
   }
+  /** From what the fields have reported until now, also what isn't drawn yet. */
+  const setContacts: SetContacts = (change) => set({ contacts: change(form.now().contacts) });
 
   /** False if a field is wrong: then the page goes there. */
   async function onPreview(): Promise<boolean> {
@@ -352,7 +354,7 @@ function EditCard({
           ) : null}
           <WhenLoaded of={loaded}>{() => null}</WhenLoaded>
           <Choices
-            {...{ data, choice, set, wrong, added }}
+            {...{ data, choice, set, setContacts, wrong, added }}
             disabled={isLoading}
             onAsking={setIsAsking}
           />
@@ -410,6 +412,7 @@ function PreviewFoot({
   );
 }
 
+type SetContacts = (change: (now: EmergencyContact[]) => EmergencyContact[]) => void;
 type Choosing = {
   choice: EmergencyChoice;
   set: (some: Partial<EmergencyChoice>) => void;
@@ -420,12 +423,14 @@ function Choices({
   data: { candidates, toCheck, choice: stored, savedAt },
   choice,
   set,
+  setContacts,
   wrong,
   added = [],
   disabled,
   onAsking,
 }: Choosing & {
   data: EmergencyCard;
+  setContacts: SetContacts;
   wrong: Wrong | null;
   added: Kind[] | undefined;
   onAsking: (isAsking: boolean) => void;
@@ -465,7 +470,7 @@ function Choices({
           onChange={(one, on) => set({ items: withItem(choice, one, { on, sensitive: true }) })}
         />
       ) : null}
-      <People {...{ choice, set, wrong, disabled }} />
+      <People {...{ choice, setContacts, wrong, disabled }} />
     </>
   );
 }
@@ -566,7 +571,12 @@ function OfKind({
   );
 }
 
-function People({ choice, set, wrong, disabled }: Choosing & { wrong: Wrong | null }) {
+function People({
+  choice,
+  setContacts,
+  wrong,
+  disabled,
+}: Pick<Choosing, "choice" | "disabled"> & { setContacts: SetContacts; wrong: Wrong | null }) {
   const { contacts } = choice;
   const { showField } = usePage();
   // They add someone to write a name: the page goes there.
@@ -579,7 +589,7 @@ function People({ choice, set, wrong, disabled }: Choosing & { wrong: Wrong | nu
     added.current = contacts.length;
   }, [contacts.length, showField]);
   const setOne = (index: number, some: Partial<EmergencyContact>) =>
-    set({ contacts: contacts.map((one, i) => (i === index ? { ...one, ...some } : one)) });
+    setContacts((now) => now.map((one, i) => (i === index ? { ...one, ...some } : one)));
   /** With the person if there are several, so that a screen reader says whose field it is. */
   const labelOfField = (index: number, part: keyof EmergencyContact) => {
     // eslint-disable-next-line security/detect-object-injection -- one of three names
@@ -621,7 +631,7 @@ function People({ choice, set, wrong, disabled }: Choosing & { wrong: Wrong | nu
                     number: index + 1,
                   })}
                   disabled={disabled}
-                  onPress={() => set({ contacts: contacts.filter((_, i) => i !== index) })}
+                  onPress={() => setContacts((now) => now.filter((_, i) => i !== index))}
                 />
               </View>
               <TextField
@@ -646,7 +656,7 @@ function People({ choice, set, wrong, disabled }: Choosing & { wrong: Wrong | nu
           look="second"
           label={t("en", "emergency.edit.contact.add")}
           disabled={disabled}
-          onPress={() => set({ contacts: [...contacts, NEW_CONTACT] })}
+          onPress={() => setContacts((now) => [...now, NEW_CONTACT])}
         />
       ) : null}
     </Part>

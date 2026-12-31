@@ -313,13 +313,13 @@ function OneField({
     disabled: busy,
   };
   const hint = field.hint && t("en", field.hint);
-  const setText = (value: string) => set({ texts: { ...form.texts, [name]: value } });
+  const setText = (value: string) => set((now) => ({ texts: { ...now.texts, [name]: value } }));
   if (type === "date" || type === "time") {
     const date = {
       ...shared,
       value: dateIn(form, name),
       onChange: (value: ReturnType<typeof dateIn>) =>
-        set({ dates: { ...form.dates, [name]: value } }),
+        set((now) => ({ dates: { ...now.dates, [name]: value } })),
     };
     return type === "time" ? (
       <TimeField {...date} wrongPart={wrongPartOf(name)} hasHalves={hasHalves} />

@@ -97,7 +97,11 @@ function useCheckupForm(
     onSaved: () => answer.current && onSaved(answer.current),
     explain: whyRefused,
   });
-  const form: Form<Values> = { ...typed, values: whole(typed.values) };
+  const form: Form<Values> = {
+    ...typed,
+    values: whole(typed.values),
+    now: () => whole(typed.now()),
+  };
   function onClose() {
     form.discard();
     onCancel();

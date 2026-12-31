@@ -37,6 +37,7 @@ import {
   setPhone,
   show,
   type,
+  typeAtOnce,
   words,
 } from "./helpers";
 import { alone } from "./navigation";
@@ -461,6 +462,13 @@ describe("adding one", () => {
     expect(api.addMeasurement).not.toHaveBeenCalled();
     await type("Lower number", "79");
     expect(words()).not.toMatch(/Lower number: Write/);
+    await press("Save");
+    expect(api.addMeasurement.mock.lastCall?.[0].reading).toEqual(pressure);
+  });
+
+  it("keeps what two fields say before it is drawn again", async () => {
+    await show(<Add kind="blood_pressure" />);
+    await typeAtOnce(["Upper number", "121"], ["Lower number", "79"]);
     await press("Save");
     expect(api.addMeasurement.mock.lastCall?.[0].reading).toEqual(pressure);
   });

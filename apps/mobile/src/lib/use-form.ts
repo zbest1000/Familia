@@ -44,6 +44,12 @@ type Options<V extends object> = {
 
 export type Form<V extends object> = {
   values: V;
+  /**
+   * The same, with what a field has just reported and the page doesn't show yet. For a change of a part
+   * of one of them: two fields can report before the page is drawn again, and `values` would then take
+   * back what the first one said.
+   */
+  now: () => V;
   set: (some: Partial<V>) => void;
   busy: boolean;
   /** Whether there is something that is not saved. */
@@ -199,6 +205,7 @@ export function useForm<V extends object>(options: Options<V>): Form<V> {
 
   return {
     values: (typed as V | undefined) ?? start,
+    now: valuesNow,
     set: (some) => {
       // The answer to what is being sent would forget it.
       if (latest(name).busy) return;

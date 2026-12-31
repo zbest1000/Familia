@@ -36,6 +36,7 @@ import {
   setPhone,
   show,
   type,
+  typeAtOnce,
   words,
 } from "./helpers";
 import { DETAILS, offline, refuse } from "./me";
@@ -877,6 +878,15 @@ describe("changing the card", () => {
     await setPhone({ width: 360, height: 640, fontScale: 2 });
     expect(words()).toContain("Look at: Person 1, Phone number");
     expect(words().match(whole)).toHaveLength(1);
+  });
+
+  it("keeps what two fields of a person say before it is drawn again", async () => {
+    await show(<EmergencyEditScreen />, DETAILS);
+    await typeAtOnce(["Name", "Ada"], ["Phone number", "+44 20 7946 0001"]);
+    expect([field("Name").props.value, field("Phone number").props.value]).toEqual([
+      "Ada",
+      "+44 20 7946 0001",
+    ]);
   });
 
   it("says whose field it is once there are several people", async () => {

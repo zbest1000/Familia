@@ -142,7 +142,9 @@ function CorrectForm({
           <CheckInFields
             answers={answers}
             saved={before}
-            onChange={(some: Partial<Answers>) => form.set({ answers: { ...answers, ...some } })}
+            onChange={(some: Partial<Answers>) =>
+              form.set({ answers: { ...form.now().answers, ...some } })
+            }
             noteName="answers"
             problem={form.problemOf("answers")}
             disabled={form.busy}

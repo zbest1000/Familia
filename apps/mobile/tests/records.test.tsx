@@ -24,6 +24,7 @@ import {
   setPhone,
   show,
   type,
+  typeAtOnce,
   words,
 } from "./helpers";
 import { AccessibilityInfo, BackHandler, Linking, sayTyping } from "./react-native";
@@ -1341,6 +1342,16 @@ describe("a covered record leaks nothing", () => {
 });
 
 describe("a form", () => {
+  it("keeps what two fields say before it is drawn again", async () => {
+    await show(<AddRecordScreen {...at("medications", "")} />);
+    await type("Name", "Ibuprofen");
+    await typeAtOnce(["Name", "Ibuprofen forte"], ["Dose", "2"]);
+    expect([field("Name").props.value, field("Dose").props.value]).toEqual([
+      "Ibuprofen forte",
+      "2",
+    ]);
+  });
+
   const add = (kind: RecordKind) => show(<AddRecordScreen {...at(kind, "")} />);
 
   it.each(["conditions", "medications", "allergies", "vaccines", "visits", "results"] as const)(

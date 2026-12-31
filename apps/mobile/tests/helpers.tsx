@@ -177,6 +177,13 @@ export const field = (label: string): ReactTestInstance =>
 export const type = (label: string, text: string) =>
   act(async () => field(label).props.onChangeText(text));
 
+/** Several fields report what is in them before the app draws again. */
+export const typeAtOnce = (...all: [label: string, text: string][]) =>
+  act(async () => {
+    const heard = all.map(([label, text]) => [field(label), text] as const);
+    for (const [one, text] of heard) one.props.onChangeText(text);
+  });
+
 /** They leave the app, for example for the website, and come back. */
 export async function comeBack(): Promise<void> {
   await act(async () => {

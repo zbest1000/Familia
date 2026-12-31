@@ -202,8 +202,10 @@ export function useRecordForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `discard` is new each time
   }, [isSavedAlready]);
 
-  function set(some: Partial<Form>, open = clashes) {
-    const next = { ...form, ...some };
+  /** `some` gets what the fields have reported until now, also what isn't drawn yet. */
+  function set(some: Partial<Form> | ((now: Form) => Partial<Form>), open = clashes) {
+    const { form: now } = look(typing.now());
+    const next = { ...now, ...(typeof some === "function" ? some(now) : some) };
     // Not if they have only used the switch: then the word list leaves it alone from now on.
     if (!isGone && JSON.stringify(next) === JSON.stringify(saved)) discard();
     else typing.set({ form: next, base: saved, since, clashes: open });
