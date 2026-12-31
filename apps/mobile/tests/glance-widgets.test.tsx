@@ -130,7 +130,7 @@ describe("the next dose", () => {
     [
       "next, with an earlier one open",
       withTimes(["2027-01-04T08:00", 1, 1], ["2027-01-04T21:00", 1, 1]),
-      ["Next dose", "9:00", "PM", "Monday, 1 still to mark"],
+      ["Next dose", "9:00", "PM", "Monday, 1 earlier to mark"],
       "Next dose on Monday at 9:00 PM, 1 dose. 1 still to mark on Monday.",
     ],
     [

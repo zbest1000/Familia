@@ -159,6 +159,8 @@ export const glance = {
   "widget.day.noTimes": "No dose times on {day}.",
   "widget.day.saved": "Saved {day}, {time}",
   "widget.day.later": "{count} later times",
+  // Below the next time: these came before it, and are not part of it
+  "widget.day.earlier": "{count} earlier to mark",
 
   // The same for a screen reader: a widget has one name that says all of it
   "widget.said.private": `${APP_NAME}. Open to see your day.`,

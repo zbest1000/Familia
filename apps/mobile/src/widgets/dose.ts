@@ -106,6 +106,8 @@ export function doseWords(found: Found, { now, zone, locale }: Here): DoseWords 
 
   const note = (): string | null => {
     if (isNow) return on(day, t("en", "phone.home.time.toMark", { count: shown.open }));
+    // Below a time of the same day, "1 still to mark" would read as one at that time.
+    if (still > 0 && is === "next") return on(day, t("en", "widget.day.earlier", { count: still }));
     if (still > 0) return on(today, t("en", "widget.dose.still", { count: still }));
     // Not "Nothing left today" beside the next day: who knows on which day it is read.
     return is === "next" ? on(day, doses) : null;
