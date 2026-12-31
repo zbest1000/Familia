@@ -287,6 +287,82 @@ describe("the check-in", () => {
     }
     expect(grounds.size).toBe(4);
   });
+
+  /** The picture of the sky, and the numbers in it. */
+  const skyIn = (light: Tree) => {
+    const { svg, style } = allOf(light).find(({ type }) => type === "SvgWidget")?.props ?? {};
+    const text = String(svg);
+    const numbersOf = (from: string, to: string) => {
+      const start = text.indexOf(from) + from.length;
+      return text.slice(start, text.indexOf(to, start)).split(" ").map(Number);
+    };
+    const frame = text.slice(0, text.indexOf(">"));
+    const circles = text.split("<circle ");
+    const sun = (circles.at(-1) ?? "").split('"');
+    const [left = NaN, top = NaN] = numbersOf("translate(", ")");
+    const [across = NaN, up = NaN] = numbersOf("scale(", ")");
+    return {
+      ...{ frame, style: style as { width: string; height: number } },
+      sun: { x: Number(sun[1]), y: Number(sun[3]), size: Number(sun[5]) },
+      hills: { left, top, across, up },
+    };
+  };
+  const HOURS = ["06", "12", "18", "23"];
+  /** From the smallest one with a sky to all of a tablet, wide and tall. */
+  const SKY_SIZES = [
+    ...[110, 179, 250, 330, 412, 800].flatMap((width) =>
+      [110, 130, 170, 212, 330, 640].map((height) => [width, height] as const),
+    ),
+  ];
+
+  it("has a sky as wide as itself, with a round sun, at every size", async () => {
+    keep(ALL);
+    for (const hour of HOURS) {
+      at(`2027-01-04T${hour}:00`);
+      for (const [width, height] of SKY_SIZES) {
+        for (const fontScale of [1, 2]) {
+          const about = `at ${hour}, ${width} x ${height}, letters ${fontScale}`;
+          const { light, texts } = await CheckIn({ width, height, fontScale });
+          if (texts[0] === "Check-in") continue;
+          const { frame, style, sun, hills } = skyIn(light);
+          // Without its own size, Android makes a square of it, and puts that in the middle.
+          expect(frame, about).toContain(` width="${width}" height="${style.height}"`);
+          expect(frame, about).toContain(` viewBox="0 0 ${width} ${style.height}"`);
+          expect(style.width, about).toBe("match_parent");
+          expect(sun.size, about).toBeGreaterThanOrEqual(4);
+          expect(sun.y - sun.size, about).toBeGreaterThan(0);
+          expect(sun.x + sun.size, about).toBeLessThan(width);
+          // The hills go from edge to edge and down to the ground, and are never steeper than drawn.
+          expect(hills.left, about).toBeLessThanOrEqual(0);
+          expect(hills.left + 400 * hills.across, about).toBeGreaterThanOrEqual(width - 0.01);
+          expect(hills.top + 120 * hills.up, about).toBeCloseTo(style.height);
+          expect(hills.up / hills.across, about).toBeLessThanOrEqual(1.21);
+        }
+      }
+    }
+  });
+
+  it("never has only a scrap of sky: before that, the button goes", async () => {
+    keep(ALL);
+    for (const [width, height] of SKY_SIZES) {
+      for (const fontScale of [0.85, 1, 1.3, 1.5, 2]) {
+        const { light, texts } = await CheckIn({ width, height, fontScale });
+        if (texts[0] === "Check-in") continue;
+        const { style } = skyIn(light);
+        const about = `${width} x ${height}, letters ${fontScale}`;
+        expect(style.height, about).toBeGreaterThanOrEqual(Math.max(24, height / 5));
+      }
+    }
+    const large = await CheckIn({ width: 179, height: 212, fontScale: 2 });
+    expect(large).toMatchObject({
+      texts: ["Saved Monday, 7:10 AM"],
+      said: "Check-in saved on Monday at 7:10 AM. Start another one.",
+    });
+    const { style } = allOf(large.light).find(({ type }) => type === "TextWidget")?.props ?? {};
+    // Large letters are there because somebody needs them.
+    expect((style as { fontSize: number }).fontSize).toBeGreaterThanOrEqual(0.85 * 2 * 17);
+    expect((await CheckIn({ width: 179, height: 212 })).texts).toContain("Start");
+  });
 });
 
 describe("the emergency card", () => {
@@ -382,6 +458,7 @@ const SIZES = [
     [250, 40],
   ],
   ...[
+    [179, 212],
     [250, 110],
     [250, 170],
     [330, 170],

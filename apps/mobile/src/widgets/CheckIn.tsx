@@ -5,12 +5,13 @@ import { FlexWidget, OverlapWidget, SvgWidget } from "react-native-android-widge
 import { keepTime } from "../lib/one-line";
 import { clockInWords } from "../screens/daily/words";
 import { iconOf } from "../ui/Icon";
-import { HILL_LINES, HILLS, SKIES, SKY_HEIGHT, timeAt, type TimeOfDay } from "../ui/Sky";
+import { SKIES, timeAt, type TimeOfDay } from "../ui/Sky";
 
 import { weekdayOf, type Found } from "./dose";
 import { heightOf, largest, widthOf } from "./fit";
 import { Box, EDGE, groundOf, HIGH, pressable, Words, type Room, type Theme } from "./look";
 import { OneLine } from "./OneLine";
+import { skyOf } from "./sky-picture";
 
 import type { Here } from "./here";
 
@@ -41,8 +42,8 @@ const START = t("en", "widget.checkIn.start");
 const GAP = 8;
 /** Beside and above the word in the button. */
 const PILL = { wide: 16, high: 5 };
-/** The least of the sky that is still one. */
-const LEAST_SKY = 16;
+/** The least of the sky that is still one, and not a scrap at the upper edge. */
+const leastSky = (height: number) => Math.max(24, height / 5);
 
 /** Starts a check-in. High enough, it has the sky of Home, which stays the same in the dark. */
 export function CheckIn({ says, room, theme }: { says: CheckInWords; room: Room; theme: Theme }) {
@@ -68,23 +69,35 @@ export function CheckIn({ says, room, theme }: { says: CheckInWords; room: Room;
   );
 }
 
+/**
+ * Without room for all of it, the button goes before the letters become much smaller: all of the widget
+ * is one place to press anyway, and its name for a screen reader stays the same.
+ */
 function drawSky({ words, said, sky }: CheckInWords, { width, height, fontScale }: Room) {
   // eslint-disable-next-line security/detect-object-injection -- one of four names
-  const { near } = SKIES[sky];
+  const { near, high, low } = SKIES[sky];
   const inside = width - 2 * EDGE;
-  return largest(fontScale, 0.75, (scale) => {
+  const make = (scale: number, hasStart: boolean) => {
     const pillHigh = heightOf(START, "label", scale, inside) + 2 * PILL.high;
     const pillWide = widthOf(START, "label", scale) + 2 * PILL.wide;
-    const below = heightOf(words, "h3", scale, inside) + GAP + pillHigh + EDGE;
-    if (pillWide > inside || height - below < LEAST_SKY) return null;
+    if (hasStart && pillWide > inside) return null;
+    const below = heightOf(words, "h3", scale, inside) + (hasStart ? GAP + pillHigh : 0) + EDGE;
+    const skyHigh = height - below;
+    if (skyHigh < leastSky(height)) return null;
     return (
       <OverlapWidget
         {...pressable("familia://check-in", said)}
         style={{ width: "match_parent", height: "match_parent", backgroundColor: near as "#000" }}
       >
         <SvgWidget
-          svg={skyOf(sky, width, height - below)}
-          style={{ width: "match_parent", height: height - below }}
+          svg={skyOf(sky, width, skyHigh)}
+          style={{
+            ...{ width: "match_parent", height: skyHigh },
+            // Android rounds each side to whole dots. What is left beside the picture is sky too.
+            backgroundGradient: {
+              ...{ from: high as "#000", to: low as "#000", orientation: "TOP_BOTTOM" },
+            },
+          }}
         />
         <Box
           {...{ width: "match_parent", height: "match_parent", justifyContent: "flex-end" }}
@@ -94,46 +107,23 @@ function drawSky({ words, said, sky }: CheckInWords, { width, height, fontScale 
             {words}
           </Words>
           {/* Drawn, and not a second place to press. */}
-          <Box
-            {...{ backgroundColor: "#FFFFFF", borderRadius: Math.ceil(pillHigh / 2) }}
-            {...{ marginTop: GAP, paddingHorizontal: PILL.wide, paddingVertical: PILL.high }}
-          >
-            <Words letters="label" scale={scale} color={groundOf("light").words} isWide={false}>
-              {START}
-            </Words>
-          </Box>
+          {hasStart ? (
+            <Box
+              {...{ backgroundColor: "#FFFFFF", borderRadius: Math.ceil(pillHigh / 2) }}
+              {...{ marginTop: GAP, paddingHorizontal: PILL.wide, paddingVertical: PILL.high }}
+            >
+              <Words letters="label" scale={scale} color={groundOf("light").words} isWide={false}>
+                {START}
+              </Words>
+            </Box>
+          ) : null}
         </Box>
       </OverlapWidget>
     );
-  });
-}
-
-/** The same picture as in `Sky`, without its stars: here they would be dust. */
-function skyOf(time: TimeOfDay, width: number, height: number): string {
-  // eslint-disable-next-line security/detect-object-injection -- one of four names
-  const { high, low, far, middle, near, sun } = SKIES[time];
-  const part = height / SKY_HEIGHT;
-  const x = (Number.parseInt(sun.x, 10) / 100) * width;
-  const size = Math.max(sun.size * part, 6);
-  const [y, glow] = [sun.y * part, size * 3.2];
-  const stops = [
-    [0, 0.75],
-    [0.32, 0.5],
-    [0.62, 0.16],
-    [1, 0],
-  ].map(
-    ([at, opacity]) => `<stop offset="${at}" stop-color="${sun.glow}" stop-opacity="${opacity}"/>`,
+  };
+  return (
+    largest(fontScale, fontScale * 0.85, (scale) => make(scale, true)) ??
+    largest(fontScale, fontScale * 0.85, (scale) => make(scale, false)) ??
+    largest(fontScale, 0.75, (scale) => make(scale, false))
   );
-  return [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">`,
-    `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">`,
-    `<stop offset="0" stop-color="${high}"/><stop offset="1" stop-color="${low}"/></linearGradient>`,
-    `<radialGradient id="glow" cx="50%" cy="50%" r="50%">${stops.join("")}</radialGradient></defs>`,
-    `<rect width="${width}" height="${height}" fill="url(#sky)"/>`,
-    `<circle cx="${x}" cy="${y}" r="${glow}" fill="url(#glow)"/>`,
-    `<circle cx="${x}" cy="${y}" r="${size}" fill="${sun.color}"/>`,
-    `<g transform="translate(0 ${height - HILLS * part}) scale(${width / 400} ${part})">`,
-    `<path fill="${far}" d="${HILL_LINES.far}"/><path fill="${middle}" d="${HILL_LINES.middle}"/>`,
-    `<path fill="${near}" d="${HILL_LINES.near}"/></g></svg>`,
-  ].join("");
 }
