@@ -599,6 +599,8 @@ The same three widgets, with the same rules, in light and dark. Only on the home
 - They can be resized. The layout changes at the widths above, never in between. A larger widget gets more air, not more facts.
 - The corners are those of the phone. The ripple is the phone's, if it gives one. No colours from the wallpaper: ink and white stay.
 - **A drawing can stay for longer than we want.** Android draws anew when we ask, and by itself about every half hour, but later if the phone saves power, and not at all after someone has stopped the app in the settings. So on Android **the day has its name wherever a time is shown**, never "Today" or "Tomorrow": "Monday, 2 doses", "Now" with "Monday, 2 to mark", "Tuesday" above 8:00 AM, "No dose times on Monday.", "Saved Monday, 8:10 AM". "Nothing left today" is left out. A drawing that stays too long then still says which day it is about.
+- Below a later time of the same day, "Monday, 1 still to mark" would read as one at that time. So there it says "Monday, 1 earlier to mark" (question 15). If that has no room, the name of the day goes above the time in place of "Next dose", and "1 earlier to mark" stays below it for as long as it fits.
+- **When "Start" goes**: the sky of the check-in is never lower than 24 dp or a fifth of the widget. If the words, "Start" and that sky don't fit with letters of at least 85% of the size, "Start" goes first. That happens with large letters, and with normal ones on a low widget, such as 179 x 110. All of the widget still opens a check-in, and its spoken name stays the same (question 16).
 - The app also sets an inexact alarm for the next moment at which something changes: a dose time, an hour later, midnight, `freshUntil`, `until`. It needs no permission. "Now" usually goes within minutes, later if the phone saves power.
 - When they sign out, all three go back to their first look at once, also when nobody opens the home screen **[check]**.
 
@@ -950,6 +952,8 @@ Widgets and shortcuts open `familia://check-in`, `familia://card` and `familia:/
 
 - **Each press opens once.** Android can give the same address again when it makes the app's window anew **[check]**. So an address that opened a page is used up.
 - **Signed out**: it waits for the sign-in, at most 10 minutes, then it is forgotten.
+  It waits only in memory: if Android ends the app meanwhile, it is lost, and they press again.
+- **Another person**: a press belongs to who was signed in then, or to the first who signs in after it. It never opens a page for anybody else, also if it had to wait because the account could not be used.
 - **Over the kept card** (`KeptCardOver`), which covers everything else: `familia://card` leaves it open. The other two close it first.
 - **A page with something that isn't saved** stays below the new one, with its draft, as with a notification today.
 
@@ -1391,6 +1395,7 @@ All in `packages/copy/src/features/glance.ts`, with the prefixes `phone.out.` (t
 | `widget.dose.one`, `widget.dose.many`           | 1 dose, {count} doses                                                                   |
 | `widget.dose.still`                             | {count} still to mark                                                                   |
 | `widget.dose.done`                              | Nothing left today                                                                      |
+| `widget.day.earlier`                            | {count} earlier to mark (Android, question 15)                                          |
 | `widget.checkIn`                                | Check-in                                                                                |
 | `widget.checkIn.about`                          | Starts a check-in with one press.                                                       |
 | `widget.checkIn.ask`                            | How are you today?                                                                      |
@@ -1579,6 +1584,8 @@ Work can start with the defaults. Only 1 to 3 stop the iPhone part.
 | 12  | **Siri asks each time** "Did you take your 1:00 PM dose?" before it logs. One more word from the person, but no automation, wrong time or other voice can log a dose by itself                                                         | It always asks                                                                                                                                                       |
 | 13  | **A watch without a passcode**: should the emergency card be allowed on it, after a clear warning?                                                                                                                                     | No, if the watch tells us that it has none                                                                                                                           |
 | 14  | **The watch face** can be hours behind if the watch app is never opened. Is it still wanted if tests on a real watch show that?                                                                                                        | We leave it out then. The watch app itself stays                                                                                                                     |
+| 15  | **"1 earlier to mark"** on the Android widget, below a later time of the same day. Is this wording right? "1 still to mark" could be read as one at that time                                                                          | It says "earlier", as built                                                                                                                                          |
+| 16  | **"Start" on the Android check-in** goes when there is no room for it and a real piece of sky, on a low widget also with normal letters. Or should it stay there, with less sky?                                                       | It goes, as built: pressing anywhere on the widget starts a check-in                                                                                                 |
 
 ## 15. Sources for what the systems do
 
