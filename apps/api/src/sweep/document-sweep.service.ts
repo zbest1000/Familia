@@ -1,13 +1,13 @@
 // Puts right what is left when the API or Redis stops between two steps of an upload:
 // a document that waits to be read but has no job, and a file without a document.
-// Also deletes old sign-in codes, which hold addresses of people who may have no account, and
-// the names of people who left a family once nobody there sees them any more. And it tells teens
+// Also deletes old sign-in codes, which hold addresses of people who may have no account, what is
+// kept of old actions from a watch or Siri, and the names of people who left a family once nobody there sees them any more. And it tells teens
 // who turned 18, and their guardians, that the teen's account is now like any other, and emails
 // teens whose guardian's account was deleted.
 //
 // Every API server does this, at any time. The database decides which of them requeues a
-// document, and how often, and which codes and names are old: see the migrations document_sweep,
-// delete_old_codes and families.
+// document, and how often, and which of the rest is old: see the migrations document_sweep,
+// delete_old_codes, delete_old_late_actions and families.
 //
 // Logs counts only. A file's name has the ID of its owner.
 
@@ -103,6 +103,11 @@ export class DocumentSweepService implements OnApplicationBootstrap, OnModuleDes
         Prisma.sql`app.delete_old_codes(${ROWS_AT_ONCE}::int)`,
         (count) => (counts.codesDeleted += count),
       );
+    });
+    await this.attempt("late actions", async () => {
+      await this.repeat(Prisma.sql`app.delete_old_late_actions(${ROWS_AT_ONCE}::int)`, (count) => {
+        if (count > 0) this.log.log(`late_actions_deleted=${count}`);
+      });
     });
     await this.attempt("names", async () => {
       await this.repeat(

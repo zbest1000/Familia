@@ -14,7 +14,7 @@ import { z } from "zod";
 import { AuditService } from "../audit/audit.service";
 import { UserDbService } from "../common/user-db.service";
 import { visibleText } from "../common/visible-text";
-import { rememberAction } from "../medication-day/remember-action";
+import { MOST_AHEAD_MS, rememberAction } from "../medication-day/remember-action";
 
 import { stripUndef } from "./partial-change";
 import { changedFields, deleteRecord, lockRecord, nextVersion } from "./record-changes";
@@ -41,11 +41,9 @@ const Answers = z.object({
 });
 
 const MOST_DAYS_LATE = 8;
-/** How far the clock of a device may be ahead of ours. */
-const MOST_MINUTES_AHEAD = 5;
 const isNearNow = (moment: string): boolean => {
   const late = Date.now() - Date.parse(moment);
-  return late <= MOST_DAYS_LATE * 86_400_000 && late >= -MOST_MINUTES_AHEAD * 60_000;
+  return late <= MOST_DAYS_LATE * 86_400_000 && late >= -MOST_AHEAD_MS;
 };
 
 type Said = {

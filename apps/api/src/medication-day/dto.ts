@@ -31,7 +31,11 @@ export const LateMarkDto = z.strictObject({
     .max(MOST_AT_ONE_TIME)
     .transform((ids) => [...new Set(ids)]),
   state: DoseState,
-  timeZone,
+  /**
+   * Where the device was. Not left out if it is not known here: the dose could then be judged by
+   * another day and refused, and the action is never judged twice.
+   */
+  timeZone: z.string().max(100).refine(isTimeZone),
 });
 export type LateMarkDto = z.infer<typeof LateMarkDto>;
 /** The ID of the mark, and not one of its own. */

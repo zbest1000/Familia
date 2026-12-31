@@ -2,6 +2,9 @@ import type { LateAction, Prisma } from "@prisma/client";
 
 type Tx = Prisma.TransactionClient;
 
+/** How far the clock of a device may be ahead of ours. */
+export const MOST_AHEAD_MS = 5 * 60_000;
+
 /**
  * Keeps the ID of what was pressed on a watch or said to Siri, and nothing else about it. Null if
  * it is new, or else what is known about it. A second copy at the same moment waits here for the
@@ -22,7 +25,8 @@ export async function rememberAction(
       SELECT 1 FROM "LateAction" WHERE "userId" = ${userId} AND id = ${id}::uuid FOR UPDATE`;
     return tx.lateAction.findUniqueOrThrow({ where: { userId_id: { userId, id } } });
   }
-  // A device sends nothing that is older than 7 days. Two that do this at once must not wait for
+  // A device sends nothing that is older than 7 days. The sweep does this too, for whoever sends
+  // nothing more. Two that do this at once must not wait for
   // each other.
   await tx.$executeRaw`
     DELETE FROM "LateAction" WHERE "userId" = ${userId} AND id IN (

@@ -4,7 +4,10 @@ import { randomUUID } from "node:crypto";
 
 import { dayOfDose, doseTimeAt, EVERY_WEEKDAY, shiftDoseDay } from "@familia/domain";
 import { PrismaClient } from "@prisma/client";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { SystemDbService } from "../src/common/system-db.service";
+import { DocumentSweepService } from "../src/sweep/document-sweep.service";
 
 import { createTestApp } from "./support/app";
 import { createTestDb, createUser, type TestDb, waitUntilBlocked } from "./support/db";
@@ -157,6 +160,9 @@ describe("a mark", () => {
       action([id], { at: "tomorrow" }),
       action([id], { name: "Zebra" }),
       action(Array.from({ length: 101 }, () => randomUUID())),
+      // Judged by another day than the one of the device, it could be refused for good.
+      action([id], { timeZone: "Nowhere/None" }),
+      action([id], { timeZone: undefined }),
     ]) {
       await send(me, "post", "/medication-day/actions", wrong).expect(400);
     }
@@ -306,6 +312,32 @@ it("forgets an action after 30 days, when a new one comes", async () => {
   expect(await owner.lateAction.count({ where: { userId: other.userId } })).toBe(1);
 });
 
+describe("the sweep", () => {
+  const seed = async (user: TestUser, days: number, count = 1) => {
+    const row = () => ({ userId: user.userId, id: randomUUID(), receivedAt: daysAgo(days) });
+    await owner.lateAction.createMany({ data: Array.from({ length: count }, row) });
+  };
+
+  it("deletes an action after 30 days also if no other comes, with several servers", async () => {
+    const other = await createUser(db, `${randomUUID()}@example.com`);
+    await seed(me, 31, 1200);
+    await seed(me, 29);
+    await seed(other, 31);
+    const sweep = app.get(DocumentSweepService, { strict: false });
+    await Promise.all([sweep.run(), sweep.run()]);
+    expect(await owner.lateAction.count({ where: { userId: me.userId } })).toBe(1);
+    expect(await owner.lateAction.count({ where: { userId: other.userId } })).toBe(0);
+  });
+
+  it("can delete no newer one, and read none", async () => {
+    await seed(me, 29);
+    const system = app.get(SystemDbService, { strict: false });
+    await system.$queryRaw`SELECT app.delete_old_late_actions(1000)`;
+    expect(await owner.lateAction.count({ where: { userId: me.userId } })).toBe(1);
+    await expect(system.lateAction.findMany()).rejects.toThrow(/permission denied/);
+  });
+});
+
 it("the database refuses an action on a dose taken as needed", async () => {
   const data = { userId: me.userId, medicationId: await medication(), state: "taken" };
   const asNeeded = { at: "2026-03-01T08:00", draftId: randomUUID(), markedAt: new Date() };
@@ -322,6 +354,22 @@ const coming = async (timeZone: string, days = ""): Promise<ComingDoses> =>
   (await send(me, "get", `/medication-day/coming?timeZone=${timeZone}${days}`).expect(200)).body;
 
 describe("the day", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it.each([
+    ["23:50", "gone"],
+    ["23:58", "created"],
+  ])("may have begun on a device a little before ours: at %s it is %s", async (time, went) => {
+    const today = dayIn("UTC");
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today}T${time}:00Z`) });
+    const user = await createUser(db, `${randomUUID()}@example.com`);
+    const id = await medication(["00:00"], user, "UTC");
+    const tomorrow = { at: `${shiftDoseDay(today, 1)}T00:00`, timeZone: "UTC" };
+    expect(await mark(action([id], tomorrow), user)).toMatchObject([{ went }]);
+    const after = { at: `${shiftDoseDay(today, 2)}T00:00`, timeZone: "UTC" };
+    expect(await mark(action([id], after), user)).toMatchObject([{ went: "gone" }]);
+  });
+
   it("is the one where the device was", async () => {
     const id = await medication(["23:59"], me, WEST);
     const sent = action([id], { at: `${dayIn(EAST)}T23:59` });

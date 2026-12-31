@@ -1116,7 +1116,7 @@ model DoseMark {
 }
 
 /// The ID of a mark or a check-in from a watch or Siri, so that a second copy does nothing. Never
-/// what it was about. Kept for 30 days.
+/// what it was about. Kept for 30 days: the sweep deletes older ones.
 model LateAction {
   userId     String
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1126,6 +1126,7 @@ model LateAction {
   undoneAt   DateTime?
 
   @@id([userId, id])
+  @@index([receivedAt])
 }
 
 // ─── Care team ─────────────────────────────────────────────────────────────

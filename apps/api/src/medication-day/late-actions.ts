@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { dayOfDose, DoseState, type LateDose, type LateUndo } from "@familia/domain";
+import { dayOfDose, doseTimeAt, DoseState, type LateDose, type LateUndo } from "@familia/domain";
 import { Injectable } from "@nestjs/common";
 
 import { UserDbService } from "../common/user-db.service";
@@ -10,10 +10,9 @@ import {
   medicationOf,
   MedicationDayService,
   type Meta,
-  nowThere,
   WITH_DOSES,
 } from "./medication-day.service";
-import { rememberAction } from "./remember-action";
+import { MOST_AHEAD_MS, rememberAction } from "./remember-action";
 
 import type { LateMarkDto } from "./dto";
 import type { Prisma } from "@prisma/client";
@@ -40,11 +39,13 @@ export class LateActionsService {
         where: { userId, id: { in: medicationIds } },
         select: WITH_DOSES,
       });
-      const isPast = dayOfDose(at) <= dayOfDose(await nowThere(tx, dto, meta));
+      // A day can begin on a device a little before ours, and "gone" is for good.
+      const latest = doseTimeAt(new Date(Date.now() + MOST_AHEAD_MS), dto.timeZone);
+      const hasBegun = dayOfDose(at) <= dayOfDose(latest);
       const due = new Set(
         rows
           .map(medicationOf)
-          .filter((one) => isPast && one.dueOn(dayOfDose(at)).includes(at))
+          .filter((one) => hasBegun && one.dueOn(dayOfDose(at)).includes(at))
           .map(({ row }) => row.id),
       );
       const saved = await tx.doseMark.findMany({

@@ -412,5 +412,5 @@ async function zoneOf(tx: ReadTx | Tx, { timeZone }: Zone, { userId }: Meta): Pr
   return (await knownZone(tx, { userId, timeZone })) ?? "UTC";
 }
 
-export const nowThere = async (tx: ReadTx | Tx, zone: Zone, meta: Meta): Promise<string> =>
+const nowThere = async (tx: ReadTx | Tx, zone: Zone, meta: Meta): Promise<string> =>
   doseTimeAt(new Date(), await zoneOf(tx, zone, meta));
