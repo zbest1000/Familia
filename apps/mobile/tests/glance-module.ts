@@ -17,6 +17,8 @@ const fresh = () => ({
   told: new Map<string, string>(),
   /** How many jobs have asked for time and have not said that they are done. */
   open: 0,
+  /** Android only: the address in what the window was opened with, until it is taken. */
+  address: null as string | null,
 });
 export const phone = fresh();
 export const newPhone = (): void => void Object.assign(phone, fresh());
@@ -55,6 +57,12 @@ const native: Native = {
   sendToWatch: async () => call("sendToWatch"),
   sendCard: async () => call("sendCard"),
   drawAgainAt: async (when) => call("drawAgainAt", String(when)),
+  takeAddress: async () => {
+    await call("takeAddress");
+    const { address } = phone;
+    phone.address = null;
+    return address;
+  },
   addListener: (event, hear) => {
     const all = hearing.get(event) ?? new Set();
     hearing.set(event, all.add(hear));

@@ -3,7 +3,9 @@
 // share or change anything.
 
 import { useEffect, useRef } from "react";
-import { Linking } from "react-native";
+import { AppState, Linking } from "react-native";
+
+import { takeAddress } from "../../modules/glance";
 
 /** Which page an address opens. */
 const PAGES = new Map([
@@ -38,17 +40,44 @@ function waiting(): typeof wanted {
 
 let start: Promise<string | null> | null = null;
 
+/**
+ * Where nothing gives an address away once, the one that the app was started with is asked for once:
+ * the phone gives the same one again when it makes the window anew.
+ */
+function askOnce(): void {
+  if (start) return;
+  start = Linking.getInitialURL().catch(() => null);
+  void start.then(hear);
+}
+
+/**
+ * Android gives each press away once, so it is asked whenever there may be one. Only it knows which
+ * is new: `getInitialURL` can be the address of an older press, and a press that came before this
+ * runs is never told. `told`: what to open if it can't say.
+ */
+function take(told: string | null): boolean {
+  const taking = takeAddress();
+  void taking?.then(hear, () => hear(told));
+  return taking !== undefined;
+}
+
 /** Once, around everything: from here on the app hears of the addresses. */
 export function useAddresses(): void {
   useEffect(() => {
-    // The address that the app was started with is asked for once. Android gives the same one again
-    // when it makes the window anew.
-    if (!start) {
-      start = Linking.getInitialURL().catch(() => null);
-      void start.then(hear);
-    }
-    const listener = Linking.addEventListener("url", ({ url }) => hear(url));
-    return () => listener.remove();
+    const listeners: Array<{ remove: () => void }> = [
+      Linking.addEventListener("url", ({ url }) => {
+        if (!take(url)) hear(url);
+      }),
+    ];
+    // Android can't say anything before its window is in front, so it is asked again then.
+    if (take(null)) {
+      listeners.push(
+        AppState.addEventListener("change", (state) => {
+          if (state === "active") take(null);
+        }),
+      );
+    } else askOnce();
+    return () => listeners.forEach((listener) => listener.remove());
   }, []);
 }
 

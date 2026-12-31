@@ -452,6 +452,72 @@ describe("the widgets of Android", () => {
     ]);
   });
 
+  describe("the window of the app", () => {
+    const { withBaseMod, withMainActivity } = require("expo/config-plugins");
+    // As the template of Expo has it, cut short: `super` never gets what Android has saved.
+    const template = `package com.familia.app
+
+class MainActivity : ReactActivity() {
+  override fun onCreate(savedInstanceState: Bundle?) {
+    setTheme(R.style.AppTheme);
+    super.onCreate(null)
+  }
+
+  override fun getMainComponentName(): String = "main"
+}
+`;
+    /** What the plugin makes of a MainActivity. */
+    async function madeFrom(contents, language = "kt") {
+      let made;
+      // What is registered last runs first: this only looks at what the plugin has made.
+      const looks = withMainActivity(bare(), (mod) => {
+        made = mod.modResults.contents;
+        return mod;
+      });
+      const config = withBaseMod(withGlance(looks), {
+        platform: "android",
+        mod: "mainActivity",
+        isProvider: true,
+        action: ({ modRequest, ...rest }) =>
+          modRequest.nextMod({ ...rest, modRequest, modResults: { contents, language } }),
+      });
+      await config.mods.android.mainActivity({ ...config, modRequest: { projectRoot: root } });
+      return made;
+    }
+
+    it("lets go of an old address before anything can read it, and keeps a new one", async () => {
+      const contents = await madeFrom(template);
+      const [, creating] = contents.split("override fun onCreate(");
+      const [before] = creating.split("super.onCreate(");
+      expect(before).toContain("savedInstanceState != null");
+      expect(before).toContain("FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY");
+      expect(before).toContain("intent = android.content.Intent(intent).setData(null)");
+      const [, hearing] = contents.split("override fun onNewIntent(");
+      // First kept, then told to JavaScript, which asks for it.
+      expect(hearing.indexOf("setIntent(intent)")).toBeGreaterThan(0);
+      expect(hearing.indexOf("super.onNewIntent(intent)")).toBeGreaterThan(
+        hearing.indexOf("setIntent(intent)"),
+      );
+    });
+
+    it("stays the same if the project is made again", async () => {
+      const once = await madeFrom(template);
+      expect(await madeFrom(once)).toBe(once);
+    });
+
+    it("stops if the template has changed", async () => {
+      await expect(madeFrom("class MainActivity {}")).rejects.toThrow();
+      await expect(madeFrom(template, "java")).rejects.toThrow("Kotlin");
+    });
+
+    it("gives its address away once, after it is made", () => {
+      const module = "modules/glance/android/src/main/java/com/familia/glance";
+      const [, take] = read(`${module}/GlanceModule.kt`).split('("takeAddress")');
+      expect(take).toContain("activity.intent = Intent(pressed).setData(null)");
+      expect(take).toContain(".runOnQueue(Queues.MAIN)");
+    });
+  });
+
   it("are not left out in silence, if someone makes the project from another folder", () => {
     expect(() => files(root)).toThrow("Run this in");
   });

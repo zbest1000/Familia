@@ -4,7 +4,12 @@
 const { realpathSync } = require("node:fs");
 
 const { t } = require("@familia/copy");
-const { withAndroidManifest, withDangerousMod } = require("expo/config-plugins");
+const {
+  CodeGenerator,
+  withAndroidManifest,
+  withDangerousMod,
+  withMainActivity,
+} = require("expo/config-plugins");
 const withLibrary = require("react-native-android-widget/app.plugin.js").default;
 
 /** Half an hour: Android takes nothing less. It wakes the phone for this, unlike for our alarm. */
@@ -81,8 +86,48 @@ const withNames = (config) =>
     return context;
   });
 
+// `savedInstanceState` is only there if Android makes a window again that it had before, for example
+// after it has ended the app. The template of Expo doesn't pass it on, so this has to be here.
+const LET_GO = `    // The address that this window was first opened with has had its turn. A new press comes after
+    // this, to onNewIntent.
+    val isAgain = (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+    if (savedInstanceState != null || isAgain) {
+      intent = android.content.Intent(intent).setData(null)
+    }`;
+
+const KEEP = `  // JavaScript may not run yet, and would never hear of this one. So it is kept until
+  // GlanceModule.takeAddress takes it.
+  override fun onNewIntent(intent: android.content.Intent) {
+    setIntent(intent)
+    super.onNewIntent(intent)
+  }
+`;
+
+/**
+ * Android ends an app in the background and keeps its window in the list of recent apps. It then
+ * gives the window its first address again, and a press on a widget only to `onNewIntent`, before
+ * JavaScript runs. React Native would open the old address, and lose the new one.
+ * @param {import("expo/config").ExpoConfig} config
+ */
+const withFreshAddress = (config) =>
+  withMainActivity(config, (context) => {
+    const { contents, language } = context.modResults;
+    if (language !== "kt") throw new Error("MainActivity is not in Kotlin: see with-glance.js");
+    // Each stops if it doesn't find its line, and changes nothing if its part is there already.
+    const add = (src, tag, newSrc, anchor) =>
+      CodeGenerator.mergeContents({ src, tag, newSrc, anchor, offset: 0, comment: "//" }).contents;
+    context.modResults.contents = add(
+      add(contents, "glance-let-go", LET_GO, /super\.onCreate\(/),
+      "glance-keep",
+      KEEP,
+      /override fun onCreate\(/,
+    );
+    return context;
+  });
+
 /**
  * What is added first runs last, so the names come after the library.
  * @param {import("expo/config").ExpoConfig} config
  */
-module.exports = (config) => onlyFromHere(withLibrary(withNames(config), { widgets: WIDGETS }));
+module.exports = (config) =>
+  onlyFromHere(withLibrary(withNames(withFreshAddress(config)), { widgets: WIDGETS }));

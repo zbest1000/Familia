@@ -233,6 +233,9 @@ Install it with `adb install -r <file>`, or drop it on the emulator.
   Press each one once, just after it was added: the first press must open the app. The
   library let that one go if the phone gives a widget another size than it thinks, so we
   changed it in `patches/`. After an update of the library, make that change again.
+  Press one more after Android has ended the app: open Check-in with its widget, go to the
+  home screen, run `adb shell am kill com.familia.app`, and press Emergency card. The card
+  must open. Do the same with the icon of the app: it must open on Home.
 
 ### Health Connect
 

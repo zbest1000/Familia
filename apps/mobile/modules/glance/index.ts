@@ -1,8 +1,8 @@
 // What JavaScript can do with the part of the app that is written in Swift and Kotlin: the files for
 // widgets and Siri, and the way to the watch. See section 8.6 of
 // docs/superpowers/specs/2026-12-30-widgets-watch-siri-design.md. On Android it is in the folder
-// android, and only has `drawAgainAt`. The one of the iPhone isn't there yet: until it is, `canKeep`
-// is false and nothing else here does anything. A test has it as tests/glance-module.ts.
+// android, and only has `drawAgainAt` and `takeAddress`. The one of the iPhone isn't there yet: until
+// it is, `canKeep` is false and nothing else here does anything. A test has it as tests/glance-module.ts.
 
 import { requireOptionalNativeModule } from "expo";
 import { Platform } from "react-native";
@@ -20,7 +20,7 @@ export type Why = "locked" | "noRoom" | "noWatch" | "notHere" | "failed";
  */
 export type KeptAction = { id: string; json: string; triedAt: string | null };
 
-/** The same by name in Swift and Kotlin. On Android only `drawAgainAt` is there. */
+/** The same by name in Swift and Kotlin. On Android only the last two functions are there. */
 export type Native = {
   read(what: Kept): Promise<string | null>;
   write(what: Kept, json: string): Promise<void>;
@@ -39,6 +39,7 @@ export type Native = {
   sendCard(card: string | null): Promise<void>;
   /** In milliseconds. */
   drawAgainAt(when: number | null): Promise<void>;
+  takeAddress(): Promise<string | null>;
   addListener(
     event: GlanceEvent,
     hear: (said: { json: string | null }) => void,
@@ -105,3 +106,10 @@ export function on(event: GlanceEvent, hear: (json: string | null) => void): () 
 export async function drawAgainAt(when: Date | null): Promise<void> {
   if (Platform.OS === "android") await native?.drawAgainAt(when && when.getTime());
 }
+
+/**
+ * Android only: the address that the app was opened with, if nobody has taken it yet. Undefined if
+ * there is nobody to ask: on an iPhone, and in a build without the module.
+ */
+export const takeAddress: () => Promise<string | null> | undefined = () =>
+  Platform.OS === "android" ? native?.takeAddress() : undefined;
