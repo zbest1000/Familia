@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 
+import { on } from "../../modules/glance";
 import { useAccount } from "../lib/account";
 import { bootstrapSession, onAuthChange, storeAgain } from "../lib/api";
 import { KeepGlance, useForgetGlance, useRestGlance } from "../lib/glance/KeepGlance";
@@ -104,14 +105,26 @@ async function readAtStart(): Promise<{ accessToken: string | null } | null> {
   return found === "cantRead" ? null : found;
 }
 
+/**
+ * When what the phone keeps can surely be read and written: they have the app in front of them, or
+ * the phone was unlocked while the app was at the back. Gives what stops it.
+ */
+function whenUnlocked(hear: () => void): () => void {
+  const front = AppState.addEventListener("change", (state) => {
+    if (state === "active") hear();
+  });
+  const stopUnlocked = on("unlocked", hear);
+  return () => {
+    front.remove();
+    stopUnlocked();
+  };
+}
+
 /** While someone is signed in: what the phone could not keep while it was locked, it keeps now. */
 function useStoreAgain(isSignedIn: boolean): void {
   useEffect(() => {
-    if (!isSignedIn) return;
-    const front = AppState.addEventListener("change", (state) => {
-      if (state === "active") void storeAgain();
-    });
-    return () => front.remove();
+    if (!isSignedIn) return undefined;
+    return whenUnlocked(() => void storeAgain());
   }, [isSignedIn]);
 }
 
@@ -137,16 +150,14 @@ export function RootNavigator() {
       const found = await whoAtStart();
       isReading = false;
       // Without an answer nothing is known, so nothing is removed. It reads again when they open
-      // the app.
+      // the app or unlock the phone.
       if (isGone || !found) return;
-      front.remove();
+      stop();
       if (!found.accessToken) forgetInMemory();
       setSignedIn(Boolean(found.accessToken));
       setHydrated(true);
     };
-    const front = AppState.addEventListener("change", (state) => {
-      if (state === "active") void begin();
-    });
+    const stop = whenUnlocked(() => void begin());
     void begin();
     const unsub = onAuthChange((token) => {
       notice.clear();
@@ -155,7 +166,7 @@ export function RootNavigator() {
     });
     return () => {
       isGone = true;
-      front.remove();
+      stop();
       unsub();
     };
   }, []);

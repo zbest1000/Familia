@@ -1,16 +1,18 @@
 // When the running app writes what the widgets show, and when it wipes it: with the real pages and
 // the real session code, on a pretend iPhone that has the module.
 
+import { AppState } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api, setSession } from "../src/lib/api";
+import { api, setSession, signOut } from "../src/lib/api";
 import { forget, turnSwitch } from "../src/lib/glance/keep";
+import { ownerOf } from "../src/lib/glance/whose";
 import { RootNavigator } from "../src/navigation/RootNavigator";
 
 import { newPhone, phone, say } from "./glance-module";
 import { close, comeBack, show } from "./helpers";
-import { kept } from "./secure-store";
+import { kept, lock } from "./secure-store";
 
 vi.mock("expo", () => import("./glance-module"));
 vi.mock("expo-constants", () => ({
@@ -21,6 +23,8 @@ vi.mock("../src/navigation/MainNavigator", () => ({ MainNavigator: "MainNavigato
 
 let offline: boolean;
 let state: string;
+/** The actions that the API got, with the token that each came with. */
+let marked: { id: unknown; as: string | null }[];
 
 const json = (status: number, body: object) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -42,6 +46,18 @@ const quiet = async () => {
   phone.calls.length = 0;
 };
 
+/** Pressed on the watch just now, and kept by the native part. */
+const pressed = async () => {
+  const id = "00000000-0000-4000-9000-000000000001";
+  const action = {
+    ...{ v: 1, id, owner: await ownerOf("ada"), from: "watch", n: 1, is: "mark", state: "taken" },
+    ...{ tappedAt: new Date().toISOString(), timeZone: "Europe/Madrid", at: "2027-01-04T08:00" },
+    medicationIds: ["00000000-0000-4000-8000-000000000001"],
+  };
+  phone.actions.set(id, { json: JSON.stringify(action), triedAt: null });
+  return id;
+};
+
 const signIn = () => {
   kept.set("familia.accessToken", "secret-token");
   kept.set("familia.refreshToken", "secret-refresh");
@@ -51,6 +67,7 @@ const signIn = () => {
 beforeEach(async () => {
   offline = false;
   state = "ready";
+  marked = [];
   vi.stubGlobal("fetch", async (request: Request) => {
     const path = new URL(request.url).pathname;
     if (offline) throw new TypeError("Network request failed");
@@ -61,6 +78,17 @@ beforeEach(async () => {
         firstName: "Ada",
         accountState: state,
       });
+    }
+    if (path === "/medication-day/actions") {
+      const { id, medicationIds } = (await request.json()) as {
+        id: string;
+        medicationIds: string[];
+      };
+      marked.push({ id, as: request.headers.get("Authorization") });
+      const doses = medicationIds.map((medicationId) => ({
+        ...{ medicationId, went: "created", state: "taken" },
+      }));
+      return json(200, { doses });
     }
     if (path === "/medication-day/coming") {
       return json(200, { now: "2027-01-04T07:00", hasTimes: false, doses: [] });
@@ -166,5 +194,92 @@ describe("it is wiped", () => {
     await open();
     await until(() => expect(phone.files.size).toBe(0));
     expect(kept.has("familia.glance.switches")).toBe(false);
+  });
+});
+
+it("what was pressed on the watch waits while the account can't be used, and is sent after that", async () => {
+  await open();
+  state = "restricted";
+  await comeBack();
+  await until(() => expect(theirs()).toEqual([]));
+  const id = await pressed();
+  await act(async () => say("action"));
+  await quiet();
+  expect(marked).toEqual([]);
+
+  state = "ready";
+  await comeBack();
+  await until(() => expect(phone.actions.size).toBe(0));
+  expect(marked).toEqual([{ id, as: "Bearer secret-token" }]);
+});
+
+describe("when the phone is unlocked, also while the app stays at the back", () => {
+  afterEach(() => {
+    lock.isOn = false;
+    AppState.currentState = "active";
+  });
+
+  it("keeps what it could not keep while it was locked", async () => {
+    await open();
+    AppState.currentState = "background";
+    lock.isOn = true;
+    await setSession({
+      userId: "ada",
+      accessToken: "new-token",
+      refreshToken: "new-refresh",
+    } as never);
+    expect(kept.get("familia.refreshToken")).toBe("secret-refresh");
+
+    lock.isOn = false;
+    await act(async () => say("unlocked"));
+    await until(() => expect(kept.get("familia.refreshToken")).toBe("new-refresh"));
+    expect(kept.get("familia.accessToken")).toBe("new-token");
+  });
+
+  it("keeps nothing once nobody is signed in", async () => {
+    await open();
+    await act(async () => void (await signOut()));
+    const before = new Map(kept);
+    await act(async () => say("unlocked"));
+    await wait(20);
+    expect(kept).toEqual(before);
+  });
+
+  it("finds out who is signed in, if that could not be read at the start", async () => {
+    AppState.currentState = "background";
+    lock.isOn = true;
+    await open();
+    await quiet();
+    expect(writes()).toBe(0);
+    expect(theirs()).toEqual(["glance", "doses"]);
+
+    // It says so while it is still locked for the app: then nothing is known, and nothing goes.
+    await act(async () => say("unlocked"));
+    await wait(20);
+    expect(theirs()).toEqual(["glance", "doses"]);
+
+    lock.isOn = false;
+    await act(async () => say("unlocked"));
+    await until(() => expect(writes()).toBeGreaterThan(0));
+    expect(theirs()).toEqual(["glance", "doses"]);
+  });
+
+  it("sends what was pressed on the watch, also if the app was started while it was locked", async () => {
+    AppState.currentState = "background";
+    const id = await pressed();
+    lock.isOn = true;
+    phone.isUnlocked = false;
+    await open();
+    await act(async () => say("action"));
+    await quiet();
+    expect(marked).toEqual([]);
+    expect(phone.actions.size).toBe(1);
+
+    lock.isOn = false;
+    phone.isUnlocked = true;
+    await act(async () => say("unlocked"));
+    await until(() => expect(phone.actions.size).toBe(0));
+    expect(marked).toEqual([{ id, as: "Bearer secret-token" }]);
+    expect(phone.told.get(id)).toBe("saved");
   });
 });
