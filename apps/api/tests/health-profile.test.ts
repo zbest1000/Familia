@@ -143,7 +143,8 @@ describe("a page that was opened before", () => {
 });
 
 describe("smoking", () => {
-  const thisYear = new Date().getUTCFullYear();
+  // As the API counts: in places 14 hours ahead the new year has begun already.
+  const thisYear = new Date(Date.now() + 14 * 3_600_000).getUTCFullYear();
   const born = async (date: string) =>
     owner.user.update({
       where: { id: me.userId },
