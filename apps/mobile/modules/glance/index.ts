@@ -39,7 +39,8 @@ export type Native = {
   sendCard(card: string | null): Promise<void>;
   /** In milliseconds. */
   drawAgainAt(when: number | null): Promise<void>;
-  takeAddress(): Promise<string | null>;
+  /** Not in a build from before it was made, which can still get newer JavaScript. */
+  takeAddress?(): Promise<string | null>;
   addListener(
     event: GlanceEvent,
     hear: (said: { json: string | null }) => void,
@@ -109,7 +110,7 @@ export async function drawAgainAt(when: Date | null): Promise<void> {
 
 /**
  * Android only: the address that the app was opened with, if nobody has taken it yet. Undefined if
- * there is nobody to ask: on an iPhone, and in a build without the module.
+ * there is nobody to ask: on an iPhone, and in a build without the module or from before this was in it.
  */
 export const takeAddress: () => Promise<string | null> | undefined = () =>
-  Platform.OS === "android" ? native?.takeAddress() : undefined;
+  Platform.OS === "android" ? native?.takeAddress?.() : undefined;

@@ -135,7 +135,7 @@ export function RootNavigator() {
   // At a start without anyone. Signing out removes them too: see lib/at-sign-out.ts.
   useForgetReminders(hydrated && !signedIn);
   useForgetGlance(hydrated && !signedIn);
-  useAddresses();
+  useAddresses(signedIn);
   useZoneOfPhone(signedIn);
   useStoreAgain(signedIn);
 

@@ -44,7 +44,7 @@ afterEach(async () => {
 });
 
 const App = () => {
-  useAddresses();
+  useAddresses(true);
   return (
     <>
       <OpenFrom />

@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { AppState, Linking } from "react-native";
 
 import { takeAddress } from "../../modules/glance";
+import { getUserId } from "../lib/api";
 
 /** Which page an address opens. */
 const PAGES = new Map([
@@ -18,7 +19,8 @@ export type Outside = "checkIn" | "card" | "doses";
 /** For how long one waits for someone who has to sign in first. */
 const WAITS_MS = 10 * 60 * 1000;
 
-let wanted: { page: Outside; at: number } | null = null;
+/** `by`: who was signed in then, or signed in first after it. Null: nobody yet. */
+let wanted: { page: Outside; at: number; by: string | null } | null = null;
 let hearing: Array<() => void> = [];
 
 /** Without a pattern: anything that is not exactly one of the three opens only the app. */
@@ -28,14 +30,22 @@ const pageOf = (url: string | null): Outside | undefined =>
 function hear(url: string | null): void {
   const page = pageOf(url);
   if (!page) return;
-  wanted = { page, at: Date.now() };
+  wanted = { page, at: Date.now(), by: getUserId() };
   for (const fn of [...hearing]) fn();
 }
 
-/** The one that waits for its page, if it isn't too old. */
+/** The one that waits for its page, if it isn't too old and nobody else has signed in since. */
 function waiting(): typeof wanted {
-  if (wanted && Date.now() - wanted.at > WAITS_MS) wanted = null;
+  if (!wanted) return null;
+  const who = getUserId();
+  const isOfOther = wanted.by !== null && who !== null && wanted.by !== who;
+  if (isOfOther || Date.now() - wanted.at > WAITS_MS) wanted = null;
   return wanted;
+}
+
+/** One from before anybody was known to be signed in belongs to the first who is. */
+function claim(): void {
+  if (wanted) wanted.by ??= getUserId();
 }
 
 let start: Promise<string | null> | null = null;
@@ -62,7 +72,11 @@ function take(told: string | null): boolean {
 }
 
 /** Once, around everything: from here on the app hears of the addresses. */
-export function useAddresses(): void {
+export function useAddresses(isSignedIn: boolean): void {
+  // Also if the account can't be used, so that its page can't open: the next person must not get it.
+  useEffect(() => {
+    if (isSignedIn) claim();
+  }, [isSignedIn]);
   useEffect(() => {
     const listeners: Array<{ remove: () => void }> = [
       Linking.addEventListener("url", ({ url }) => {

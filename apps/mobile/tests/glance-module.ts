@@ -21,7 +21,12 @@ const fresh = () => ({
   address: null as string | null,
 });
 export const phone = fresh();
-export const newPhone = (): void => void Object.assign(phone, fresh());
+export const newPhone = (): void => {
+  Object.assign(phone, fresh());
+  Object.assign(native, whole);
+};
+/** As in a build from before this function was there. */
+export const without = (name: "takeAddress"): void => void Reflect.deleteProperty(native, name);
 
 const hearing = new Map<GlanceEvent, Set<(said: { json: string | null }) => void>>();
 export const say = (event: GlanceEvent, json: string | null = null): void =>
@@ -69,6 +74,8 @@ const native: Native = {
     return { remove: () => void all.delete(hear) };
   },
 };
+
+const whole = { ...native };
 
 export const requireOptionalNativeModule = (name: string) =>
   name === "FamiliaGlance" ? native : null;

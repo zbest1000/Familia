@@ -4,11 +4,12 @@
 import { t } from "@familia/copy";
 import { Linking } from "react-native";
 import { act } from "react-test-renderer";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { setSession, signOut } from "../src/lib/api";
 import { RootNavigator } from "../src/navigation/RootNavigator";
 
-import { phone as native, newPhone } from "./glance-module";
+import { phone as native, newPhone, without } from "./glance-module";
 import { close, show, words } from "./helpers";
 import { outer } from "./navigation";
 import * as phone from "./react-native";
@@ -46,6 +47,17 @@ const pressed = async (url: string) => {
   await settle();
 };
 const page = () => words().split("\n")[0];
+/** Of those who sign in here, only Ada can have an account that can't be used. */
+let stateOfAda: string;
+const signIn = async (userId: string) => {
+  const session = { userId, accessToken: `token of ${userId}`, refreshToken: "secret-refresh" };
+  await act(async () => void (await setSession(session)));
+  await settle();
+};
+const leave = async () => {
+  await act(async () => void (await signOut()));
+  await settle();
+};
 const isHome = () => {
   expect(words()).not.toBe("");
   expect(PAGES).not.toContain(page());
@@ -53,6 +65,7 @@ const isHome = () => {
 };
 
 beforeEach(() => {
+  stateOfAda = "ready";
   phone.Platform.OS = "android";
   outer.moves = true;
   newPhone();
@@ -62,9 +75,12 @@ beforeEach(() => {
   kept.set("familia.userId", "ada");
   vi.stubGlobal("fetch", async (request: Request) => {
     const path = new URL(request.url).pathname;
+    if (path === "/auth/signout") return new Response(null, { status: 204 });
     if (path === "/users/me") {
-      const name = { email: "ada@example.com", firstName: "Ada" };
-      return json({ id: "ada", ...name, accountState: "ready" });
+      const isBob = request.headers.get("Authorization") === "Bearer token of bob";
+      const name = { email: "someone@example.com", firstName: "Someone" };
+      const accountState = isBob ? "ready" : stateOfAda;
+      return json({ id: isBob ? "bob" : "ada", ...name, accountState });
     }
     if (path === "/emergency/shown") return json({ card, hasSensitiveAllergy: false });
     if (path === "/health-profile") return json({ answers: {}, familyHistory: [] });
@@ -148,4 +164,81 @@ it("opens what it is told of if the native part fails", async () => {
   await open();
   await pressed("familia://card");
   expect(words()).toContain(CARD);
+});
+
+it("opens what it is told of in a build whose native part can't be asked", async () => {
+  without("takeAddress");
+  vi.spyOn(Linking, "getInitialURL").mockResolvedValue("familia://doses");
+  await open();
+  expect(page()).toBe(DOSES);
+  await act(async () => phone.Linking.say("familia://check-in"));
+  await settle();
+  expect(page()).toBe(CHECK_IN);
+});
+
+it("waits for the sign-in, and opens once", async () => {
+  kept.clear();
+  native.address = "familia://doses";
+  await open();
+  expect(words()).not.toContain(DOSES);
+  await signIn("ada");
+  expect(page()).toBe(DOSES);
+  await leave();
+  await signIn("ada");
+  isHome();
+});
+
+it("still waits for the sign-in if the window is made anew", async () => {
+  kept.clear();
+  native.address = "familia://doses";
+  await open();
+  await close();
+  await open();
+  await signIn("ada");
+  expect(page()).toBe(DOSES);
+});
+
+it("is forgotten after 10 minutes, also if the app comes to the front again", async () => {
+  kept.clear();
+  native.address = "familia://doses";
+  await open();
+  const later = Date.now() + 10 * 60 * 1000 + 1;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(later);
+  await act(async () => phone.AppState.say("active"));
+  await signIn("ada");
+  clock.mockRestore();
+  isHome();
+});
+
+describe("a press that waits because the account can't be used", () => {
+  beforeEach(() => void (stateOfAda = "restricted"));
+
+  it.each([
+    ["at the start", async () => void ((native.address = "familia://doses"), await open())],
+    ["while the app runs", async () => (await open(), pressed("familia://doses"))],
+    [
+      "before they signed in",
+      async () => {
+        kept.clear();
+        native.address = "familia://doses";
+        await open();
+        await signIn("ada");
+      },
+    ],
+  ])("never opens for the next person: %s", async (_, press) => {
+    await press();
+    expect(words()).not.toContain(DOSES);
+    await leave();
+    await signIn("bob");
+    isHome();
+  });
+
+  it("still opens for the same person", async () => {
+    native.address = "familia://doses";
+    await open();
+    await leave();
+    stateOfAda = "ready";
+    await signIn("ada");
+    expect(page()).toBe(DOSES);
+  });
 });
