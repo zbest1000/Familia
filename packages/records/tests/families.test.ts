@@ -77,7 +77,10 @@ it("names of others arrive ready to be shown, and nothing else changes", () => {
     JSON.parse(shownNamesIn(`https://api.test${path}`, json)) as Record<string, string>[];
   expect(shown("/api/families")[0]).toEqual({ firstName: "Ana", name: "Ana", id: nasty });
   expect(shown("/api/families/f1/people")[0]?.firstName).toBe("Ana");
+  // The phone asks the API without "/api".
+  expect(shown("/families/f1/people")[0]?.firstName).toBe("Ana");
   // Their own name: they can edit it.
   expect(shown("/api/users/me")[0]?.firstName).toBe(nasty);
+  expect(shown("/users/families")[0]?.firstName).toBe(nasty);
   expect(shownNamesIn("https://api.test/api/families", "<html>")).toBe("<html>");
 });

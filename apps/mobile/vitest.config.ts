@@ -13,6 +13,7 @@ export default defineConfig({
       "react-native-safe-area-context": standIn("safe-area.tsx"),
       "react-native-svg": standIn("svg.tsx"),
       expo: standIn("expo.ts"),
+      "expo-camera": standIn("camera.tsx"),
       "expo-crypto": standIn("crypto.ts"),
       "expo-secure-store": standIn("secure-store.ts"),
       "expo-local-authentication": standIn("local-authentication.ts"),

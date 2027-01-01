@@ -13,7 +13,15 @@ const extra = Constants.expoConfig?.extra as
   | { webBaseUrl?: string; supportEmail?: string }
   | undefined;
 
-const WEBSITE = reachable((extra?.webBaseUrl ?? "http://localhost:3001").replace(/\/$/, ""));
+const ADDRESS = (extra?.webBaseUrl ?? "http://localhost:3001").replace(/\/$/, "");
+const WEBSITE = reachable(ADDRESS);
+/**
+ * What a link of ours begins with. Two only in development, where an Android emulator has another
+ * name for the computer that the website runs on.
+ */
+export const OUR_ORIGINS: readonly string[] = [...new Set([ADDRESS, WEBSITE])].map(
+  (address) => new URL(address).origin,
+);
 export const SUPPORT_EMAIL = extra?.supportEmail ?? "";
 
 /**
@@ -26,6 +34,9 @@ export type WebsitePage =
   | "/setup/guardian"
   | "/home"
   | "/family"
+  | "/family/sharing"
+  | "/family/shared"
+  | "/inbox"
   | "/checkin"
   | "/cycle"
   | "/packet"

@@ -161,11 +161,14 @@ function remove(what: File | Directory): void {
 
 export const throwAway = ({ uri }: { uri: string }): void => remove(new File(uri));
 
+/** The pictures in which src/ui/ScanOrPaste.tsx looks for a code. */
+export const throwAwayPictures = (): void => remove(new Directory(Paths.cache, "Camera"));
+
 /** All that was picked before, also what the app left there when it was closed. */
 export function throwAwayAll(): void {
-  // The names are those of the packages. The last one is for codes: src/ui/ScanOrPaste.tsx.
-  for (const name of ["ImagePicker", "DocumentPicker", "Camera"])
-    remove(new Directory(Paths.cache, name));
+  // The names are those of the packages.
+  for (const name of ["ImagePicker", "DocumentPicker"]) remove(new Directory(Paths.cache, name));
+  throwAwayPictures();
 }
 
 /** Counts up when the app starts and when someone signs out. */

@@ -107,7 +107,9 @@ const isOpen = (kind: NoticeKind, family: Family | undefined) =>
 
 /** What families and the people in them are called in the API's answers. */
 const NAMES = new Set(["firstName", "lastName", "creatorFirstName", "familyName", "name"]);
-const ABOUT_FAMILIES = /\/api\/(families|family|blocks|guardians|sharing)(\/|\?|$)/;
+/** The website has the API below `/api`, and the phone asks it directly. */
+const ABOUT_FAMILIES =
+  /^(https?:\/\/[^/]+)?(\/api)?\/(families|family|blocks|guardians|sharing)(\/|\?|$)/;
 
 /**
  * An answer of the API from `url`, with the names of other people and of families ready to be shown,
