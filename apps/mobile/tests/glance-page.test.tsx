@@ -36,6 +36,7 @@ vi.mock("../src/lib/api", () => ({
 const DOSE = "Next dose";
 const CHECK_IN = "Check-in";
 const CARD = "Emergency card";
+const SIRI = t("en", "phone.out.siri.log");
 const isOn = (label: string) => button(label).props.accessibilityState.checked;
 const there = { country: "GB", updatedAt: "2026-12-28T10:00:00.000Z", allergies: [] };
 
@@ -158,9 +159,49 @@ it("without a card, its switch can't be pressed, and there is a way to make one"
   expect(go).toHaveBeenCalledWith("EmergencyEdit", undefined);
 });
 
-it("an old iPhone has no switches for widgets, and is told why", async () => {
+describe("Siri", () => {
+  it("has a switch of its own, off at first, and says what can be said", async () => {
+    await show(<GlanceScreen />);
+    expect(isOn(SIRI)).toBe(false);
+    for (const key of [
+      "phone.out.siri.log.about",
+      "phone.out.siri.say.dose",
+      "phone.out.siri.say.checkIn",
+      "phone.out.siri.say.card",
+    ] as const) {
+      expect(words()).toContain(t("en", key));
+    }
+  });
+
+  it("gets its times only while it is on, and the widgets learn nothing from it", async () => {
+    await show(<GlanceScreen />);
+    await press(DOSE);
+    expect(phone.files.has("doses")).toBe(false);
+    await press(DOSE);
+    await press(SIRI);
+    expect([DOSE, CHECK_IN, CARD, SIRI].map(isOn)).toEqual([false, false, false, true]);
+    expect(phone.files.has("doses")).toBe(true);
+    expect(phone.files.get("glance")).not.toContain("nextDose");
+    await press(SIRI);
+    expect(isOn(SIRI)).toBe(false);
+    expect(phone.files.has("doses")).toBe(false);
+  });
+
+  it("stays on, with words about it, if its times could not be removed", async () => {
+    await show(<GlanceScreen />);
+    await press(SIRI);
+    phone.fails.set("remove doses", "failed");
+    await press(SIRI);
+    expect(isOn(SIRI)).toBe(true);
+    expect(words()).toContain(t("en", "phone.out.notOff"));
+  });
+});
+
+it("an old iPhone has Siri but no switches for widgets, and is told why", async () => {
   Object.assign(Platform, { Version: "16.7.1" });
   await show(<GlanceScreen />);
+  await press(SIRI);
+  expect(isOn(SIRI)).toBe(true);
   expect(words()).toContain(t("en", "phone.out.needsNewer"));
   expect(() => button(DOSE)).toThrow();
   expect(words()).toContain(t("en", "phone.out.emergency.about"));
@@ -178,7 +219,7 @@ it("an Android phone has its own words, and none about a watch", async () => {
   ] as const) {
     expect(words()).toContain(t("en", key));
   }
-  expect(words()).not.toMatch(/watch|iPhone|lock screen/i);
+  expect(words()).not.toMatch(/watch|iPhone|lock screen|siri/i);
 });
 
 it("everything has room and a name with very large text", async () => {

@@ -5,7 +5,7 @@
 import { useEffect, useRef } from "react";
 import { AppState, Linking } from "react-native";
 
-import { takeAddress } from "../../modules/glance";
+import { on, takeAddress } from "../../modules/glance";
 import { getUserId } from "../lib/api";
 
 /** Which page an address opens. */
@@ -82,6 +82,9 @@ export function useAddresses(isSignedIn: boolean): void {
       Linking.addEventListener("url", ({ url }) => {
         if (!take(url)) hear(url);
       }),
+      // Siri's shortcuts run in the app itself, maybe before this does. So the native part keeps the
+      // address of one until somebody listens, and React Native never hears of it.
+      { remove: on("opened", hear) },
     ];
     // Android can't say anything before its window is in front, so it is asked again then.
     if (take(null)) {

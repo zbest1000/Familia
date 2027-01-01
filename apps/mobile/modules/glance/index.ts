@@ -8,8 +8,12 @@ import { requireOptionalNativeModule } from "expo";
 import { Platform } from "react-native";
 
 export type Kept = "glance" | "waiting" | "doses" | "whose" | "settled";
-/** What was pressed on the watch, something the watch says, or something of the phone itself. */
-export type GlanceEvent = "action" | "fromWatch" | "unlocked" | "zoneChanged";
+/**
+ * What was pressed on the watch or said to Siri, something the watch says, or something of the phone
+ * itself. "opened": one of the three addresses, from a shortcut. Only the newest one is kept until
+ * somebody listens, and it is given once.
+ */
+export type GlanceEvent = "action" | "fromWatch" | "opened" | "unlocked" | "zoneChanged";
 
 /** What each of them fails with, as `code`. */
 export type Why = "locked" | "noRoom" | "noWatch" | "notHere" | "failed";

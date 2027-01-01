@@ -18,9 +18,10 @@ import {
   Text,
   useLoad,
   WhenLoaded,
+  type Loaded,
 } from "../../ui";
 
-import type { WidgetSwitch } from "../../lib/glance/switches";
+import type { SwitchName } from "../../lib/glance/switches";
 
 const isAndroid = () => Platform.OS === "android";
 /** The words for this phone, where an Android phone has other ones. */
@@ -33,9 +34,28 @@ const isTooOld = () =>
 
 /** What is shown outside the app. All of it is off until they turn it on here. */
 export function GlanceScreen() {
+  // Again each time they come back.
+  const found = useLoad(look, t("en", "phone.out.loadFailed"));
+  const view = useSyncExternalStore(onGlance, glanceNow);
+  const switches = { ...found, data: view };
   return (
     <Screen parts intro={t("en", "phone.out.intro")}>
-      {isTooOld() ? <Text>{t("en", "phone.out.needsNewer")}</Text> : <Widgets />}
+      {isTooOld() ? <Text>{t("en", "phone.out.needsNewer")}</Text> : <Widgets of={switches} />}
+      {isAndroid() ? null : (
+        <Part title={t("en", "phone.out.siri")}>
+          {/* The widgets above say already that nobody knows yet, or why not. */}
+          {isTooOld() ? (
+            <WhenLoaded of={switches}>{(view) => <SiriSwitch view={view} />}</WhenLoaded>
+          ) : view ? (
+            <SiriSwitch view={view} />
+          ) : null}
+          <View style={styles.phrases}>
+            {PHRASES.map((key) => (
+              <Text key={key}>{t("en", key)}</Text>
+            ))}
+          </View>
+        </Part>
+      )}
       <Part title={here("phone.out.lost", "phone.out.lost.android")}>
         <Text>{here("phone.out.lost.about", "phone.out.lost.about.android")}</Text>
       </Part>
@@ -46,13 +66,25 @@ export function GlanceScreen() {
   );
 }
 
-function Widgets() {
-  // Again each time they come back.
-  const found = useLoad(look, t("en", "phone.out.loadFailed"));
-  const view = useSyncExternalStore(onGlance, glanceNow);
+/** What can be said. Only the first one needs the switch. */
+const PHRASES = [
+  "phone.out.siri.say.dose",
+  "phone.out.siri.say.checkIn",
+  "phone.out.siri.say.card",
+] as const;
+
+function SiriSwitch({ view }: { view: GlanceView }) {
+  return (
+    <Rows>
+      <One name="siri" title="phone.out.siri.log" about="phone.out.siri.log.about" view={view} />
+    </Rows>
+  );
+}
+
+function Widgets({ of }: { of: Pick<Loaded<GlanceView>, "data" | "failed" | "reload"> }) {
   return (
     <Part title={here("phone.out.home", "phone.out.home.android")}>
-      <WhenLoaded of={{ ...found, data: view }}>{(view) => <Switches view={view} />}</WhenLoaded>
+      <WhenLoaded of={of}>{(view) => <Switches view={view} />}</WhenLoaded>
       {/* Always in sight, and never only after something is turned on. */}
       <Text>{here("phone.out.whoSees", "phone.out.whoSees.android")}</Text>
       {Platform.OS === "android" ? <Text>{t("en", "phone.out.stays.android")}</Text> : null}
@@ -108,7 +140,7 @@ function One({
   view,
   disabled = false,
 }: {
-  name: WidgetSwitch;
+  name: SwitchName;
   title: CopyKey;
   about: CopyKey;
   view: GlanceView;
@@ -166,5 +198,6 @@ function One({
 
 const styles = StyleSheet.create({
   gap: { gap: space.s3 },
+  phrases: { gap: space.s1 },
   below: { gap: space.s3, paddingHorizontal: space.s4, paddingBottom: space.s4 },
 });
