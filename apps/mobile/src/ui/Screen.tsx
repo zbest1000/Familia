@@ -187,7 +187,8 @@ export function Screen({
   const measured = (some: Partial<typeof size.current>) => {
     const { seen, all, moved } = Object.assign(size.current, some);
     // Nothing is in the padding at its end.
-    onMore?.(seen > 0 && all - paddingBottom - space.s4 - moved - seen > 1);
+    const atEnd = paddingBottom + (endsAtFoot ? space.s2 : space.s4);
+    onMore?.(seen > 0 && all - atEnd - moved - seen > 1);
   };
 
   // The keyboard is measured from the top of the phone, but the frame from the bar above it.
@@ -231,7 +232,7 @@ export function Screen({
           >
             <View ref={all} collapsable={false} style={styles.all}>
               {top}
-              <View style={[styles.body, narrow && styles.narrow]}>
+              <View style={[styles.body, narrow && styles.narrow, endsAtFoot && styles.nearFoot]}>
                 <Head
                   title={hasTitle ? named : undefined}
                   kind={kindInHead}
@@ -766,6 +767,7 @@ const styles = StyleSheet.create({
     padding: space.s4,
   },
   narrow: { paddingHorizontal: space.s2 },
+  nearFoot: { paddingBottom: space.s2 },
   headOfNarrow: { paddingHorizontal: space.s2 },
   children: { flexGrow: 1, gap: space.s4 },
   // Further from the next question than from its own answer.

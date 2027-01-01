@@ -14,7 +14,7 @@ import { ChoosePin } from "./ChoosePin";
 import { iconOfQuick, wordsOfQuick } from "./quick-words";
 
 /** One way on below the pad, and a hint above it. */
-const WAYS_HIGH = 72;
+const WAYS_HIGH = 80;
 
 /**
  * Right after signing in, before any page with health data: a PIN, and then the quick way, if the

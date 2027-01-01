@@ -54,7 +54,7 @@ type Props = {
 };
 
 /** The title, two lines, the dots, the pad and all between them, with normal text. */
-const REST = 476;
+const REST = 462;
 const LOWEST_SKY = 48;
 /** The name of the app in a line of its own. */
 const NAME_HIGH = 24;
