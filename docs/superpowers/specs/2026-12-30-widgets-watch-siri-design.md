@@ -703,7 +703,7 @@ A time that is waiting has no buttons to mark it again, only "Undo". A time whos
 | ----------------- | ------------------------------------------------------------------------------- |
 | Done              | Nothing left to mark today. (marked times below)                                |
 | Nothing due       | No dose times today.                                                            |
-| No dose times yet | No dose times yet. You set them on the website.                                 |
+| No dose times yet | No dose times yet. You set them on your iPhone.                                 |
 | Old               | We don't have today's doses yet. Open {app} on your iPhone. No list, no buttons |
 
 #### Check-in
@@ -1440,7 +1440,7 @@ All in `packages/copy/src/features/glance.ts`, with the prefixes `phone.out.` (t
 | `watch.undo.changed`                            | This was changed meanwhile. Look on your iPhone.                                        |
 | `watch.undo.unsure`                             | We don't know if this was undone. Look on your iPhone.                                  |
 | `watch.checkIn.already`                         | This check-in was saved before. Look on your iPhone.                                    |
-| `watch.doses.setTimes`                          | No dose times yet. You set them on the website.                                         |
+| `watch.doses.setTimes`                          | No dose times yet. You set them on your iPhone.                                         |
 | `watch.doses.unsure`                            | We don't know if this was saved. Look on your iPhone before you try again.              |
 | `watch.waiting`                                 | Waiting for your iPhone.                                                                |
 | `watch.waiting.kept`                            | It's kept on this watch until then.                                                     |

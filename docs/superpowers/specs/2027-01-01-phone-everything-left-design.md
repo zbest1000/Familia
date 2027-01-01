@@ -130,10 +130,10 @@ New screen `DoseTimes` with `{ id }`, in `more` of the doses feature. Title `dos
   ( ) Every few hours
   ( ) Only when I need it
 
-  Time 1   [ 8 ] [ 00 ] [AM|PM]   as the reminder form does it
-           Remove this time
-  Time 2   [ 8 ] [ 00 ] [AM|PM]
-           Remove this time
+  Time 1   [ 8:00 AM ]            typed, as in the reminder form
+           Remove
+  Time 2   [ 8:00 PM ]
+           Remove
   + Add a time
 
   On which days                   ManyChoices, all chosen at first
@@ -148,7 +148,7 @@ New screen `DoseTimes` with `{ id }`, in `more` of the doses feature. Title `dos
 - The time is entered with the part that the reminder form has. Days, hours between doses and the first dose as on the website. Words: `doses.set.*`.
 - Removing asks first with an `AskSheet`: title new `phone.doses.remove.title` "Remove these dose times?", text `phone.doses.remove.does` "Nothing more is planned for it. What you marked stays." The button is `doses.set.remove`.
 - After saving: back, with a notice of `doses.set.saved`. `onSaved` plans the reminders and brings widgets up to date by itself.
-- Ways to it: each medication in "Mine" on Today's medications becomes a `Row` that opens it. `OpenTimes` goes to the screen, or with several medications without times to a short list to choose from. A medication that is over: `doses.set.gone`.
+- Ways to it: each medication in "Mine" on Today's medications becomes a `Row` that opens it. With only one medication and no times, the button `phone.doses.set` opens it. With several and no times, the card says to press one below (`phone.doses.set.choose`): all of them are in the open list right under it, so there is no page only to choose from. A medication that is over: `doses.set.gone`.
 - `phone.doses.set.about` and the hints that say "on the website" change or go.
 
 Tests: what is sent for each kind, each mistake at its field, keeping what was typed, removing, a refill by date and by amount, and that no widget file has a name of a medication (the test that exists stays green).

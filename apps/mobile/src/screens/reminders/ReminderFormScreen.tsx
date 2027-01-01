@@ -7,29 +7,18 @@ import {
   type Reminder,
 } from "@familia/domain";
 import { isNotFound, mayHaveWorked, reminderProblem } from "@familia/sdk";
-import { space } from "@familia/tokens";
 import { useMemo } from "react";
-import { View } from "react-native";
 
 import { api } from "../../lib/api";
-import { keepTime } from "../../lib/one-line";
-import {
-  readValues,
-  saysTheSame,
-  timeToShow,
-  typedClock,
-  valuesOf,
-  type ReminderValues,
-} from "../../lib/reminders/form";
+import { readValues, valuesOf, type ReminderValues } from "../../lib/reminders/form";
 import { turnedOn } from "../../lib/reminders/keep";
 import { zoneHere } from "../../lib/reminders/phone";
-import { clockInWords, weekdayInWords } from "../../lib/reminders/words";
+import { weekdayInWords } from "../../lib/reminders/words";
 import { sayNext } from "../../lib/say-next";
 import { useLocale } from "../../lib/signed-in";
 import { whyNotSurelySaved } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
 import {
-  Button,
   Empty,
   ManyChoices,
   OneChoice,
@@ -42,6 +31,8 @@ import {
   WhenLoaded,
 } from "../../ui";
 import { AskQuietly } from "../me/care-parts";
+
+import { TypedTime, TypedTimes } from "./TypedTimes";
 
 import type { ScreenProps } from "../../features/types";
 
@@ -100,8 +91,6 @@ function Form({ saved }: { saved: Reminder | null }) {
   });
   const { values, set, busy, problemOf } = form;
   const { kind, text, when, times, minutes, from, to, weekdays } = values;
-  // The page goes to the first time that is wrong.
-  const wrongAt = times.findIndex((time) => typedClock(time) === null);
 
   return (
     <Screen head="compact" foot={<SaveFoot form={form} label={t("en", "action.save")} />}>
@@ -142,45 +131,14 @@ function Form({ saved }: { saved: Reminder | null }) {
         disabled={busy}
       />
       {when === "times" ? (
-        <>
-          {times.map((time, at) => (
-            <View key={at} style={{ gap: space.s1 }}>
-              <TimeField
-                {...(at === Math.max(wrongAt, 0) && { name: "times" })}
-                label={
-                  times.length > 1
-                    ? t("en", "reminders.form.time", { number: at + 1 })
-                    : t("en", "phone.care.time")
-                }
-                value={time}
-                onChange={(value) =>
-                  set({ times: form.now().times.map((one, i) => (i === at ? value : one)) })
-                }
-                problem={typedClock(time) === null ? problemOf("times") : null}
-                disabled={busy}
-              />
-              {times.length > 1 ? (
-                <Button
-                  look="quiet"
-                  label={t("en", "reminders.form.removeTime")}
-                  accessibilityLabel={t("en", "reminders.form.removeTime.label", {
-                    number: at + 1,
-                  })}
-                  disabled={busy}
-                  onPress={() => set({ times: form.now().times.filter((_, i) => i !== at) })}
-                />
-              ) : null}
-            </View>
-          ))}
-          {times.length < MOST_REMINDER_TIMES ? (
-            <Button
-              look="quiet"
-              label={t("en", "reminders.form.addTime")}
-              disabled={busy}
-              onPress={() => set({ times: [...form.now().times, ""] })}
-            />
-          ) : null}
-        </>
+        <TypedTimes
+          times={times}
+          now={() => form.now().times}
+          onChange={(next) => set({ times: next })}
+          most={MOST_REMINDER_TIMES}
+          problem={problemOf("times")}
+          disabled={busy}
+        />
       ) : (
         <>
           <TextField
@@ -194,7 +152,7 @@ function Form({ saved }: { saved: Reminder | null }) {
             maxLength={4}
             disabled={busy}
           />
-          <TimeField
+          <TypedTime
             name="from"
             label={t("en", "reminders.form.from")}
             value={from}
@@ -202,7 +160,7 @@ function Form({ saved }: { saved: Reminder | null }) {
             problem={problemOf("from")}
             disabled={busy}
           />
-          <TimeField
+          <TypedTime
             name="to"
             label={t("en", "reminders.form.to")}
             value={to}
@@ -273,42 +231,6 @@ function Delete({
         }
         onDeleted();
       }}
-    />
-  );
-}
-
-/**
- * A typed time. It says how it was understood, as 8:00 is not in the evening, unless that is what
- * they typed. Then the example stays there, so that nothing moves.
- */
-function TimeField({
-  value,
-  problem,
-  ...field
-}: {
-  /** As in `check` of the form. */
-  name?: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  problem: string | null;
-  disabled: boolean;
-}) {
-  const locale = useLocale();
-  const known = typedClock(value);
-  const time = known && clockInWords(locale, known);
-  const said =
-    time && !saysTheSame(value, time) ? t("en", "reminders.phone.time.said", { time }) : null;
-  return (
-    <TextField
-      {...field}
-      value={value}
-      hint={said ?? t("en", "phone.care.time.hint", { time: keepTime(timeToShow(locale)) })}
-      problem={problem}
-      autoCapitalize="characters"
-      autoComplete="off"
-      autoCorrect={false}
-      maxLength={12}
     />
   );
 }

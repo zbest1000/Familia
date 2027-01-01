@@ -206,7 +206,7 @@ export const glance = {
   "watch.doses.notSent": "This was not saved. Look on your iPhone.",
   "watch.doses.asOf": "As of {time}",
   "watch.doses.yesterday": "Yesterday, {time}",
-  "watch.doses.setTimes": "No dose times yet. You set them on the website.",
+  "watch.doses.setTimes": "No dose times yet. You set them on your iPhone.",
   "watch.doses.unsure":
     "We don't know if this was saved. Look on your iPhone before you try again.",
   "watch.undo.waiting": "Undo is waiting for your iPhone.",

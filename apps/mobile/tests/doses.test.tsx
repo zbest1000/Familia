@@ -1,7 +1,7 @@
 // Today's doses, past ones, and the card on Home that only counts them. More about it is in home.test.tsx.
 
 import { FamiliaClient } from "@familia/sdk";
-import { AccessibilityInfo, BackHandler, Linking, StyleSheet } from "react-native";
+import { AccessibilityInfo, BackHandler, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -428,7 +428,7 @@ describe("today's doses", () => {
   });
 
   it("can't be shown without dose times, and then those come first", async () => {
-    const open = vi.spyOn(Linking, "openURL");
+    const goTo = vi.spyOn(alone, "navigate");
     api.getMedicationDay.mockResolvedValue(
       today({ doses: [], medications: [medication({ schedule: null })] }),
     );
@@ -437,9 +437,9 @@ describe("today's doses", () => {
     expect(words()).not.toContain("No doses today.");
     // Open by itself: it says of which one there are no times.
     expect(words()).toContain("Metformin\n500 mg\nNo dose times yet.");
-    expect(words().match(/Set dose times and refills/g)).toHaveLength(1);
-    await press("Set dose times and refills");
-    expect(open).toHaveBeenCalledOnce();
+    expect(words().match(/Set dose times/g)).toHaveLength(1);
+    await press("Set dose times");
+    expect(goTo).toHaveBeenCalledExactlyOnceWith("DoseTimes", { id: "a" });
   });
 
   it("stay, and say that they may be old, if they can't be loaded again", async () => {

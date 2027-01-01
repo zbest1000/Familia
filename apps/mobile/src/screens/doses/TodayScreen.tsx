@@ -14,7 +14,6 @@ import { dayOf, wholeDayInWords } from "../../lib/dates";
 import { useOffer } from "../../lib/glance/offer";
 import { clockFor } from "../../lib/home-day";
 import { useLocale } from "../../lib/signed-in";
-import { openWebsite } from "../../lib/website";
 import { useGo } from "../../navigation/go";
 import { recordRoutes } from "../../records/routes";
 import {
@@ -130,7 +129,7 @@ function Day({ day, clock, page }: { day: MedicationDay; clock: string; page: Do
   const hasNoTimes = current.length > 0 && current.every(({ schedule }) => !schedule);
   return (
     <>
-      {hasNoTimes ? <SetTimes /> : null}
+      {hasNoTimes ? <SetTimes medications={current} /> : null}
       {doses.length > 0 ? (
         <DoseList {...{ doses, medications, clock, page }} />
       ) : hasNoTimes ? null : (
@@ -170,21 +169,20 @@ function Day({ day, clock, page }: { day: MedicationDay; clock: string; page: Do
             // One without dose times is not in the day above, and they may wonder where it is.
             mustOpen={current.some(({ schedule }) => !schedule)}
           >
-            <Lines>
-              {current.map((medication) => (
-                <Mine key={medication.id} medication={medication} />
-              ))}
-            </Lines>
-          </Fold>
-          <WhichOne medications={medications} />
-          {hasNoTimes ? null : (
-            <View style={styles.set}>
+            {hasNoTimes ? null : (
               <Text variant="bodySmall" emphasis="secondary">
                 {t("en", "phone.doses.set.about")}
               </Text>
-              <OpenTimes look="second" />
+            )}
+            <View style={styles.lines}>
+              <Lines>
+                {current.map((medication) => (
+                  <Mine key={medication.id} medication={medication} />
+                ))}
+              </Lines>
             </View>
-          )}
+          </Fold>
+          <WhichOne medications={medications} />
         </View>
       ) : (
         <WhichOne medications={medications} />
@@ -199,27 +197,24 @@ function shownInRefill(medication: DayMedication, locale: string) {
   return { name, about: label === name ? null : about };
 }
 
-/** First on the page, because without dose times it can't show a day. */
-function SetTimes() {
+/** First on the page, because without dose times it can't show a day. Several are all below. */
+function SetTimes({ medications: [first, ...others] }: { medications: DayMedication[] }) {
+  const go = useGo();
   return (
     <Card style={styles.card}>
       <Text variant="h3">{t("en", "phone.day.noTimes")}</Text>
-      <Text emphasis="secondary">{t("en", "phone.doses.set.about")}</Text>
-      <OpenTimes look="main" />
+      {first && others.length === 0 ? (
+        <Button
+          compact
+          label={t("en", "phone.doses.set")}
+          onPress={() => go.to("DoseTimes", { id: first.id })}
+        />
+      ) : (
+        <Text emphasis="secondary">{t("en", "phone.doses.set.choose")}</Text>
+      )}
     </Card>
   );
 }
-
-const OpenTimes = ({ look }: { look: "main" | "second" }) => (
-  <Button
-    look={look}
-    compact
-    role="link"
-    label={t("en", "phone.doses.set")}
-    accessibilityHint={t("en", "phone.onWebsite.hint")}
-    onPress={() => void openWebsite("/records/doses")}
-  />
-);
 
 function NoDoses({ hasMedications }: { hasMedications: boolean }) {
   const go = useGo();
@@ -234,26 +229,18 @@ function NoDoses({ hasMedications }: { hasMedications: boolean }) {
   );
 }
 
-/** One that they take now: how much, at what times, and when they need more. */
+/** One that they take now: how much, at what times, and when they need more. It opens all of that. */
 function Mine({ medication }: { medication: DayMedication }) {
   const locale = useLocale();
+  const go = useGo();
   const { name, about } = shownIn(medication, locale);
-  const { schedule, refill } = medication;
+  const { id, schedule, refill } = medication;
   const lines = [
     about,
     scheduleInWords(locale, schedule),
     refill && refillInWords(locale, refill),
   ].filter((line) => line !== null);
-  return (
-    <View accessible>
-      <Text strong>{name}</Text>
-      {lines.map((line, at) => (
-        <Text key={at} variant="bodySmall" emphasis="secondary">
-          {line}
-        </Text>
-      ))}
-    </View>
-  );
+  return <Row title={name} note={lines} onPress={() => go.to("DoseTimes", { id })} />;
 }
 
 function AsNeeded({ medication, page }: { medication: DayMedication; page: DosePage }) {
@@ -287,7 +274,8 @@ function AsNeeded({ medication, page }: { medication: DayMedication; page: DoseP
 const styles = StyleSheet.create({
   card: { gap: space.s3 },
   mine: { gap: space.s4 },
-  set: { gap: space.s3 },
+  // Each goes to the edges of the fold, as the rows of a list do.
+  lines: { marginHorizontal: -space.s4, marginBottom: -space.s4 },
   end: { gap: space.s2 },
   asNeeded: { gap: space.s2, paddingHorizontal: space.s4, paddingVertical: space.s3 },
 });
