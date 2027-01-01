@@ -1,14 +1,27 @@
-// What the widgets of the home screen need in the Android project. The part for an iPhone and the
-// watch comes later: see section 8 of docs/superpowers/specs/2026-12-30-widgets-watch-siri-design.md.
+// What the widgets, the watch and Siri need in the projects that prebuild makes. See section 8 of
+// docs/superpowers/specs/2026-12-30-widgets-watch-siri-design.md, and README.md for where a new Swift
+// file goes.
 
-const { realpathSync } = require("node:fs");
+const {
+  copyFileSync,
+  mkdirSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} = require("node:fs");
+const { join } = require("node:path");
+
+const withTargets = require("@bacons/apple-targets/app.plugin.js");
 
 const { t } = require("@familia/copy");
 const {
   CodeGenerator,
+  IOSConfig,
   withAndroidManifest,
   withDangerousMod,
   withMainActivity,
+  withXcodeProject,
 } = require("expo/config-plugins");
 const withLibrary = require("react-native-android-widget/app.plugin.js").default;
 
@@ -125,9 +138,114 @@ const withFreshAddress = (config) =>
     return context;
   });
 
+/** @param {import("expo/config").ExpoConfig} config */
+const withAndroidWidgets = (config) =>
+  // What is added first runs last, so the names come after the library.
+  onlyFromHere(withLibrary(withNames(withFreshAddress(config)), { widgets: WIDGETS }));
+
+// ---- iPhone and watch ----
+
+const GROUPS = "com.apple.security.application-groups";
 /**
- * What is added first runs last, so the names come after the library.
+ * Where the widgets find what the app keeps for them. This and the bundle IDs of all targets come
+ * from `ios.bundleIdentifier` in app.json: nothing else has to change with it.
+ * @param {string} bundleIdentifier
+ */
+const groupOf = (bundleIdentifier) => `group.${bundleIdentifier}`;
+
+/**
+ * The watch has to be there before its face is put into it. The library takes the folders in the
+ * order of these names, and what is added first runs last.
+ */
+const TARGETS = ["watchface", "watch", "widgets"];
+/** Made at each prebuild, in each target. Never change a file in there. */
+const COPIES = "Shared.generated";
+const SHARED = "native/ios/shared";
+/** It needs iOS 17, and the app itself draws nothing in Swift. */
+const ONLY_FOR_TARGETS = "Look.swift";
+const FONTS = ["MonaSans-Regular.ttf", "MonaSans-Medium.ttf"];
+
+/** @param {string} projectRoot */
+const sharedFiles = (projectRoot) =>
+  readdirSync(join(projectRoot, SHARED))
+    .filter((name) => name.endsWith(".swift"))
+    .sort();
+
+/**
+ * Xcode compiles whatever is in the folder of a target. So each gets a copy of what they share.
+ * @param {import("expo/config").ExpoConfig} config
+ * @param {string} group
+ */
+const withCopies = (config, group) =>
+  withDangerousMod(config, [
+    "ios",
+    (context) => {
+      const { projectRoot } = context.modRequest;
+      for (const target of TARGETS) {
+        const folder = join(projectRoot, "targets", target, COPIES);
+        // One that is gone from the shared folder must go here too.
+        rmSync(folder, { recursive: true, force: true });
+        mkdirSync(folder, { recursive: true });
+        for (const name of sharedFiles(projectRoot)) {
+          copyFileSync(join(projectRoot, SHARED, name), join(folder, name));
+        }
+        for (const name of FONTS) {
+          copyFileSync(join(projectRoot, "src/assets/fonts", name), join(folder, name));
+        }
+        writeFileSync(
+          join(folder, "Group.generated.swift"),
+          `// Made by plugins/with-glance.js.\n\nenum AppGroup {\n  static let id = ${JSON.stringify(group)}\n}\n`,
+        );
+      }
+      return context;
+    },
+  ]);
+
+/**
+ * Siri's shortcuts run in the app itself. Its files are not copied: a change in Xcode changes them.
  * @param {import("expo/config").ExpoConfig} config
  */
+const withShortcuts = (config) =>
+  withXcodeProject(config, (context) => {
+    const { projectRoot } = context.modRequest;
+    const shared = sharedFiles(projectRoot).filter((name) => name !== ONLY_FOR_TARGETS);
+    IOSConfig.XcodeUtils.ensureGroupRecursively(context.modResults, "Siri");
+    const [targetUuid] = IOSConfig.Target.findFirstNativeTarget(context.modResults);
+    for (const file of [
+      "native/ios/FamiliaShortcuts.swift",
+      ...shared.map((n) => `${SHARED}/${n}`),
+    ]) {
+      // Does nothing if the file is there already.
+      IOSConfig.XcodeUtils.addBuildSourceFileToGroup({
+        filepath: `../${file}`,
+        groupName: "Siri",
+        project: context.modResults,
+        targetUuid,
+      });
+    }
+    return context;
+  });
+
+/** @param {import("expo/config").ExpoConfig} config */
+const withAppleParts = (config) => {
+  const { ios } = config;
+  const group = groupOf(ios.bundleIdentifier);
+  // The targets are read while Expo reads the config, so the group has to be there before them.
+  const withGroup = {
+    ...config,
+    ios: {
+      ...ios,
+      entitlements: { ...ios.entitlements, [GROUPS]: [group] },
+      // For modules/glance, which is a part of its own and can't know it otherwise.
+      infoPlist: { ...ios.infoPlist, FamiliaAppGroup: group },
+    },
+  };
+  return withTargets(withShortcuts(withCopies(withGroup, group)), {
+    root: "./targets",
+    match: `{${TARGETS.join(",")}}`,
+  });
+};
+
+/** @param {import("expo/config").ExpoConfig} config */
 module.exports = (config) =>
-  onlyFromHere(withLibrary(withNames(withFreshAddress(config)), { widgets: WIDGETS }));
+  withAndroidWidgets(config.ios?.bundleIdentifier ? withAppleParts(config) : config);

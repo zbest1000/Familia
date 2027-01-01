@@ -15,6 +15,7 @@
     "clean": "rm -rf .expo dist"
   },
   "dependencies": {
+    "@bacons/apple-targets": "5.0.0",
     "@familia/copy": "workspace:*",
     "@familia/domain": "workspace:*",
     "@familia/records": "workspace:*",
@@ -63,6 +64,11 @@
   },
   "expo": {
     "autolinking": {
+      "apple": {
+        "exclude": [
+          "@bacons/apple-targets"
+        ]
+      },
       "android": {
         "exclude": [
           "@kingstinct/react-native-healthkit",

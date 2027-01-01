@@ -1,0 +1,34 @@
+diff --git a/build/with-xcode-changes.js b/build/with-xcode-changes.js
+index 96ded68c694a0eaae6e4068f09a55c50b119bc0c..23f59946e8d9db20180b9955e8ac62f6566266e9 100644
+--- a/build/with-xcode-changes.js
++++ b/build/with-xcode-changes.js
+@@ -218,23 +218,14 @@ async function applyXcodeChanges(config, project, props) {
+         }
+     }
+     if (targetToUpdate) {
+-        // Remove existing build phases
+-        targetToUpdate.props.buildConfigurationList.props.buildConfigurations.forEach((config) => {
+-            config.getReferrers().forEach((ref) => {
+-                ref.removeReference(config.uuid);
+-            });
+-            config.removeFromProject();
+-        });
+-        // Remove existing build configuration list
+-        targetToUpdate.props.buildConfigurationList
+-            .getReferrers()
+-            .forEach((ref) => {
+-            ref.removeReference(targetToUpdate.props.buildConfigurationList.uuid);
+-        });
+-        targetToUpdate.props.buildConfigurationList.removeFromProject();
+-        // Create new build phases
++        // FAMILIA: the original stopped here if the target was there already. It removed the old list
++        // first, and with it the one that it was still reading, also to make the new one.
++        const oldList = targetToUpdate.props.buildConfigurationList;
+         targetToUpdate.props.buildConfigurationList =
+             (0, configuration_list_1.createConfigurationListForType)(project, props);
++        for (const config of [...oldList.props.buildConfigurations])
++            config.removeFromProject();
++        oldList.removeFromProject();
+     }
+     else {
+         const productType = (0, target_1.productTypeForType)(props.type);

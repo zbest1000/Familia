@@ -62,6 +62,11 @@ desktop.ini
 # Made by "expo prebuild" from app.json
 apps/mobile/android/
 apps/mobile/ios/
+# Made by plugins/with-glance.js and @bacons/apple-targets at each prebuild
+apps/mobile/targets/*/Shared.generated/
+apps/mobile/targets/*/Assets.xcassets/
+# Made by "swift test"
+apps/mobile/.build/
 ios/Pods/
 ios/build/
 android/.gradle/
