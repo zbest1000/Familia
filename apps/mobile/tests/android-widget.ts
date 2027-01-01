@@ -42,9 +42,13 @@ export const newHome = (...all: WidgetInfo[]): void => {
   home.splice(0, home.length, ...all);
   broken.is = false;
   drawn.clear();
+  order.length = 0;
 };
 /** What each shows now, by its ID. */
 export const drawn = new Map<number, { light: Tree; dark: Tree }>();
+
+/** Each drawing, in the order of the phone, which makes one after the other. */
+export const order: { id: number; pictures: number }[] = [];
 
 export const widget = (some: Partial<WidgetInfo> & { fontScale?: number } = {}): WidgetInfo => {
   const { fontScale = 1, ...rest } = some;
@@ -61,8 +65,11 @@ export const broken = { is: false };
 function draw(id: number, picture: WidgetRepresentation): void {
   // The real one catches it, and tells nobody.
   if (broken.is) return;
-  if (!("light" in picture) || !picture.dark) throw new Error("it needs both looks");
-  drawn.set(id, { light: treeOf(picture.light), dark: treeOf(picture.dark) });
+  if (!("light" in picture)) throw new Error("it needs both looks");
+  const { light, dark } = picture;
+  order.push({ id, pictures: dark ? 2 : 1 });
+  // Without a dark one, the real one shows the light one there too.
+  drawn.set(id, { light: treeOf(light), dark: treeOf(dark ?? light) });
 }
 
 export const getWidgetInfo = async (name: string): Promise<WidgetInfo[]> =>

@@ -14,9 +14,9 @@ import { WIDTHS } from "../src/widgets/fit";
 import { nextChange } from "../src/widgets/next-change";
 import { registerWidgets } from "../src/widgets/register.android";
 
-import { ask, broken, drawn, home, newHome, widget, type Tree } from "./android-widget";
+import { ask, broken, drawn, home, newHome, order, widget, type Tree } from "./android-widget";
 import { newPhone, phone } from "./glance-module";
-import { kept } from "./secure-store";
+import { kept, lock } from "./secure-store";
 
 import type * as ReactNative from "./react-native";
 
@@ -257,6 +257,11 @@ describe("the next dose", () => {
         said: "Next dose on Monday at 9:00 PM, 1 dose. 1 still to mark on Monday.",
       });
     }
+    // 2 x 2 cells with the largest letters: the last line goes first, and is still said.
+    expect(await see({ width: 179, height: 212, fontScale: 2 })).toMatchObject({
+      texts: ["Monday", "9:00", "PM"],
+      said: "Next dose on Monday at 9:00 PM, 1 dose. 1 still to mark on Monday.",
+    });
   });
 });
 
@@ -648,6 +653,68 @@ describe("drawing", () => {
     expect(texts(3)).toEqual(["Emergency card", "Open"]);
     expect(phone.calls.at(-1)).toBe("drawAgainAt null");
     expect(home).toHaveLength(3);
+  });
+
+  describe("when they sign out", () => {
+    beforeEach(async () => {
+      kept.clear();
+      zone.here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      vi.setSystemTime(new Date(2027, 0, 4, 10));
+      api.listCheckIns.mockResolvedValue([{ scoredAt: new Date().toISOString() }]);
+      newHome(
+        widget(),
+        widget({ widgetName: "CheckIn", widgetId: 2 }),
+        widget({ widgetName: "EmergencyCard", widgetId: 3 }),
+      );
+      // Nothing is left of the test before.
+      await forget("signedOut");
+      await turnSwitch("checkIn", true);
+      expect(texts()).toContain("Saved Monday, 10:00 AM");
+      order.length = 0;
+    });
+    const texts = () => textsIn(drawn.get(2)?.light ?? expect.fail("not drawn"));
+    const ids = () => order.map(({ id }) => id);
+
+    it("those that showed something go first, and each is drawn once", async () => {
+      // The app does both: the one of api.ts, and the one of a screen without anyone.
+      await Promise.all([forget("signedOut"), forget("ended")]);
+      expect(texts()).toEqual(["How are you today?", "Start"]);
+      expect(ids()).toEqual([2, 1, 3]);
+    });
+
+    it("without anything that was shown, the one with the sky goes last", async () => {
+      await turnSwitch("checkIn", false);
+      order.length = 0;
+      await forget("signedOut");
+      expect(ids()).toEqual([1, 3, 2]);
+    });
+
+    it("draws again if something may be left, or was written since", async () => {
+      lock.isOn = true;
+      await expect(forget("signedOut")).rejects.toThrow();
+      lock.isOn = false;
+      order.length = 0;
+      await forget("ended");
+      expect(ids()).toHaveLength(3);
+      await turnSwitch("checkIn", true);
+      expect(texts()).toContain("Saved Monday, 10:00 AM");
+      await forget("signedOut");
+      expect(texts()).toEqual(["How are you today?", "Start"]);
+    });
+  });
+
+  it("makes one picture, and not two, of what is the same on a dark phone", async () => {
+    keep(ALL);
+    for (const [some, pictures] of [
+      [{ widgetName: "CheckIn" }, 1],
+      [{ widgetName: "CheckIn", height: 50 }, 2],
+      [{ widgetName: "EmergencyCard", width: 330 }, 1],
+      [{}, 2],
+    ] as const) {
+      order.length = 0;
+      await see(some);
+      expect(order, JSON.stringify(some)).toEqual([{ id: 1, pictures }]);
+    }
   });
 
   it("takes away what a failed drawing has left, the next time the app opens", async () => {

@@ -8,7 +8,7 @@ import { drawAgainAt } from "../../modules/glance";
 import { forWidgets } from "../lib/glance/file";
 import { oneByOne } from "../lib/in-parts";
 
-import { CheckIn, checkInWords } from "./CheckIn";
+import { CheckIn, checkInWords, inSky } from "./CheckIn";
 import { doseWords, type Found } from "./dose";
 import { cardWords, EmergencyCard } from "./EmergencyCard";
 import { here, type Here } from "./here";
@@ -16,10 +16,21 @@ import { nextChange } from "./next-change";
 import { NextDose } from "./NextDose";
 
 import type { Room, Theme } from "./look";
+import type { WidgetSwitch } from "../lib/glance/switches";
 import type { ReactElement } from "react";
 
 /** As in plugins/with-glance.js. */
 export const NAMES = ["NextDose", "CheckIn", "EmergencyCard"] as const;
+
+/**
+ * The phone makes one picture after the other, in this order. The sky takes it the longest, so what
+ * is quickly done doesn't wait for it.
+ */
+const IN_ORDER: readonly { name: (typeof NAMES)[number]; shows: WidgetSwitch }[] = [
+  { name: "NextDose", shows: "nextDose" },
+  { name: "EmergencyCard", shows: "allergies" },
+  { name: "CheckIn", shows: "checkIn" },
+];
 
 /** What can't be read is never guessed: then it is as if nothing was turned on. */
 async function find(): Promise<Found> {
@@ -36,7 +47,10 @@ const roomOf = ({ width, height, screenInfo }: WidgetInfo): Room => ({
   fontScale: screenInfo.fontScale,
 });
 
-/** One widget, for a phone with a light look and for one with a dark one. */
+/**
+ * One widget, for a phone with a light look and for one with a dark one. Without `dark` it is the same
+ * on both, and the library makes only one picture, which the home screen has sooner.
+ */
 export function pictureOf(info: WidgetInfo, found: Found, at: Here) {
   const room = roomOf(info);
   const both = (draw: (theme: Theme) => ReactElement) => ({
@@ -45,12 +59,14 @@ export function pictureOf(info: WidgetInfo, found: Found, at: Here) {
   });
   if (info.widgetName === "CheckIn") {
     const says = checkInWords(found, at);
-    return both((theme) => <CheckIn {...{ says, room, theme }} />);
+    const light = inSky(says, room);
+    if (light) return { light, dark: null };
+    return both((theme) => <CheckIn {...{ room, theme }} />);
   }
   if (info.widgetName === "EmergencyCard") {
     const says = cardWords(found, at.now);
     // As the card itself: white on every phone.
-    return both(() => <EmergencyCard {...{ says, room }} />);
+    return { light: <EmergencyCard {...{ says, room }} />, dark: null };
   }
   const says = doseWords(found, at);
   return both((theme) => <NextDose {...{ says, room, theme }} />);
@@ -72,16 +88,21 @@ async function setAlarm(found: Found, { now, zone }: Here, isThere: boolean): Pr
  * If one can't be drawn, nobody hears of it: the library doesn't wait for its drawings, and only logs
  * what goes wrong in them. It then still shows the old one. So don't take this for a proof that
  * something is gone, and call it again at the next occasion, as lib/glance/keep.ts does.
+ *
+ * `first`: what was shown and has to go. Those widgets don't wait for the others.
  */
-export const drawWidgets = (): Promise<void> =>
+export const drawWidgets = (first: ReadonlySet<WidgetSwitch> = new Set()): Promise<void> =>
   inTurn(async () => {
     const found = await find();
     const at = here();
     let isThere = false;
     const done = await Promise.allSettled(
-      NAMES.map((widgetName) =>
+      [
+        ...IN_ORDER.filter(({ shows }) => first.has(shows)),
+        ...IN_ORDER.filter(({ shows }) => !first.has(shows)),
+      ].map(({ name }) =>
         requestWidgetUpdate({
-          widgetName,
+          widgetName: name,
           renderWidget: (info) => {
             isThere = true;
             return pictureOf(info, found, at);

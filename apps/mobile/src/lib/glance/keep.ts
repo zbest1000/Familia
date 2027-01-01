@@ -51,7 +51,8 @@ const readGlance = async () => readGlanceFile(Glance, await file.read());
  * After each change. On Android the app draws them itself, and never hears whether that worked: see
  * `drawWidgets`. So there each `refresh` draws them too.
  */
-const drawAgain = (): Promise<void> => (phone.canKeep ? phone.reloadWidgets() : drawWidgets());
+const drawAgain = (first?: ReadonlySet<WidgetSwitch>): Promise<void> =>
+  phone.canKeep ? phone.reloadWidgets() : drawWidgets(first);
 
 // ---- What the page shows ----
 
@@ -144,7 +145,15 @@ async function dropSettled(owner: string): Promise<void> {
   if (json === null || readGlanceFile(GlanceSettled, json)?.owner === owner) return;
   await phone.remove("settled");
 }
-async function wipe(why: WhyOver): Promise<void> {
+/**
+ * Android: the widgets were drawn after the last wipe, and nothing was written since. A sign-out wipes
+ * twice, here and as soon as there is a screen without anyone. To draw the same again can remove
+ * the new pictures while the home screen is still loading them.
+ */
+let isDrawnEmpty = false;
+
+/** `shown`: what was on, so that it goes from the home screen first. */
+async function wipe(why: WhyOver, shown?: ReadonlySet<WidgetSwitch>): Promise<void> {
   const onIPhone = [
     // Without it nothing new is taken from the watch or Siri.
     () => phone.remove("whose"),
@@ -158,8 +167,15 @@ async function wipe(why: WhyOver): Promise<void> {
   ];
   const there = [...(phone.canKeep ? onIPhone : []), ...(hasWidgets() ? [file.remove] : [])];
   await all([
-    // The systems keep pictures of what was there, so they draw anew in any case.
-    () => all(there).finally(drawAgain),
+    // The systems keep pictures of what was there, so they draw anew, also if something is left.
+    async () => {
+      try {
+        await all(there);
+      } finally {
+        if (phone.canKeep || !isDrawnEmpty) await drawAgain(shown);
+      }
+      isDrawnEmpty = true;
+    },
     removeSwitches,
     removeWhose,
   ]);
@@ -174,8 +190,9 @@ export function forget(why: WhyOver): Promise<void> {
   waiting = null;
   cardAt = undefined;
   isResting = false;
+  const shown = new Set(WIDGETS.filter((name) => view?.on.has(name)));
   say(null);
-  return inTurn(() => wipe(why));
+  return inTurn(() => wipe(why, shown));
 }
 atSignOut((_, why) => forget(why));
 
@@ -201,7 +218,7 @@ export function rest(): Promise<void> {
     // Nothing is sent now, but nothing stays for longer because of that.
     const onIPhone = [() => phone.remove("doses"), dropOld];
     const there = [file.remove, ...(phone.canKeep ? onIPhone : [])];
-    await all(there).finally(drawAgain);
+    await all(there).finally(() => drawAgain());
   });
 }
 
@@ -209,6 +226,7 @@ export function rest(): Promise<void> {
 
 async function write(who: Mine, glance: Glance): Promise<void> {
   check(who);
+  isDrawnEmpty = false;
   await file.write(JSON.stringify(glance), () => !who.isOver());
   await drawAgain().catch(() => undefined);
 }

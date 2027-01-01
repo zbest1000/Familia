@@ -45,10 +45,8 @@ const PILL = { wide: 16, high: 5 };
 /** The least of the sky that is still one, and not a scrap at the upper edge. */
 const leastSky = (height: number) => Math.max(24, height / 5);
 
-/** Starts a check-in. High enough, it has the sky of Home, which stays the same in the dark. */
-export function CheckIn({ says, room, theme }: { says: CheckInWords; room: Room; theme: Theme }) {
-  const withSky = room.height >= HIGH ? drawSky(says, room) : null;
-  if (withSky) return withSky;
+/** Starts a check-in, where `inSky` has no room. */
+export function CheckIn({ room, theme }: { room: Room; theme: Theme }) {
   const colors = groundOf(theme);
   // What was saved is not in the lowest one, so it isn't said there either.
   return (
@@ -70,10 +68,13 @@ export function CheckIn({ says, room, theme }: { says: CheckInWords; room: Room;
 }
 
 /**
+ * High enough, it has the sky of Home, which stays the same in the dark. Null if it is too low.
+ *
  * Without room for all of it, the button goes before the letters become much smaller: all of the widget
  * is one place to press anyway, and its name for a screen reader stays the same.
  */
-function drawSky({ words, said, sky }: CheckInWords, { width, height, fontScale }: Room) {
+export function inSky({ words, said, sky }: CheckInWords, { width, height, fontScale }: Room) {
+  if (height < HIGH) return null;
   // eslint-disable-next-line security/detect-object-injection -- one of four names
   const { near, high, low } = SKIES[sky];
   const inside = width - 2 * EDGE;
