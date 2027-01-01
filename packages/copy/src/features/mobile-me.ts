@@ -283,8 +283,6 @@ export const mobileMe = {
   "phone.card.check": "Check them on the website",
 
   // What is changed on the website
-  "phone.privacy.website": "To read a text or to withdraw an agreement, open the website.",
-  "phone.devices.website": "To sign out another device, open the website.",
   "phone.insurance.photos":
     "Photos of the card are added and changed on the website. Those you have stay on the plan.",
   "phone.manageOnWebsite": "Open the website",

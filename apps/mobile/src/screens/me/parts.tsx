@@ -99,6 +99,7 @@ export function AskFirst({
   no,
   look,
   opener = "second",
+  compact = false,
   still,
   why,
   onYes,
@@ -114,6 +115,8 @@ export function AskFirst({
   look?: "danger" | "main";
   /** `quiet` for deleting something, below the button that changes it. */
   opener?: "second" | "quiet";
+  /** Beside the words of a row. */
+  compact?: boolean;
   /** Never move, on emergency pages. */
   still?: boolean;
   why: (err: unknown) => string;
@@ -144,6 +147,7 @@ export function AskFirst({
     <>
       <Button
         look={opener}
+        compact={compact}
         label={open}
         {...(label && { accessibilityLabel: label })}
         onPress={() => {

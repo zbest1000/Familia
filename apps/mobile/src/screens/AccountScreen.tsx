@@ -3,12 +3,12 @@ import { space } from "@familia/tokens";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
-import { emailToRead } from "../lib/email";
 import { openWebsite, SUPPORT_EMAIL, writeToSupport } from "../lib/website";
 import { Button, ICONS, Loading, Part, Row, Rows, Screen, Signed, Text } from "../ui";
 
 import { useIsLong, useKeptCard, useOpenCard } from "./me/KeptCard";
 import { SignOutButton } from "./SignOutButton";
+import { SupportLink } from "./Support";
 
 import type { AccountState } from "../lib/account";
 
@@ -196,13 +196,7 @@ function Instead({
       ) : null}
       {asksSupport ? (
         <Part title={t("en", "support.title")}>
-          <Button
-            look="quiet"
-            role="link"
-            label={t("en", "phone.acct.support.to", { email: emailToRead(SUPPORT_EMAIL) })}
-            accessibilityLabel={t("en", "phone.acct.support.to", { email: SUPPORT_EMAIL })}
-            onPress={() => void writeToSupport()}
-          />
+          <SupportLink />
         </Part>
       ) : null}
       <SignOutButton />

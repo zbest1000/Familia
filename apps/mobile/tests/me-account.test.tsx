@@ -1,15 +1,24 @@
-// The profile, the health answers, sign-in security, and the three lists that are only read.
+// The profile, the health answers, sign-in security, what they agreed to, the devices and the activity log.
 
-import { t } from "@familia/copy";
+import {
+  LEGAL,
+  t,
+  WITHDRAWING,
+  WITHDRAWING_ENDS_FAMILIES,
+  WITHDRAWING_NAME_AND_AGE,
+  type ConsentKind,
+} from "@familia/copy";
 import { space } from "@familia/tokens";
 import { useState, type ReactElement } from "react";
-import { AccessibilityInfo, BackHandler, Linking, Share, StyleSheet } from "react-native";
+import { AccessibilityInfo, BackHandler, Share, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { onErrand } from "../src/lib/lock/away";
 import { numberIn } from "../src/lib/me/health";
+import { notice } from "../src/lib/notice";
 import { ActivityScreen, bySecond, inDays, withNewest } from "../src/screens/me/ActivityScreen";
+import { AgreedTextScreen } from "../src/screens/me/AgreedTextScreen";
 import { DevicesScreen } from "../src/screens/me/DevicesScreen";
 import { HealthScreen } from "../src/screens/me/HealthScreen";
 import { PrivacyScreen } from "../src/screens/me/PrivacyScreen";
@@ -37,7 +46,7 @@ import { alone, arrow } from "./navigation";
 
 import type * as ReactNative from "./react-native";
 
-const { api, askAgain } = vi.hoisted(() => ({
+const { api, askAgain, askAnew } = vi.hoisted(() => ({
   api: {
     changeAccount: vi.fn(),
     getHealthProfile: vi.fn(),
@@ -57,12 +66,17 @@ const { api, askAgain } = vi.hoisted(() => ({
     confirmFreshAuth: vi.fn(),
     listSessions: vi.fn(),
     listAudit: vi.fn(),
+    revokeSession: vi.fn(),
+    proposedFamilies: vi.fn(),
+    withdrawHealthData: vi.fn(),
+    withdrawNameAndAge: vi.fn(),
   },
   askAgain: vi.fn(),
+  askAnew: vi.fn(),
 }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
 vi.mock("../src/lib/api", () => ({ api, signOut: vi.fn() }));
-vi.mock("../src/lib/account", () => ({ askAgain }));
+vi.mock("../src/lib/account", () => ({ askAgain, askAnew }));
 // Which field has the focus, as the phone would say it.
 vi.mock("react-native", async (original) => {
   const phone = await original<typeof ReactNative>();
@@ -73,7 +87,6 @@ vi.mock("react-native", async (original) => {
     }),
   };
 });
-const opened = vi.spyOn(Linking, "openURL");
 
 afterEach(async () => {
   await close();
@@ -762,47 +775,180 @@ describe("the second sign-in step", () => {
   });
 });
 
-describe("the lists that are only read", () => {
-  it("privacy: what they agreed to, and the website to take it back", async () => {
-    const consent = {
-      version: "2026-01-01-2",
-      acceptedAt: "2026-01-02T12:00:00.000Z",
-      withdrawnAt: null,
-    };
+describe("what they agreed to", () => {
+  const WITHDRAW = (title: string) => `Withdraw this agreement: ${title}`;
+  const HEALTH = WITHDRAW(LEGAL.health_data.title);
+  const FAMILY = WITHDRAW(LEGAL.family_name_age.title);
+  const consent = { version: "2026-01-01-2", acceptedAt: "2026-01-02T12:00:00.000Z" };
+  const agreed = (...kinds: ConsentKind[]) =>
+    ({
+      ...DETAILS,
+      consents: kinds.map((kind) => ({ ...consent, kind, withdrawnAt: null })),
+    }) as never;
+  const said = vi.spyOn(notice, "show");
+
+  it("has the day and the text of each that counts, and how the terms end", async () => {
     await show(<PrivacyScreen />, {
       ...DETAILS,
       consents: [
-        { ...consent, kind: "terms" },
+        { ...consent, kind: "terms", withdrawnAt: null },
         { ...consent, kind: "family_name_age", withdrawnAt: consent.acceptedAt },
       ],
     } as never);
-    expect(words()).toContain("2 January 2026");
+    expect(words()).toContain("You agreed on 2 January 2026.");
     expect(words().match(/Text of 1 January 2026\n/g)).toHaveLength(1);
     expect(words()).not.toContain("2026-01-01");
-    await press("Open the website");
-    expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/me/privacy");
+    expect(words()).toContain(t("en", "privacy.terms.end"));
+    expect(() => button(/^Withdraw/.source)).toThrow();
+    expect(words()).not.toContain("website");
+    const goTo = vi.spyOn(alone, "navigate");
+    await press(`Read “${LEGAL.terms.title}”, Text of 1 January 2026`);
+    expect(goTo).toHaveBeenCalledExactlyOnceWith("AgreedText", {
+      ...{ kind: "terms", version: "2026-01-01-2" },
+    });
   });
 
-  it("devices: where they are signed in", async () => {
-    const one = {
-      ...{ id: "1", kind: "app", browser: null, system: "Android", current: true },
-      ...{ signedInAt: "2026-01-02T12:00:00.000Z", lastSeenAt: "2026-01-03T12:00:00.000Z" },
-    };
-    api.listSessions.mockResolvedValue([
-      { ...one, id: "2", kind: "web", browser: "Firefox", system: "Windows", current: false },
-      one,
-    ]);
+  it.each(["terms", "health_data", "family_name_age"] as const)(
+    "can be read whole in the app: %s",
+    async (kind) => {
+      const { version, body, title } = LEGAL[kind];
+      await show(<AgreedTextScreen route={{ params: { kind, version } }} />, DETAILS);
+      expect(words()).toContain(title);
+      for (const paragraph of body) expect(words()).toContain(paragraph);
+      expect(words().includes(t("en", "legal.draft"))).toBe(LEGAL[kind].draft);
+      expect(words()).not.toContain("This is a different one.");
+      await show(<AgreedTextScreen route={{ params: { kind, version: "2026-01-01-2" } }} />);
+      expect(words()).toContain("You agreed to the text of 1 January 2026. This is a different");
+      await setPhone({ width: 360, height: 640, fontScale: 2 });
+      expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    },
+  );
+
+  it("about their health data ends after asking, and then the health pages close", async () => {
+    await show(<PrivacyScreen />, agreed("terms", "health_data"));
+    await press(HEALTH);
+    expect(words()).toContain(WITHDRAWING);
+    expect(words()).not.toContain(WITHDRAWING_ENDS_FAMILIES);
+    expect(words()).not.toContain(t("en", "privacy.withdraw.proposed"));
+    await press("Keep it");
+    expect(api.withdrawHealthData).not.toHaveBeenCalled();
+    await press(HEALTH);
+    await press("Yes, withdraw it");
+    expect(api.withdrawHealthData).toHaveBeenCalledOnce();
+    expect(askAnew).toHaveBeenCalledOnce();
+  });
+
+  it("warns of the families that end too, and of one that waits, unless there is none", async () => {
+    const all = { ...(agreed("health_data", "family_name_age") as object), familyEnabled: true };
+    api.proposedFamilies.mockImplementationOnce(offline);
+    await show(<PrivacyScreen />, all);
+    await press(HEALTH);
+    expect(words()).toContain(WITHDRAWING_ENDS_FAMILIES);
+    expect(words()).toContain(t("en", "privacy.withdraw.proposed"));
+    api.proposedFamilies.mockResolvedValue([]);
+    await show(<PrivacyScreen />, all);
+    await press(FAMILY);
+    expect(words()).toContain(WITHDRAWING_NAME_AND_AGE);
+    expect(words()).not.toContain(t("en", "privacy.withdraw.proposed"));
+  });
+
+  it("about their name ends after asking, and it says that they left", async () => {
+    await show(<PrivacyScreen />, agreed("family_name_age"));
+    await press(FAMILY);
+    await press("Yes, withdraw it");
+    expect(api.withdrawNameAndAge).toHaveBeenCalledOnce();
+    expect(said).toHaveBeenCalledExactlyOnceWith(t("en", "privacy.leftFamilies"));
+    expect(askAgain).toHaveBeenCalledOnce();
+    expect(askAnew).not.toHaveBeenCalled();
+  });
+
+  it("stays, and the question too, if nobody knows whether that worked", async () => {
+    await show(<PrivacyScreen />, agreed("health_data"));
+    api.withdrawHealthData.mockImplementationOnce(offline);
+    await press(HEALTH);
+    await press("Yes, withdraw it");
+    expect(words()).toContain(t("en", "privacy.withdraw.unsure"));
+    expect(askAnew).not.toHaveBeenCalled();
+    await press("Yes, withdraw it");
+    expect(askAnew).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the devices", () => {
+  const one = {
+    ...{ id: "1", kind: "app", browser: null, system: "Android", current: true },
+    ...{ signedInAt: "2026-01-02T12:00:00.000Z", lastSeenAt: "2026-01-03T12:00:00.000Z" },
+  };
+  const other = { ...one, id: "2", kind: "web", browser: "Firefox", system: "Windows" };
+  const OUT = /^Sign out Firefox on Windows\. Last used 3 Jan 2026/;
+  const said = vi.spyOn(notice, "show");
+  const pressOut = async () => {
+    const [found] = root().findAll(
+      (node) => String(node.type) === "Pressable" && OUT.test(node.props.accessibilityLabel ?? ""),
+    );
+    await act(async () => found?.props.onPress());
+  };
+  beforeEach(() => {
+    api.listSessions.mockResolvedValue([{ ...other, current: false }, one]);
+  });
+
+  it("say where they are signed in, and only another one can be signed out", async () => {
     await show(<DevicesScreen />, DETAILS);
     expect(words()).toContain("Firefox on Windows");
     expect(words().match(/This phone/g)).toHaveLength(1);
     expect(words().indexOf("This phone")).toBeLessThan(words().indexOf("Firefox on Windows"));
     // To tell apart two that signed in within a minute.
     expect(words()).toMatch(/Signed in 2 Jan 2026, \d\d:00:00/);
-    // That is only on the website.
-    expect(() => button(/sign out/i.source)).toThrow();
-    expect(words()).not.toContain(t("en", "sessions.intro"));
+    expect(words().match(/Sign out/g)).toHaveLength(1);
+    expect(words()).toContain(t("en", "sessions.widgets"));
+    expect(words()).not.toContain("website");
+    await setPhone({ width: 360, height: 640, fontScale: 2 });
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
 
+  it("are signed out after asking, and the list is asked for again", async () => {
+    await show(<DevicesScreen />, DETAILS);
+    await pressOut();
+    expect(words()).toContain("Sign out Firefox on Windows?");
+    expect(words()).toContain(t("en", "phone.devices.ask.does"));
+    await press("Cancel");
+    expect(api.revokeSession).not.toHaveBeenCalled();
+    await pressOut();
+    api.listSessions.mockResolvedValue([one]);
+    await pressYes();
+    expect(api.revokeSession).toHaveBeenCalledExactlyOnceWith("2");
+    expect(said).toHaveBeenCalledExactlyOnceWith("Firefox on Windows is signed out.");
+    expect(words()).not.toContain("Firefox on Windows");
+  });
+
+  it("say if it had ended already, was refused, or if nobody knows", async () => {
+    await show(<DevicesScreen />, DETAILS);
+    await pressOut();
+    api.revokeSession.mockImplementationOnce(offline);
+    await pressYes();
+    expect(words()).toContain("We don't know if that worked. Try again.");
+    api.revokeSession.mockImplementationOnce(() => refuse(400));
+    await pressYes();
+    expect(words()).toContain(t("en", "sessions.signOutFailed"));
+    expect(said).not.toHaveBeenCalled();
+    api.revokeSession.mockImplementationOnce(() => refuse(404));
+    await pressYes();
+    expect(said).toHaveBeenCalledExactlyOnceWith(t("en", "sessions.changed"));
+    expect(api.listSessions).toHaveBeenCalledTimes(2);
+  });
+  /** The one in the question: it comes after the one of the list. */
+  const pressYes = async () => {
+    const all = root().findAll(
+      (node) =>
+        String(node.type) === "Pressable" &&
+        !node.props.accessibilityLabel?.startsWith("Sign out ") &&
+        node.findAll(({ props }) => props.children === "Sign out").length > 0,
+    );
+    await act(async () => all.at(-1)?.props.onPress());
+  };
+});
+
+describe("the log of what was done", () => {
   it("the activity log: a page at a time, and what they did themselves", async () => {
     const entry = (id: string) => ({
       ...{ eventId: id, eventType: "made.up", subjectId: id, toState: null, metadata: {} },

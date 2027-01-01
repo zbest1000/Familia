@@ -7,6 +7,7 @@ import { AccessibilityInfo, AppState, BackHandler, Linking } from "react-native"
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { askAnew } from "../src/lib/account";
 import { setSession, signOut } from "../src/lib/api";
 import { draftsInMemory, forgetInMemory, keepPage, pageInMemory } from "../src/lib/in-memory";
 import { notice } from "../src/lib/notice";
@@ -201,6 +202,21 @@ it("a finished account sees its records", async () => {
   await start();
   expect(words()).toContain(COUNT);
   expect(words()).not.toContain(FINISH);
+});
+
+it("closes every page at once after they withdrew here, also without an answer", async () => {
+  await start();
+  expect(words()).toContain(COUNT);
+  offline = true;
+  await act(async () => askAnew());
+  expect(words()).not.toContain(COUNT);
+  await settle();
+  expect(words()).not.toContain(COUNT);
+  offline = false;
+  state = "consent_withdrawn";
+  await comeBack();
+  expect(words()).toContain("You withdrew your agreement");
+  expect(pageInMemory("ada")).toBeUndefined();
 });
 
 describe.each(NOT_READY)("an account that is %s", (notReady, title, still) => {

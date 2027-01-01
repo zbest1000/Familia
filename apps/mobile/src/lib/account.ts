@@ -32,6 +32,14 @@ let checkNow: (() => Promise<string | null>) | null = null;
 /** Asks again who is signed in, after they changed something about their account here. */
 export const askAgain = (): Promise<string | null> => checkNow?.() ?? Promise.resolve(null);
 
+let startAnew: (() => void) | null = null;
+
+/**
+ * Something here ended what the account can be used for. Nothing is known until the API has said
+ * it, so every page of it closes at once, also if there is no connection then.
+ */
+export const askAnew = (): void => startAnew?.();
+
 /**
  * Whether the account of the person who is signed in can be used. It asks at the start,
  * when the app comes back to the front, and when `check` is called. The answer that was
@@ -90,11 +98,12 @@ export function useAccount(): { view: AccountView; check: () => Promise<string |
     const forgetQuestions = () => {
       known.current = asked.current;
     };
-    const stopNotReady = onNotReady(() => {
+    const anew = () => {
       forgetQuestions();
       setView({ is: "loading" });
       void check();
-    });
+    };
+    const stopNotReady = onNotReady(anew);
     const front = AppState.addEventListener("change", (state) => {
       // They may finish on the website now, so a question from before is too old then.
       if (state === "background") running.current = null;
@@ -102,8 +111,9 @@ export function useAccount(): { view: AccountView; check: () => Promise<string |
     });
     void check();
     checkNow = check;
+    startAnew = anew;
     return () => {
-      checkNow = null;
+      checkNow = startAnew = null;
       stopNotReady();
       front.remove();
       forgetQuestions();

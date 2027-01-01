@@ -3,6 +3,7 @@ import { AskLaterScreen } from "../screens/lock/AskLaterScreen";
 import { ChangePinScreen } from "../screens/lock/ChangePinScreen";
 import { QuickOpenScreen } from "../screens/lock/QuickOpenScreen";
 import { ActivityScreen } from "../screens/me/ActivityScreen";
+import { AgreedTextScreen } from "../screens/me/AgreedTextScreen";
 import {
   CareTeamEditScreen,
   CareTeamMemberScreen,
@@ -68,6 +69,8 @@ export const privacy: Feature = {
   title: "phone.ui.agreed",
   route: "Privacy",
   screen: PrivacyScreen,
+  // It says the name of the text in place of this title.
+  more: [{ route: "AgreedText", title: "phone.ui.agreed", screen: AgreedTextScreen }],
 };
 export const security: Feature = {
   key: "security",

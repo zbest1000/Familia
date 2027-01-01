@@ -56,10 +56,17 @@ export const phoneAcct = {
   "phone.acct.otherDevices": "Other devices",
   "phone.acct.lastUsed": "Last used {time}",
   "phone.acct.signedIn": "Signed in {time}",
+  "phone.devices.ask": "Sign out {device}?",
+  "phone.devices.ask.does":
+    "It has to sign in again. What it has already on its screen or in a widget can stay until it next has a connection.",
 
   // What they agreed to
   "phone.acct.privacy": "Each text, with the day you agreed to it.",
   "phone.acct.privacy.textOf": "Text of {date}",
+  "phone.agree.read": "Read “{title}”",
+  "phone.agree.otherText": "You agreed to the text of {date}. This is a different one.",
+  // What a screen reader says for the button. There is one for each text.
+  "phone.agree.withdraw": "Withdraw this agreement: {title}",
 
   // Activity log. Two short names, so that both are seen beside each other. What the second one
   // leaves out stands below it.
