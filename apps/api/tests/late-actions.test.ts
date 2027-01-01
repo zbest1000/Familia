@@ -351,7 +351,13 @@ const EAST = "Pacific/Kiritimati";
 const WEST = "Pacific/Pago_Pago";
 
 const coming = async (timeZone: string, days = ""): Promise<ComingDoses> =>
-  (await send(me, "get", `/medication-day/coming?timeZone=${timeZone}${days}`).expect(200)).body;
+  (
+    await send(
+      me,
+      "get",
+      `/medication-day/coming?timeZone=${encodeURIComponent(timeZone)}${days}`,
+    ).expect(200)
+  ).body;
 
 describe("the day", () => {
   afterEach(() => void vi.useRealTimers());
