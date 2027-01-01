@@ -248,10 +248,10 @@ describe("the form", () => {
     for (const schedule of schedules) {
       const saved: Reminder = {
         ...{ id: "a", kind: "own", text: "Call Ben", schedule, isOn: true },
-        ...{ byEmail: false, next: null },
+        ...{ byEmail: true, next: null },
       };
       expect(readValues("en-US", valuesOf("en-US", saved))).toEqual({
-        value: { kind: "own", text: "Call Ben", schedule },
+        value: { kind: "own", text: "Call Ben", schedule, byEmail: true },
       });
     }
   });

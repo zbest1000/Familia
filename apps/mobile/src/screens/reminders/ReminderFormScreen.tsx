@@ -25,6 +25,7 @@ import {
   SavedAlready,
   SaveFoot,
   Screen,
+  Switch,
   TextField,
   useForm,
   useLoad,
@@ -76,9 +77,8 @@ function Form({ saved }: { saved: Reminder | null }) {
     save: async (values, { draftId }) => {
       const read = readValues(locale, values);
       if ("wrong" in read) return;
-      // The email is switched on the website, and stays as it is.
-      const { isOn = true, byEmail = false } = saved ?? {};
-      const reminder = { ...read.value, isOn, byEmail };
+      const { isOn = true } = saved ?? {};
+      const reminder = { ...read.value, isOn };
       if (saved) await api.changeReminder(saved.id, reminder);
       else await api.addReminder({ draftId, timeZone: zoneHere(), reminder });
       if (isOn) void turnedOn();
@@ -177,6 +177,13 @@ function Form({ saved }: { saved: Reminder | null }) {
         values={weekdays}
         onChange={(days) => set({ weekdays: EVERY_WEEKDAY.filter((day) => days.includes(day)) })}
         problem={problemOf("weekdays")}
+        disabled={busy}
+      />
+      <Switch
+        label={t("en", "reminders.email")}
+        note={kind === "own" ? t("en", "reminders.form.text.hint") : undefined}
+        isOn={values.byEmail}
+        onChange={(byEmail) => set({ byEmail })}
         disabled={busy}
       />
       {saved ? (

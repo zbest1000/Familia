@@ -176,8 +176,8 @@ In the plan form, in place of the text and the button to the website: for each s
 
 ### A8. Reminders (item 11)
 
-- In each reminder that can come by email, a switch `reminders.email`, for a screen reader `reminders.email.label`. For one of their own it is in its form, for the automatic ones below the row while it is on. Off until they turn it on. The hint is what the website says about it. `reminders.phone.byEmail` becomes "This one comes by email too."
-- If `all.timeZone` is not that of the phone: a `Note` with `reminders.zone.other` and a `second` button `reminders.zone.change`, then `reminders.zone.changed`. With the same zone, nothing is shown.
+- In each reminder that can come by email, a switch `reminders.email`, for a screen reader `reminders.email.label`. For one of their own it is in its form, for the automatic ones below the row while it is on. Off until they turn it on. The hint is what the website says about it: that an email doesn't show their own text. `reminders.phone.byEmail` becomes "This one comes by email too."
+- If `all.timeZone` is not that of the phone: a `Note` with new `phone.care.zone` "Reminder emails go by the time in {zone}." and `reminders.zone.other` (the phone itself goes by its own clock, so only the emails are meant), and a `second` button `reminders.zone.change`, then `reminders.zone.changed`. With the same zone, nothing is shown.
 
 ### A9. Watch at 40 mm (item 16)
 

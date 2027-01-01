@@ -27,6 +27,8 @@ export type ReminderValues = {
   from: string;
   to: string;
   weekdays: number[];
+  /** Also by email. Off until they turn it on. */
+  byEmail: boolean;
 };
 
 /**
@@ -79,11 +81,14 @@ export function valuesOf(locale: string, saved: Reminder | null): ReminderValues
     from: clock("09:00"),
     to: clock("17:00"),
     weekdays: EVERY_WEEKDAY,
+    byEmail: false,
   };
   const schedule = saved?.schedule;
   if (!schedule) return empty;
   const kind = saved.kind as OwnReminderKind;
-  const shared = { ...empty, kind, text: saved.text ?? "", weekdays: schedule.weekdays };
+  const { byEmail } = saved;
+  const { weekdays } = schedule;
+  const shared = { ...empty, kind, text: saved.text ?? "", weekdays, byEmail };
   if (schedule.kind === "times") return { ...shared, times: schedule.times.map(clock) };
   const { minutes, from, to } = schedule;
   return { ...shared, when: "every", minutes: String(minutes), from: clock(from), to: clock(to) };
@@ -91,12 +96,12 @@ export function valuesOf(locale: string, saved: Reminder | null): ReminderValues
 
 export type Wrong = { field: keyof ReminderValues; message: string };
 
-/** What the API gets, or the first thing that is wrong. The switches are not part of the form. */
+/** What the API gets, or the first thing that is wrong. Whether it is on is not part of the form. */
 export function readValues(
   locale: string,
   values: ReminderValues,
-): { wrong: Wrong } | { value: Omit<ReminderInput, "isOn" | "byEmail"> } {
-  const { kind, weekdays } = values;
+): { wrong: Wrong } | { value: Omit<ReminderInput, "isOn"> } {
+  const { kind, weekdays, byEmail } = values;
   const wrong = (field: Wrong["field"], message: string) => ({ wrong: { field, message } });
   if (kind === null) return wrong("kind", t("en", "reminders.form.kind.needed"));
   const text = values.text.trim();
@@ -114,7 +119,7 @@ export function readValues(
   const schedule = readSchedule(locale, values);
   if ("wrong" in schedule) return schedule;
   if (weekdays.length === 0) return wrong("weekdays", t("en", "reminders.form.days.needed"));
-  return { value: { kind, text: kind === "own" ? text : null, schedule: schedule.value } };
+  return { value: { kind, text: kind === "own" ? text : null, schedule: schedule.value, byEmail } };
 }
 
 function readSchedule(

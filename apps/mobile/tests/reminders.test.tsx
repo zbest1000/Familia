@@ -4,6 +4,7 @@ import { FamiliaClient } from "@familia/sdk";
 import { AccessibilityInfo, Linking, Platform, StyleSheet } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { notice } from "../src/lib/notice";
 import { forget } from "../src/lib/reminders/keep";
 import { takeNext } from "../src/lib/say-next";
 import { MainNavigator } from "../src/navigation/MainNavigator";
@@ -40,6 +41,7 @@ const { api } = vi.hoisted(() => ({
     changeReminder: vi.fn(),
     deleteReminder: vi.fn(),
     switchAutomaticReminder: vi.fn(),
+    changeReminderSettings: vi.fn(),
     getHealthProfile: vi.fn(),
     // Home shows how many doses are left.
     getMedicationDay: vi.fn(async () => ({ doses: [], medications: [] })),
@@ -144,8 +146,7 @@ describe("the list", () => {
   it("also tells a screen reader that one comes by email", async () => {
     api.getReminders.mockResolvedValue(all(one({ isOn: false, byEmail: true })));
     await show(<Screen />);
-    const email =
-      "This one comes by email too. You can change that on the website, under Reminders.";
+    const email = "This one comes by email too.";
     expect(words()).toContain(email);
     expect(button(`Change: ${WALK}, This reminder is off., ${email}`)).toBeTruthy();
   });
@@ -438,6 +439,64 @@ it("asks before it deletes one, and says if nobody knows whether it is gone", as
   expect(takeNext()).toBe("The reminder is deleted.");
 });
 
+describe("the email", () => {
+  const EMAIL = "Email me: Checkups";
+  const checkup = (some: Partial<Reminder> = {}) =>
+    one({ id: "c", kind: "checkup", schedule: null, ...some });
+
+  it("of an automatic one is below it while that is on, and is sent alone", async () => {
+    await show(<Screen />);
+    expect(() => button(EMAIL)).toThrow();
+    api.getReminders.mockResolvedValue(all(checkup()));
+    await show(<Screen />);
+    expect(button(EMAIL).props.accessibilityState.checked).toBe(false);
+    api.switchAutomaticReminder.mockResolvedValue(all(checkup({ byEmail: true })));
+    await press(EMAIL);
+    expect(api.switchAutomaticReminder).toHaveBeenCalledExactlyOnceWith({
+      ...{ kind: "checkup", timeZone: zone, byEmail: true },
+    });
+    expect(button(EMAIL).props.accessibilityState.checked).toBe(true);
+    await setPhone({ width: 360, height: 640, fontScale: 2 });
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+
+  it("can be turned off while the reminder is off, and says if that failed", async () => {
+    api.getReminders.mockResolvedValue(all(checkup({ isOn: false, byEmail: true })));
+    await show(<Screen />);
+    api.switchAutomaticReminder.mockRejectedValue(await refusal(400));
+    await press(EMAIL);
+    expect(words()).toContain("We couldn't save this. Please try again.");
+    expect(button(EMAIL).props.accessibilityState.checked).toBe(true);
+  });
+});
+
+describe("the time zone", () => {
+  const CHANGE = "Use the time zone of this device";
+  const other = { timeZone: "Pacific/Apia", reminders: [] };
+
+  it("is not named while it is the one of the phone", async () => {
+    await show(<Screen />);
+    expect(words()).not.toMatch(/time zone/);
+  });
+
+  it("can be changed to the one of the phone", async () => {
+    api.getReminders.mockResolvedValue(other);
+    await show(<Screen />);
+    expect(words()).toContain("Reminder emails go by the time in Pacific/Apia.");
+    expect(words()).toContain(`This device is in another time zone: ${zone}.`);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    api.changeReminderSettings.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await press(CHANGE);
+    expect(words()).toContain("We don't know if this was saved.");
+    api.changeReminderSettings.mockResolvedValue(all());
+    const said = vi.spyOn(notice, "show");
+    await press(CHANGE);
+    expect(api.changeReminderSettings).toHaveBeenLastCalledWith({ timeZone: zone });
+    expect(said).toHaveBeenCalledExactlyOnceWith("The time zone is changed.");
+    expect(() => button(CHANGE)).toThrow();
+  });
+});
+
 describe("the form", () => {
   const chosen = (label: string) => button(label).props.accessibilityState.checked;
 
@@ -519,6 +578,21 @@ describe("the form", () => {
     await press("Save");
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(moved.focused.at(-1)).toBe("Time 2");
+  });
+
+  it("has the email, which is off until they turn it on, and says what it shows", async () => {
+    api.addReminder.mockResolvedValue(all(one()));
+    await show(<ReminderFormScreen route={{ params: {} }} />);
+    await press("What should we remind you of?: Take a walk");
+    await type("Time", "8:00");
+    expect(chosen("Email me")).toBe(false);
+    expect(words()).not.toContain("The email doesn't show this text");
+    await press("What should we remind you of?: Something else");
+    expect(words()).toContain("The email doesn't show this text");
+    await press("What should we remind you of?: Take a walk");
+    await press("Email me");
+    await press("Save");
+    expect(api.addReminder.mock.calls[0]?.[0].reminder).toMatchObject({ byEmail: true });
   });
 
   it("changes one, and leaves its email as it is", async () => {

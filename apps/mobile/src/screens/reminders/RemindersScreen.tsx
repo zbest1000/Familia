@@ -17,6 +17,7 @@ import { useState } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
+import { notice } from "../../lib/notice";
 import { turnedOn } from "../../lib/reminders/keep";
 import { zoneHere } from "../../lib/reminders/phone";
 import { nameOf, nextInWords, scheduleInWords, timeAndDays } from "../../lib/reminders/words";
@@ -25,9 +26,11 @@ import { whyNotSurelySaved } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
 import {
   Add,
+  Button,
   Card,
   Empty,
   Heading,
+  Note,
   Part,
   Problem,
   Row,
@@ -132,6 +135,7 @@ function Lists({
   return (
     <>
       {all.reminders.some(({ isOn }) => isOn) ? <PhoneProblem phone={phone} /> : null}
+      {isHere ? null : <OtherZone zone={all.timeZone} onChanged={onChanged} />}
       {tapped.local !== null ? (
         <Card style={styles.card}>
           <Heading>{t("en", "reminders.phone.now")}</Heading>
@@ -199,6 +203,31 @@ function useChange(onChanged: (all: Reminders) => void) {
     }
   }
   return { busy, problem, send };
+}
+
+/** This phone goes by its own clock, and the emails by that of the place that is saved. */
+function OtherZone({ zone, onChanged }: { zone: string; onChanged: (all: Reminders) => void }) {
+  const here = zoneHere();
+  const { busy, problem, send } = useChange(onChanged);
+  return (
+    <View style={styles.zone}>
+      <Note>
+        {`${t("en", "phone.care.zone", { zone })} ${t("en", "reminders.zone.other", { zone: here })}`}
+      </Note>
+      <Button
+        compact
+        look="second"
+        label={t("en", "reminders.zone.change")}
+        busy={busy}
+        onPress={async () => {
+          if (await send(() => api.changeReminderSettings({ timeZone: here }))) {
+            notice.show(t("en", "reminders.zone.changed"));
+          }
+        }}
+      />
+      {problem ? <Problem {...problem} /> : null}
+    </View>
+  );
 }
 
 /** One that they made. It leads to its form, and the switch beside it turns it on and off. */
@@ -286,11 +315,7 @@ function AutomaticRow({
   });
   // eslint-disable-next-line security/detect-object-injection -- one of three names
   const about = t("en", ABOUT[kind]);
-  const notes = [
-    about,
-    ...(isOn ? nextOne(next, isHere) : []),
-    ...(byEmail ? [t("en", "reminders.phone.byEmail")] : []),
-  ];
+  const notes = [about, ...(isOn ? nextOne(next, isHere) : [])];
   return (
     <>
       <Row
@@ -302,6 +327,22 @@ function AutomaticRow({
         })}
         beside={<Switch hidesLabel label={name} {...{ busy }} {...shown.asSwitch} />}
       />
+      {/* One that is off comes no way at all. But an email that is on can always be turned off. */}
+      {isOn || byEmail ? (
+        <View style={styles.email}>
+          <Switch
+            label={t("en", "reminders.email")}
+            accessibilityLabel={t("en", "reminders.email.label", { name })}
+            isOn={byEmail}
+            busy={busy}
+            onChange={(on) =>
+              void send(() =>
+                api.switchAutomaticReminder({ kind, timeZone: zoneHere(), byEmail: on }),
+              )
+            }
+          />
+        </View>
+      ) : null}
       <WhyNot why={problem} />
       {shown.sheet}
     </>
@@ -333,5 +374,7 @@ function useNext(phone: ThisPhone) {
 
 const styles = StyleSheet.create({
   card: { gap: space.s2 },
+  zone: { gap: space.s3 },
+  email: { paddingHorizontal: space.s4, paddingBottom: space.s2 },
   problem: { paddingHorizontal: space.s4, paddingBottom: space.s3 },
 });
