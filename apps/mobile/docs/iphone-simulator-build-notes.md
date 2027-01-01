@@ -85,7 +85,7 @@ How:
 - To fill a real widget without signing in: put the built FamiliaWidgets.appex into a small app with the ID com.familia.app that writes `glance.json` into the App Group.
   Sign that app with `codesign -f -s -` and **no `--entitlements`**: the Simulator refuses to start an app signed by hand with them.
   It reads them from the program itself (linker flag `-sectcreate __TEXT __entitlements file.plist`).
-- The Shortcuts app shows the app's shortcuts only after the app was installed fresh and opened once.
+- Install the app and open it once before you look in the Shortcuts app. Installed over another one and not opened, its shortcuts were missing there.
 - Leave 2 minutes for the last pictures: a tap in the Simulator takes 1 to 5 seconds.
 
 What the pictures showed, now fixed: the time of a saved check-in was tiny, because the sky took its room; and with very large letters the edge
