@@ -117,6 +117,8 @@ struct InCircle<Inside: View>: View {
       AccessoryWidgetBackground()
       inside()
     }
+    // The circle doesn't grow with the letters. Any larger, its edge would cut the time.
+    .dynamicTypeSize(...DynamicTypeSize.xLarge)
     .clipShape(Circle())
   }
 }
