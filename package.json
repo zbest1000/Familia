@@ -38,7 +38,8 @@
       "@types/react": "~19.2.10",
       "next>postcss": "^8.5.18",
       "domutils": "^4.1.2",
-      "node-forge": "^1.5.0"
+      "node-forge": "^1.5.0",
+      "@expo/plist@0.0.18>@xmldom/xmldom": "^0.8.15"
     },
     "packageExtensions": {
       "next": {
