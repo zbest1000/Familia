@@ -4,7 +4,7 @@ import { AppState } from "react-native";
 import { canKeep, on } from "../../../modules/glance";
 import { onSaved } from "../api";
 
-import { forget, forgetOld, refresh, rest } from "./keep";
+import { forget, forgetOld, heardOfFailedCard, heardOfWatch, refresh, rest } from "./keep";
 
 /**
  * Brings widgets up to date when the app opens or comes back to the front, after each change that is
@@ -19,13 +19,27 @@ export function KeepGlance() {
     });
     const stopSaved = onSaved(() => void refresh({ afterSave: true }));
     const stopZone = on("zoneChanged", now);
+    const stopWatch = on("watchChanged", now);
     return () => {
       front.remove();
       stopSaved();
       stopZone();
+      stopWatch();
     };
   }, []);
   return null;
+}
+
+/** What the watch says counts also while nobody is signed in: then it can tell that it is empty. */
+export function useWatchSays(): void {
+  useEffect(() => {
+    const stopSays = on("fromWatch", (json) => void heardOfWatch(json));
+    const stopFailed = on("cardFailed", () => void heardOfFailedCard());
+    return () => {
+      stopSays();
+      stopFailed();
+    };
+  }, []);
 }
 
 /**

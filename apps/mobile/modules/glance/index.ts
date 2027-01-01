@@ -7,13 +7,22 @@
 import { requireOptionalNativeModule } from "expo";
 import { Platform } from "react-native";
 
-export type Kept = "glance" | "waiting" | "doses" | "whose" | "settled";
+/** "forWatch": the last state for the watch. What of it has no news stays in the next one. */
+export type Kept = "glance" | "waiting" | "doses" | "whose" | "settled" | "forWatch";
 /**
  * What was pressed on the watch or said to Siri, something the watch says, or something of the phone
  * itself. "opened": one of the three addresses, from a shortcut. Only the newest one is kept until
- * somebody listens, and it is given once.
+ * somebody listens, and it is given once. "watchChanged": another watch, or our app was put on it or
+ * removed. "cardFailed": iOS could not bring the card to the watch.
  */
-export type GlanceEvent = "action" | "fromWatch" | "opened" | "unlocked" | "zoneChanged";
+export type GlanceEvent =
+  | "action"
+  | "fromWatch"
+  | "opened"
+  | "unlocked"
+  | "zoneChanged"
+  | "watchChanged"
+  | "cardFailed";
 
 /** What each of them fails with, as `code`. */
 export type Why = "locked" | "noRoom" | "noWatch" | "notHere" | "failed";

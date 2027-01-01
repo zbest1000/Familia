@@ -1,6 +1,6 @@
 // When the files for widgets and Siri are written, and when they go.
 
-import { Glance, GlanceDoses, GlanceWhose, readGlanceFile } from "@familia/domain";
+import { ForWatch, Glance, GlanceDoses, GlanceWhose, readGlanceFile } from "@familia/domain";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { forgetAll } from "../src/lib/at-sign-out";
@@ -41,6 +41,7 @@ const card = (name = "Example allergy") => ({
     country: "GB",
     updatedAt: "2026-12-28T10:00:00.000Z",
     allergies: [{ name, status: "active" }],
+    ...{ medications: [], conditions: [], contacts: [], bloodType: null },
   },
   hasSensitiveAllergy: false,
 });
@@ -79,7 +80,7 @@ describe("before anything is turned on", () => {
     expect(parts()).toEqual([]);
     expect(glance()).not.toBeNull();
     expect(phone.files.has("doses")).toBe(false);
-    expect(glanceNow()).toEqual({ on: new Set(), notYet: new Set() });
+    expect(glanceNow()).toEqual({ on: new Set(), notYet: new Set(), watch: null });
   });
 
   it("nothing is written for nobody", async () => {
@@ -98,15 +99,25 @@ describe("what is written", () => {
   it.each(sets.map((on) => [on.join(", ") || "nothing", on] as const))(
     "is only what is on: %s",
     async (_, on) => {
+      phone.watch = { isPaired: true, hasApp: true };
       await refresh();
       for (const name of on) await turnSwitch(name, true);
-      expect(parts()).toEqual(on.filter((name) => name !== "siri"));
+      expect(parts()).toEqual(
+        on.filter((name) => ["nextDose", "checkIn", "allergies"].includes(name)),
+      );
+      const sent = readGlanceFile(ForWatch, phone.states.at(-1) ?? null);
+      expect(sent?.face != null).toBe(on.includes("watchFace"));
+      expect(sent?.doses != null).toBe(on.includes("watchDoses"));
+      expect(sent?.card.is).toBe(on.includes("watchCard") ? "keep" : "remove");
+      expect(phone.cards.some((one) => one !== null)).toBe(on.includes("watchCard"));
       expect(doses() !== null).toBe(on.includes("siri"));
       // Each is asked for only if it is needed.
       const needs = (...names: SwitchName[]) => names.some((name) => on.includes(name));
-      expect(api.getComingDoses.mock.calls.length > 0).toBe(needs("nextDose", "siri"));
+      expect(api.getComingDoses.mock.calls.length > 0).toBe(
+        needs("nextDose", "siri", "watchFace", "watchDoses"),
+      );
       expect(api.listCheckIns.mock.calls.length > 0).toBe(needs("checkIn"));
-      expect(api.shownEmergencyCard.mock.calls.length > 0).toBe(needs("allergies"));
+      expect(api.shownEmergencyCard.mock.calls.length > 0).toBe(needs("allergies", "watchCard"));
       // Nothing in any file says who it is, or opens anything.
       const all = [...phone.files.values()].join("\n");
       for (const secret of ["ada-user-id", "@", "http", "oken"]) expect(all).not.toContain(secret);
@@ -194,7 +205,7 @@ describe("without an answer", () => {
     offline();
     await turnSwitch("nextDose", true);
     expect(parts()).toEqual([]);
-    expect(glanceNow()).toEqual({ on: new Set(["nextDose"]), notYet: new Set(["nextDose"]) });
+    expect(glanceNow()).toMatchObject({ on: new Set(["nextDose"]), notYet: new Set(["nextDose"]) });
     online();
     await refresh();
     expect(parts()).toEqual(["nextDose"]);

@@ -6,26 +6,10 @@ import { Children, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { callNumber } from "../../lib/me/call";
+import { isSevere, originOf, severityOf, statusOf } from "../../lib/me/card-words";
 import { datesIn } from "../../lib/me/dates";
 import { inOneLine, keepNumber } from "../../lib/one-line";
 import { Button, Card, colors, Heading, ICONS, Tag, Text, useLargeText } from "../../ui";
-
-/** Nothing for "active", which is what everyone expects. */
-const statusOf = (status: string): string | null => {
-  if (status === "active") return null;
-  if (status === "unknown") return t("en", "record.statusNotStated");
-  return t("en", `record.status.${status}` as CopyKey);
-};
-
-/** Of a record that a doctor wrote through a visit share. The words of `recordMarks`. */
-export const originOf = ({ fromClinician }: { fromClinician?: true }): string | null =>
-  fromClinician ? t("en", "record.fromClinician") : null;
-
-export const severityOf = (severity: string | null): string | null =>
-  severity && severity !== "unknown" ? t("en", `field.severity.${severity}` as CopyKey) : null;
-
-/** What stands out on the card: someone who helps looks for it first. */
-const isSevere = (severity: string | null) => severity === "severe" || severity === "anaphylaxis";
 
 /**
  * What the emergency card is written on, and its code: white, with an edge of ink. Nothing else in

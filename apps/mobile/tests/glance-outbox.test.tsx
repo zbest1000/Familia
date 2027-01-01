@@ -1048,7 +1048,7 @@ describe("signing out", () => {
     vi.spyOn(api, "markLateDoses").mockReturnValueOnce(
       new Promise((resolve) => (answer = () => resolve({ doses: [] }))),
     );
-    expect(await leftToSend(20)).toEqual({ waiting: 1, isUnread: false });
+    expect(await leftToSend(20)).toEqual({ waiting: 1, isUnread: false, mayBeOnWatch: false });
     answer();
     await send();
   });
@@ -1072,8 +1072,8 @@ describe("signing out", () => {
 
   it("does the same for one that is too old, and for one that was not read before", async () => {
     await put(1, ago(8 * DAY));
-    expect(await leftToSend(1000)).toEqual({ waiting: 0, isUnread: true });
-    expect(await leftToSend(1000)).toEqual({ waiting: 0, isUnread: true });
+    expect(await leftToSend(1000)).toEqual({ waiting: 0, isUnread: true, mayBeOnWatch: false });
+    expect(await leftToSend(1000)).toEqual({ waiting: 0, isUnread: true, mayBeOnWatch: false });
   });
 
   it("counts one that this version can't read", async () => {
@@ -1081,9 +1081,9 @@ describe("signing out", () => {
     await put(1, { v: 2 });
     // Nothing can be settled while the account can't be used.
     await rest();
-    expect(await leftToSend(20)).toEqual({ waiting: 1, isUnread: false });
+    expect(await leftToSend(20)).toEqual({ waiting: 1, isUnread: false, mayBeOnWatch: false });
     await refresh();
-    expect(await leftToSend(1000)).toEqual({ waiting: 0, isUnread: true });
+    expect(await leftToSend(1000)).toEqual({ waiting: 0, isUnread: true, mayBeOnWatch: false });
   });
 
   it("says what it knew before if the phone can't tell any more", async () => {
@@ -1093,7 +1093,7 @@ describe("signing out", () => {
       phone.fails.set("actions", "failed");
       return [500, {}];
     });
-    expect(await leftToSend(1000)).toEqual({ waiting: 2, isUnread: false });
+    expect(await leftToSend(1000)).toEqual({ waiting: 2, isUnread: false, mayBeOnWatch: false });
   });
 
   it("asks without a number if the phone can't tell at all, and works all the same", async () => {

@@ -4,11 +4,14 @@
 // and everything goes when they sign out. An iPhone has files that only this app and its widgets can
 // read (modules/glance). On Android the app draws its widgets itself, from expo-secure-store.
 
+import { t } from "@familia/copy";
 import {
+  FromWatch,
   Glance,
   GlanceSettled,
   isUpToDate,
   readGlanceFile,
+  type EmergencyView,
   type GlanceWhose,
 } from "@familia/domain";
 import { Platform } from "react-native";
@@ -18,9 +21,11 @@ import { drawWidgets } from "../../widgets/draw";
 import { api, getUserId } from "../api";
 import { atSignOut, type WhyOver } from "../at-sign-out";
 import { oneByOne, type InParts } from "../in-parts";
+import { notice } from "../notice";
 import { zoneHere } from "../reminders/phone";
 
 import { forWidgets } from "./file";
+import { makeState } from "./for-watch";
 import { dropOld, ownerIn } from "./kept-actions";
 import { headOf, makeAllergies, makeDoses, makeGlance, type Asked } from "./make";
 import {
@@ -31,6 +36,19 @@ import {
   type SwitchName,
   type WidgetSwitch,
 } from "./switches";
+import {
+  cardFailed,
+  empty,
+  hasWatchApp,
+  leftBehind,
+  sendCard,
+  sendState,
+  startCard,
+  stateNow,
+  takeSaid,
+  watchNow,
+  type OnWatch,
+} from "./watch";
 import { beginTurn, ownerOf, readWhose, removeWhose } from "./whose";
 
 /** Whether this build can have widgets. An iPhone needs the module. */
@@ -61,6 +79,8 @@ export type GlanceView = {
   on: ReadonlySet<SwitchName>;
   /** On, but nothing could be loaded for it yet. The widget doesn't show it then. */
   notYet: ReadonlySet<SwitchName>;
+  /** Null without a watch. */
+  watch: OnWatch | null;
 };
 
 /** Null while nobody knows. */
@@ -159,6 +179,7 @@ async function wipe(why: WhyOver, shown?: ReadonlySet<WidgetSwitch>): Promise<vo
     () => phone.remove("whose"),
     () => phone.remove("doses"),
     () => phone.remove("waiting"),
+    () => empty(why),
     // If the session only ended, the same person may come back for what waits, and for what became
     // of the rest. But not for longer than if they were here.
     ...(why === "signedOut"
@@ -216,10 +237,19 @@ export function rest(): Promise<void> {
   return inTurn(async () => {
     if (!hasWidgets()) return;
     // Nothing is sent now, but nothing stays for longer because of that.
-    const onIPhone = [() => phone.remove("doses"), dropOld];
+    // The card stays on the watch, as the copy stays on this phone.
+    const onIPhone = [() => phone.remove("doses"), dropOld, emptyDosesOnWatch];
     const there = [file.remove, ...(phone.canKeep ? onIPhone : [])];
     await all(there).finally(() => drawAgain());
   });
+}
+
+/** The times go from the watch and its face. Without anyone here, `empty` has done it. */
+async function emptyDosesOnWatch(): Promise<void> {
+  const whose = await readWhose();
+  const before = whose && (await stateNow(whose.turn));
+  if (!before) return;
+  await sendState({ ...before, doses: null, face: null });
 }
 
 // ---- Writing ----
@@ -239,6 +269,7 @@ const partsOf = (glance: Glance): WidgetSwitch[] =>
 async function takeOut(who: Mine, turn: string, on: ReadonlySet<SwitchName>): Promise<void> {
   check(who);
   if (phone.canKeep && !on.has("siri")) await phone.remove("doses");
+  if (phone.canKeep) await takeOutOfWatch(turn, on);
   const before = await readGlance();
   const isTheirs = before?.turn === turn;
   if (isTheirs && partsOf(before).every((name) => on.has(name))) return;
@@ -262,6 +293,18 @@ async function takeOut(who: Mine, turn: string, on: ReadonlySet<SwitchName>): Pr
   }
 }
 
+/** The same for what goes to the watch. Once it is off here, only the watch can say that it is gone. */
+async function takeOutOfWatch(turn: string, on: ReadonlySet<SwitchName>): Promise<void> {
+  const before = await stateNow(turn);
+  if (!before) return;
+  const { face, doses, card } = before;
+  const isOut =
+    (!face || on.has("watchFace")) &&
+    (!doses || on.has("watchDoses")) &&
+    (card.is !== "keep" || on.has("watchCard"));
+  if (!isOut) await sendState(makeState({ v: 1, turn, owner: before.owner ?? "" }, on, before));
+}
+
 /** Who it is for, and what is on. Makes a new turn for someone who has just signed in. */
 async function begin(who: Mine): Promise<{ whose: GlanceWhose; on: Set<SwitchName> }> {
   check(who);
@@ -273,6 +316,7 @@ async function begin(who: Mine): Promise<{ whose: GlanceWhose; on: Set<SwitchNam
     if (phone.canKeep) await dropActions((one) => one === null);
     check(who);
     whose = await beginTurn(owner);
+    if (phone.canKeep) await tellWhatIsLeft(owner);
   }
   if (phone.canKeep) {
     await dropActions((one) => one !== null && one !== owner);
@@ -286,14 +330,33 @@ async function begin(who: Mine): Promise<{ whose: GlanceWhose; on: Set<SwitchNam
   return { whose, on };
 }
 
+/** Once, just after they have signed in. Nobody else is told that it is a card, or whose. */
+async function tellWhatIsLeft(owner: string): Promise<void> {
+  const left = await leftBehind(owner).catch(() => null);
+  if (!left) return;
+  const words = left === "card" ? "phone.out.signIn.card" : "phone.out.signIn.other";
+  notice.show(t("en", "phone.out.watch"), t("en", words));
+}
+
 /** Reads what is on and what is there, for the page. Fails if the phone can't tell. */
 async function see(who: Mine, turn: string): Promise<void> {
   const on = await readSwitches(turn);
   const glance = await readGlance();
   const there = new Set<SwitchName>(glance ? partsOf(glance) : []);
-  if (phone.canKeep && (await phone.read("doses")) !== null) there.add("siri");
+  let watch: OnWatch | null = null;
+  if (phone.canKeep) {
+    if ((await phone.read("doses")) !== null) there.add("siri");
+    const state = await stateNow(turn);
+    if (state?.face) there.add("watchFace");
+    if (state?.doses) there.add("watchDoses");
+    if (state?.card.is === "keep") there.add("watchCard");
+    watch = await watchNow(turn, on);
+  }
   if (who.isOver()) return;
-  say({ on: new Set([...on, ...there]), notYet: new Set([...on].filter((n) => !there.has(n))) });
+  say({
+    ...{ on: new Set([...on, ...there]), watch },
+    notYet: new Set([...on].filter((n) => !there.has(n))),
+  });
 }
 
 /** `updatedAt` of the card that was last asked for here, and null if there was none. */
@@ -310,8 +373,30 @@ let savesInCard = 0;
 const askFor = async <T>(isWanted: boolean, ask: () => Promise<T>) =>
   isWanted ? { said: await ask() } : undefined;
 
+/** What is for the watch never holds up the widgets, and comes again with the next news. */
+async function tellWatch(
+  who: Mine,
+  whose: GlanceWhose,
+  on: ReadonlySet<SwitchName>,
+  news: Parameters<typeof makeState>[3],
+  card?: EmergencyView | null,
+): Promise<void> {
+  if (!phone.canKeep) return;
+  check(who);
+  try {
+    // Nothing is kept for a watch that isn't there.
+    if (!(await hasWatchApp())) return await phone.remove("forWatch");
+    // Before the card: the watch keeps one only if its state says so.
+    await sendState(makeState(whose, on, await stateNow(whose.turn), news));
+    if (card && on.has("watchCard")) await sendCard(whose.turn, card);
+  } catch {
+    // For example while the phone is locked.
+  }
+}
+
 async function bringUpToDate(who: Mine): Promise<void> {
   const { whose, on } = await inTurn(async () => {
+    await hear().catch(() => undefined);
     try {
       return await begin(who);
     } finally {
@@ -321,13 +406,18 @@ async function bringUpToDate(who: Mine): Promise<void> {
     }
   });
   const { turn } = whose;
+  const hasWatch = await hasWatchApp().catch(() => false);
+  const isOn = (here: readonly SwitchName[], there: readonly SwitchName[]) =>
+    here.some((name) => on.has(name)) || (hasWatch && there.some((name) => on.has(name)));
   if (on.size > 0) {
     const asked: Asked = { turn, at: new Date(), timeZone: zoneHere() };
     const savesBefore = saves;
     const [doses, checkIn, card] = await Promise.allSettled([
-      askFor(on.has("nextDose") || on.has("siri"), () => api.getComingDoses(asked.timeZone)),
+      askFor(isOn(["nextDose", "siri"], ["watchFace", "watchDoses"]), () =>
+        api.getComingDoses(asked.timeZone),
+      ),
       askFor(on.has("checkIn"), async () => (await api.listCheckIns(1))[0] ?? null),
-      askFor(on.has("allergies"), () => api.shownEmergencyCard()),
+      askFor(isOn(["allergies"], ["watchCard"]), () => api.shownEmergencyCard()),
     ]);
     await inTurn(async () => {
       check(who);
@@ -335,10 +425,7 @@ async function bringUpToDate(who: Mine): Promise<void> {
       const still = await readSwitches(turn);
       if (card.status === "fulfilled" && card.value) {
         cardAt = card.value.said.card?.updatedAt ?? null;
-        if (cardAt === null && still.delete("allergies")) {
-          // Or the allergies of a card that they make one day would show by themselves.
-          await writeSwitches(turn, still);
-        }
+        if (cardAt === null && withoutCard(still)) await writeSwitches(turn, still);
       }
       const before = await readGlance();
       const mayBeOther = savesBefore > savesInCard;
@@ -349,7 +436,12 @@ async function bringUpToDate(who: Mine): Promise<void> {
         check(who);
         await (forSiri ? phone.write("doses", JSON.stringify(forSiri)) : phone.remove("doses"));
       }
+      const news = { asked, coming: saidIn(doses), cardAt: saidAt(card) };
+      await tellWatch(who, whose, still, news, saidIn(card)?.card);
     });
+  } else {
+    // Also without a switch: that somebody is signed in, so that a check-in can be made there.
+    await inTurn(() => tellWatch(who, whose, on, { cardAt }));
   }
   await inTurn(() => see(who, turn));
 }
@@ -357,6 +449,12 @@ async function bringUpToDate(who: Mine): Promise<void> {
 type Answer<T> = PromiseSettledResult<{ said: T } | undefined>;
 const saidIn = <T>(answer: Answer<T>): T | undefined =>
   answer.status === "fulfilled" ? answer.value?.said : undefined;
+
+/** `updatedAt` of the card, null if there is none, and undefined if nobody knows now. */
+const saidAt = (answer: Answer<{ card: { updatedAt: string } | null }>) => {
+  const said = saidIn(answer);
+  return said ? (said.card?.updatedAt ?? null) : cardAt;
+};
 
 /** The new answers, and what was there for what got none. That stays until it is too old. */
 function merged(
@@ -451,6 +549,7 @@ export async function turnSwitch(name: SwitchName, isOn: boolean): Promise<void>
     if (isOn) on.add(name);
     else on.delete(name);
     check(who);
+    if (name === "watchCard") startCard();
     await writeSwitches(whose.turn, on);
     try {
       if (!isOn) await takeOut(who, whose.turn, on);
@@ -461,17 +560,26 @@ export async function turnSwitch(name: SwitchName, isOn: boolean): Promise<void>
   if (isOn && !who.isOver()) await refresh();
 }
 
-/** The card is gone, so its allergies go, without asking the API. */
-async function dropAllergies(who: Mine): Promise<void> {
+/** Or a card that they make one day would show by itself. Says if something was on. */
+function withoutCard(on: Set<SwitchName>): boolean {
+  const [allergies, watchCard] = [on.delete("allergies"), on.delete("watchCard")];
+  return allergies || watchCard;
+}
+
+/** The card is gone, so it goes from everywhere, without asking the API. */
+async function dropCard(who: Mine): Promise<void> {
   const { whose, on } = await begin(who);
-  if (on.delete("allergies")) {
+  if (withoutCard(on)) {
     check(who);
-    // Or the allergies of a card that they make one day would show by themselves.
     await writeSwitches(whose.turn, on);
     await takeOut(who, whose.turn, on);
   }
   check(who);
   cardAt = null;
+  const before = phone.canKeep ? await stateNow(whose.turn) : null;
+  if (before && before.card.is !== "none") {
+    await sendState(makeState(whose, on, before, { cardAt }));
+  }
   await see(who, whose.turn);
 }
 
@@ -483,12 +591,55 @@ export function heardOfCard(updatedAt: string | null): void {
   const who = mine();
   if (!who || isResting || cardAt === updatedAt) return;
   const isGone =
-    updatedAt === null ? inTurn(() => dropAllergies(who)).catch(() => undefined) : undefined;
+    updatedAt === null ? inTurn(() => dropCard(who)).catch(() => undefined) : undefined;
   // After what is asked for now: that may bring the same news. And only then is it surely known what
   // is on.
   void inOrder(async () => {
     await isGone;
     if (who.isOver() || cardAt === updatedAt) return;
-    if (!view || view.on.has("allergies")) void refresh();
+    const isNew = cardAt === null;
+    if (!view || view.on.has("allergies") || view.on.has("watchCard")) void refresh();
+    else if (isNew) {
+      // The watch says that there is none, and now there is one.
+      cardAt = updatedAt;
+      void refresh();
+    }
   });
+}
+
+// ---- What the watch says ----
+
+/** What could not be kept yet, because the phone was locked. */
+let unheard: FromWatch | null = null;
+
+/** Only in a turn. Fails while the phone can't keep it. */
+async function hear(): Promise<void> {
+  const said = unheard;
+  if (!said) return;
+  const { refusesCard } = await takeSaid(said);
+  if (unheard === said) unheard = null;
+  if (!refusesCard) return;
+  // Or the card would go there by itself once the watch has a passcode.
+  const whose = await readWhose();
+  if (!whose) return;
+  const on = await readSwitches(whose.turn);
+  if (!on.delete("watchCard")) return;
+  await writeSwitches(whose.turn, on);
+  await takeOutOfWatch(whose.turn, on);
+}
+
+/** The watch tells what it has, also while nobody is signed in here. It never fails. */
+export async function heardOfWatch(json: string | null): Promise<void> {
+  unheard = readGlanceFile(FromWatch, json) ?? unheard;
+  await inTurn(hear).catch(() => undefined);
+  await lookAgain();
+}
+/** iOS could not bring the card there. It never fails. */
+export async function heardOfFailedCard(): Promise<void> {
+  cardFailed();
+  await lookAgain();
+}
+/** Only if a page may be there to see it. */
+async function lookAgain(): Promise<void> {
+  if (view && !isResting) await look().catch(() => undefined);
 }

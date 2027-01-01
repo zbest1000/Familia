@@ -17,6 +17,11 @@ const fresh = () => ({
   told: new Map<string, string>(),
   /** How many jobs have asked for time and have not said that they are done. */
   open: 0,
+  /** What iOS says of the watch. Without its app, nothing can be sent. */
+  watch: { isPaired: false, hasApp: false },
+  /** Every state and every card that was sent, in order. A null for each time that a card was stopped. */
+  states: [] as string[],
+  cards: [] as (string | null)[],
   /** Android only: the address in what the window was opened with, until it is taken. */
   address: null as string | null,
 });
@@ -58,9 +63,19 @@ const native: Native = {
   isUnlocked: async () => (await call("isUnlocked"), phone.isUnlocked),
   beginTime: async () => (await call("beginTime"), ++phone.open),
   endTime: async () => (await call("endTime"), void phone.open--),
-  watch: async () => (await call("watch"), { isPaired: false, hasApp: false }),
-  sendToWatch: async () => call("sendToWatch"),
-  sendCard: async () => call("sendCard"),
+  watch: async () => (await call("watch"), { ...phone.watch }),
+  sendToWatch: async (state) => {
+    await call("sendToWatch");
+    if (!phone.watch.hasApp) throw Object.assign(new Error("noWatch"), { code: "noWatch" });
+    phone.states.push(state);
+  },
+  sendCard: async (card) => {
+    await call("sendCard");
+    if (card !== null && !phone.watch.hasApp) {
+      throw Object.assign(new Error("noWatch"), { code: "noWatch" });
+    }
+    phone.cards.push(card);
+  },
   drawAgainAt: async (when) => call("drawAgainAt", String(when)),
   takeAddress: async () => {
     await call("takeAddress");

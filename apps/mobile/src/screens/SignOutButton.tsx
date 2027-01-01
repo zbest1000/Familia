@@ -11,11 +11,12 @@ import { AskSheet } from "../ui/Sheet";
 const TRY_MS = 4000;
 
 /** What they would lose, and what they haven't read. Null if there is nothing to ask. */
-function inWords({ waiting, isUnread }: Left): string | null {
+function inWords({ waiting, isUnread, mayBeOnWatch }: Left): string | null {
   const lines = [
     waiting === null
       ? t("en", "phone.out.signOut.unsure")
       : waiting > 0 && t("en", "phone.out.signOut.lost", { count: waiting }),
+    mayBeOnWatch && t("en", "phone.out.signOut.watch"),
     isUnread && t("en", "phone.out.signOut.unread"),
   ].filter(Boolean);
   return lines.length > 0 ? lines.join("\n") : null;

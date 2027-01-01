@@ -5,6 +5,9 @@ import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { glanceNow, look, onGlance, turnSwitch, type GlanceView } from "../../lib/glance/keep";
+import { useDates } from "../../lib/me/dates";
+import { useFreshAuth } from "../../lib/me/fresh-auth";
+import { whyFailed } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
 import {
   Button,
@@ -22,6 +25,7 @@ import {
 } from "../../ui";
 
 import type { SwitchName } from "../../lib/glance/switches";
+import type { OnWatch } from "../../lib/glance/watch";
 
 const isAndroid = () => Platform.OS === "android";
 /** The words for this phone, where an Android phone has other ones. */
@@ -38,9 +42,17 @@ export function GlanceScreen() {
   const found = useLoad(look, t("en", "phone.out.loadFailed"));
   const view = useSyncExternalStore(onGlance, glanceNow);
   const switches = { ...found, data: view };
+  // If nobody knows, they can turn it on all the same. It shows once there is an answer.
+  const card = useLoad(async () => ({ isThere: (await api.shownEmergencyCard()).card !== null }));
+  const hasNoCard = card.data?.isThere === false;
   return (
     <Screen parts intro={t("en", "phone.out.intro")}>
-      {isTooOld() ? <Text>{t("en", "phone.out.needsNewer")}</Text> : <Widgets of={switches} />}
+      {isTooOld() ? (
+        <Text>{t("en", "phone.out.needsNewer")}</Text>
+      ) : (
+        <Widgets of={switches} hasNoCard={hasNoCard} />
+      )}
+      {view?.watch ? <ForWatch view={view} watch={view.watch} hasNoCard={hasNoCard} /> : null}
       {isAndroid() ? null : (
         <Part title={t("en", "phone.out.siri")}>
           {/* The widgets above say already that nobody knows yet, or why not. */}
@@ -81,10 +93,16 @@ function SiriSwitch({ view }: { view: GlanceView }) {
   );
 }
 
-function Widgets({ of }: { of: Pick<Loaded<GlanceView>, "data" | "failed" | "reload"> }) {
+function Widgets({
+  of,
+  hasNoCard,
+}: {
+  of: Pick<Loaded<GlanceView>, "data" | "failed" | "reload">;
+  hasNoCard: boolean;
+}) {
   return (
     <Part title={here("phone.out.home", "phone.out.home.android")}>
-      <WhenLoaded of={of}>{(view) => <Switches view={view} />}</WhenLoaded>
+      <WhenLoaded of={of}>{(view) => <Switches view={view} hasNoCard={hasNoCard} />}</WhenLoaded>
       {/* Always in sight, and never only after something is turned on. */}
       <Text>{here("phone.out.whoSees", "phone.out.whoSees.android")}</Text>
       {Platform.OS === "android" ? <Text>{t("en", "phone.out.stays.android")}</Text> : null}
@@ -95,14 +113,11 @@ function Widgets({ of }: { of: Pick<Loaded<GlanceView>, "data" | "failed" | "rel
   );
 }
 
-function Switches({ view }: { view: GlanceView }) {
+function Switches({ view, hasNoCard }: { view: GlanceView; hasNoCard: boolean }) {
   const go = useGo();
-  // If nobody knows, they can turn it on all the same. It shows once there is an answer.
-  const card = useLoad(async () => ({ isThere: (await api.shownEmergencyCard()).card !== null }));
-  const hasNone = card.data?.isThere === false;
   return (
     <>
-      {hasNone ? (
+      {hasNoCard ? (
         <View style={styles.gap}>
           <Text>{t("en", "phone.out.card.makeFirst")}</Text>
           <Button
@@ -126,10 +141,129 @@ function Switches({ view }: { view: GlanceView }) {
           about="phone.out.card.about"
           view={view}
           // One that is on can always be turned off.
-          disabled={hasNone && !view.on.has("allergies")}
+          disabled={hasNoCard && !view.on.has("allergies")}
         />
       </Rows>
     </>
+  );
+}
+
+const STILL = { coming: "phone.out.watch.coming", still: "phone.out.watch.still" } as const;
+
+function ForWatch({
+  view,
+  watch,
+  hasNoCard,
+}: {
+  view: GlanceView;
+  watch: OnWatch;
+  hasNoCard: boolean;
+}) {
+  if (!watch.hasApp) {
+    return (
+      <Part title={t("en", "phone.out.watch")}>
+        <Text>{t("en", "phone.out.watch.install")}</Text>
+      </Part>
+    );
+  }
+  return (
+    <>
+      <Part title={t("en", "phone.out.watch")}>
+        <Rows>
+          <One
+            name="watchFace"
+            title="phone.out.watch.face"
+            about="phone.out.dose.about"
+            view={view}
+            note={watch.face && STILL[watch.face]}
+          />
+          <One
+            name="watchDoses"
+            title="phone.out.watch.doses"
+            about="phone.out.watch.doses.about"
+            view={view}
+            note={watch.doses && STILL[watch.doses]}
+          />
+        </Rows>
+        <Text>{t("en", "phone.out.watch.goes")}</Text>
+      </Part>
+      <CardOnWatch watch={watch} hasNoCard={hasNoCard} />
+    </>
+  );
+}
+
+const ABOUT_CARD = {
+  none: "phone.out.watchCard.none",
+  coming: "phone.out.watchCard.coming",
+  removing: "phone.out.watchCard.removing",
+  gone: "phone.out.watchCard.gone",
+} as const;
+
+/** The card goes to the watch only after they ask for it here, where they can read what that means. */
+function CardOnWatch({
+  watch: { card, hasCode },
+  hasNoCard,
+}: {
+  watch: OnWatch;
+  hasNoCard: boolean;
+}) {
+  const { withFreshAuth, freshAuth } = useFreshAuth();
+  const dates = useDates();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  // A failed one can be tried again, and one that is on its way can be taken back.
+  const isWanted = card.is === "kept" || card.is === "coming";
+
+  async function act(run: () => Promise<unknown>, failed: CopyKey) {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await run();
+    } catch (err) {
+      setProblem(whyFailed(err, t("en", failed)));
+    }
+    setBusy(false);
+  }
+  const keep = () =>
+    act(async () => {
+      // The same question as for the copy on this phone.
+      const kept = await withFreshAuth(() => api.keepEmergencyCard());
+      if (kept) await turnSwitch("watchCard", true);
+    }, "phone.out.watchCard.failed");
+  const remove = () => act(() => turnSwitch("watchCard", false), "phone.out.notOff");
+
+  if (freshAuth) return freshAuth;
+  return (
+    <Part title={t("en", "phone.home.emergency")}>
+      {card.is === "failed" ? null : (
+        <View accessible accessibilityLiveRegion="polite">
+          <Text strong>
+            {card.is === "kept"
+              ? t("en", "phone.out.watchCard.kept", { date: dates.day(card.updatedAt) })
+              : t("en", ABOUT_CARD[card.is])}
+          </Text>
+        </View>
+      )}
+      {hasCode === false ? (
+        <Text>
+          {t("en", isWanted ? "phone.out.watchCard.codeGone" : "phone.out.watchCard.noCode")}
+        </Text>
+      ) : (
+        <Text>{t("en", "phone.out.watchCard.code")}</Text>
+      )}
+      <Text>{t("en", "phone.out.watchCard.signOut")}</Text>
+      {hasNoCard && !isWanted ? <Text>{t("en", "phone.out.card.makeFirst")}</Text> : null}
+      <Problem
+        text={problem ?? (card.is === "failed" ? t("en", "phone.out.watchCard.failed") : null)}
+      />
+      <Button
+        look={isWanted ? "quiet" : "second"}
+        label={t("en", isWanted ? "phone.out.watchCard.remove" : "phone.out.watchCard.keep")}
+        busy={busy}
+        disabled={!isWanted && (hasNoCard || hasCode === false)}
+        onPress={() => void (isWanted ? remove() : keep())}
+      />
+    </Part>
   );
 }
 
@@ -139,12 +273,15 @@ function One({
   about,
   view,
   disabled = false,
+  note = null,
 }: {
   name: SwitchName;
   title: CopyKey;
   about: CopyKey;
   view: GlanceView;
   disabled?: boolean;
+  /** What is still true of it elsewhere. */
+  note?: CopyKey | null;
 }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<CopyKey | null>(null);
@@ -166,6 +303,7 @@ function One({
   }
   const isOn = view.on.has(name);
   const isNotYet = !busy && problem === null && view.notYet.has(name);
+  const below = isNotYet ? "phone.out.notYet" : busy || problem ? null : note;
   return (
     <>
       <Row
@@ -182,12 +320,12 @@ function One({
           />
         }
       />
-      {problem || isNotYet ? (
+      {problem || below ? (
         <View style={styles.below}>
           <Problem text={problem && t("en", problem)} />
-          {isNotYet ? (
+          {below ? (
             <Text variant="bodySmall" emphasis="secondary">
-              {t("en", "phone.out.notYet")}
+              {t("en", below)}
             </Text>
           ) : null}
         </View>

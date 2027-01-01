@@ -39,6 +39,7 @@ import {
   type Outcome,
   type ToSay,
 } from "./kept-actions";
+import { mayHaveMarks } from "./watch";
 
 const FIRST_PAUSE = 30_000;
 const LONGEST_PAUSE = 30 * 60_000;
@@ -404,23 +405,30 @@ export type Left = {
   waiting: number | null;
   /** Whether something wasn't saved, or maybe not, and they haven't closed the line about it. */
   isUnread: boolean;
+  /** Whether a watch that hasn't answered may have doses that this phone doesn't know of. */
+  mayBeOnWatch: boolean;
 };
+const NONE_LEFT: Left = { waiting: 0, isUnread: false, mayBeOnWatch: false };
 
-async function leftNow(): Promise<{ waiting: number; isUnread: boolean }> {
+async function leftNow(): Promise<Left> {
   const owner = await ownerHere();
-  if (owner === null) return { waiting: 0, isUnread: false };
+  if (owner === null) return NONE_LEFT;
   const all = await readKept(owner);
   const { doses, checkIns } = countOf(all);
   // One that can't be read is never sent, but nobody has told them so yet.
   const unreadable = all.filter(({ action }) => !action).length;
   const { toSay } = await readSettled(owner);
-  return { waiting: doses + checkIns + unreadable, isUnread: toSay.length > 0 };
+  return {
+    waiting: doses + checkIns + unreadable,
+    isUnread: toSay.length > 0,
+    mayBeOnWatch: await mayHaveMarks(),
+  };
 }
 
 /** Before they sign out: tries to send for at most `ms`, and gives what would be lost. */
 export async function leftToSend(ms: number): Promise<Left> {
-  if (!phone.canKeep) return { waiting: 0, isUnread: false };
-  const before: Left = await leftNow().catch(() => ({ waiting: null, isUnread: false }));
+  if (!phone.canKeep) return NONE_LEFT;
+  const before: Left = await leftNow().catch(() => ({ ...NONE_LEFT, waiting: null }));
   // Without anything to send there is nothing to wait for.
   if (before.waiting !== 0) {
     let wait: ReturnType<typeof setTimeout> | undefined;

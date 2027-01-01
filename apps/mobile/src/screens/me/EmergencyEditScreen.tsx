@@ -21,6 +21,7 @@ import { AccessibilityInfo, StyleSheet, View, type Text as RNText } from "react-
 
 import { api } from "../../lib/api";
 import { useDrafts } from "../../lib/drafts";
+import { originOf, severityOf } from "../../lib/me/card-words";
 import { useDates } from "../../lib/me/dates";
 import { whyWrongText } from "../../lib/me/fields";
 import { followCard } from "../../lib/me/follow-card";
@@ -65,7 +66,7 @@ import {
 } from "../../ui";
 
 import { NumberInWords } from "./CallNumber";
-import { CardView, originOf, severityOf } from "./CardView";
+import { CardView } from "./CardView";
 import { ToCheck } from "./EmergencyScreen";
 
 import type { EmergencyCard } from "@familia/sdk";
