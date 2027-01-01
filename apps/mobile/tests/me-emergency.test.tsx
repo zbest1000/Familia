@@ -460,6 +460,13 @@ describe("the copy on this phone", () => {
     expect(kept.size).toBe(0);
   });
 
+  it("says that it needs no PIN, before they keep one and afterwards", async () => {
+    await show(<EmergencyScreen />, DETAILS);
+    expect(words()).toContain(t("en", "phone.lock.card.noPin"));
+    await keepIt();
+    expect(words()).toContain(t("en", "phone.lock.card.noPin"));
+  });
+
   it("says it once, with one sign, and with the title of its part", async () => {
     const said = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
     const ticks = () => root().findAll(({ props }) => props.lines === ICONS.tick).length;

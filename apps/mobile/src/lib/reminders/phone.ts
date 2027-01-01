@@ -6,6 +6,8 @@ import { t } from "@familia/copy";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
+import { errand } from "../lock/away";
+
 import type { Note, When } from "./planning";
 
 /** The name that Android keeps the settings of these notifications under. */
@@ -61,9 +63,11 @@ const makeChannel = async (): Promise<void> => {
 export async function ask(): Promise<Permission> {
   await makeChannel();
   return permissionOf(
-    await Notifications.requestPermissionsAsync({
-      ios: { allowAlert: true, allowSound: true, allowBadge: false },
-    }),
+    await errand(() =>
+      Notifications.requestPermissionsAsync({
+        ios: { allowAlert: true, allowSound: true, allowBadge: false },
+      }),
+    ),
   );
 }
 

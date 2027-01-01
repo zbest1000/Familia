@@ -102,7 +102,7 @@ export function AskPin<Other extends { is: string } = never>({
   says?: Line | null;
   check: (pin: string) => Promise<PinAnswer | Other>;
   /** What it says of an answer that isn't about the PIN. `pin`: only if it was right. */
-  onAnswer?: (answer: PinAnswer | Other, pin: string) => string | void;
+  onAnswer?: (answer: PinAnswer | Other, pin: string) => string | undefined | void;
   quick?: PadQuick | undefined;
   ways?: ReactNode;
   waysHigh?: number;

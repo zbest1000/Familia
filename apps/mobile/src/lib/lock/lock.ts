@@ -61,11 +61,12 @@ let left: { at: Moment | null; isErrand: boolean } | null = null;
 const hearing = new Set<() => void>();
 const inTurn = oneByOne();
 
+const tell = (): void => hearing.forEach((heard) => heard());
 function show(next: LockView): void {
   // Before the pages are there, so that the app can't leave without its cover.
   if (next.is === "open" || next.is === "none") setNeeded(true);
   view = next;
-  hearing.forEach((heard) => heard());
+  tell();
 }
 const showLocked = (quickChanged = false): void =>
   show({ is: "locked", quick: isQuick, quickChanged, tries });
@@ -86,6 +87,9 @@ const subscribe = (heard: () => void) => {
 export const useLock = (): LockView => useSyncExternalStore(subscribe, () => view);
 /** What was tried wrong since the last right one. */
 export const useTries = (): Tries => useSyncExternalStore(subscribe, () => tries);
+/** Whether they turned the quick way on. It can still be that the phone has none now: `canQuick`. */
+export const useQuickOn = (): boolean => useSyncExternalStore(subscribe, () => isQuick);
+export const useGrace = (): Grace => useSyncExternalStore(subscribe, () => grace);
 
 /** Whether the lock still belongs to this person, and they are still signed in. */
 const isStill = (person: string | null): person is string =>
@@ -264,6 +268,7 @@ async function keepQuick(person: string | null, quick: string | null): Promise<v
   if (!isStill(person) || pin?.owner !== person) throw new Error("no PIN of theirs is here");
   await Kept.writePin({ ...pin, quick });
   isQuick = quick !== null;
+  tell();
 }
 
 /**
@@ -294,10 +299,6 @@ export async function tryQuick(): Promise<QuickAnswer> {
   }).catch(() => "no");
 }
 
-/** Whether they turned it on. It can still be that the phone has none now: `canQuick`. */
-export const isQuickOn = (): Promise<boolean> =>
-  inTurn(async () => typeof (await Kept.readPin())?.quick === "string");
-
 /** On needs the PIN. "refused": the person or the phone didn't agree, and it is off. */
 export function turnQuick(isOn: true, pin: string): Promise<PinAnswer | { is: "refused" }>;
 export function turnQuick(isOn: false): Promise<void>;
@@ -308,7 +309,8 @@ export async function turnQuick(
   const person = owner;
   if (!isOn) {
     await inTurn(() => keepQuick(person, null));
-    return removeQuick();
+    // It is off without that too: nothing knows any more which secret would be right.
+    return removeQuick().catch(() => undefined);
   }
   const answer = await confirmPin(pin);
   if (answer.is !== "right") return answer;
@@ -324,13 +326,12 @@ export async function turnQuick(
 
 // ---- Being away ----
 
-export const readGrace = (): Promise<Grace> => inTurn(Kept.readGrace);
-
 /** Counts at once. Fails if it can't be kept, and then the one from before stays. */
 export const setGrace = (next: Grace): Promise<void> =>
   inTurn(async () => {
     await Kept.writeGrace(next);
     grace = next;
+    tell();
   });
 
 function lockNow(): void {

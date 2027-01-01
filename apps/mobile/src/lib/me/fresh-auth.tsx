@@ -8,6 +8,7 @@ import { AccessibilityInfo, Keyboard, StyleSheet, View } from "react-native";
 
 import { Button, Heading, Problem, Said, useBack, usePage, useScreenReader } from "../../ui";
 import { api } from "../api";
+import { useErrand } from "../lock/away";
 import { useMe } from "../signed-in";
 import { whyFailed, whyNotSent } from "../why-failed";
 
@@ -79,6 +80,8 @@ function Ask({ method: firstMethod, answer, isHeard }: Question & { isHeard: boo
   const [wrong, setWrong] = useState<Wrong | null>(null);
   const [said, setSaid] = useState<string | null>(null);
 
+  // The code is in another app, and the question is nowhere else.
+  useErrand(true);
   // Back closes the question, not the screen.
   useBack(() => {
     answer(false);

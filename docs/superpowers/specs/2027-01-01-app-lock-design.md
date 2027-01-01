@@ -405,6 +405,9 @@ export type PinAnswer =
 export function useLock(): LockView;
 /** What was tried wrong since the last right one, also for the pages in Me that ask for the PIN. */
 export function useTries(): Tries;
+/** For the part in Me. `setGrace` and `turnQuick` change them. */
+export function useQuickOn(): boolean;
+export function useGrace(): Grace;
 /** How long they still have to wait now, in milliseconds. */
 export function waitNow(tries: Tries): number;
 export function readLock(owner: string): Promise<void>;
@@ -422,8 +425,6 @@ export function turnQuick(
   pin: string,
 ): Promise<PinAnswer | { is: "refused" }>;
 export function turnQuick(isOn: false): Promise<void>;
-export function isQuickOn(): Promise<boolean>;
-export function readGrace(): Promise<Grace>;
 export function setGrace(grace: Grace): Promise<void>;
 /** Given to `atSignOut` once, at the end of this file. */
 export function forgetLock(): Promise<void>;
@@ -455,7 +456,7 @@ New:
 | `apps/mobile/src/navigation/Workers.tsx`                                                                                                                                                                                                                                              | The workers, without a picture                                                                      |
 | `apps/mobile/src/screens/lock/LockScreen.tsx`                                                                                                                                                                                                                                         | 5.4 to 5.9                                                                                          |
 | `apps/mobile/src/screens/lock/MakePinScreen.tsx`                                                                                                                                                                                                                                      | 5.1 to 5.3                                                                                          |
-| `apps/mobile/src/screens/lock/ChangePinScreen.tsx`                                                                                                                                                                                                                                    | 5.11                                                                                                |
+| `apps/mobile/src/screens/lock/{ChangePinScreen,QuickOpenScreen}.tsx`                                                                                                                                                                                                                  | 5.11, 5.10                                                                                          |
 | `apps/mobile/src/screens/lock/OpeningTheApp.tsx`                                                                                                                                                                                                                                      | The part in Me, 5.10                                                                                |
 | `apps/mobile/src/screens/lock/{AskPin,ChoosePin,ForgotPin}.tsx`, `quick-words.ts`                                                                                                                                                                                                     | What the pages share: asking for the PIN, choosing one, the way out, and the names of the quick way |
 | `apps/mobile/src/screens/named-sky.tsx`                                                                                                                                                                                                                                               | The sky with the name of the app, taken out of `SignInScreen.tsx`                                   |
@@ -472,7 +473,8 @@ Changed:
 | `src/navigation/RootNavigator.tsx`                                                                                                                                | 3.5                                                                                                           |
 | `src/lib/reminders/KeepReminders.tsx`                                                                                                                             | Split into `PlansReminders` and `OpensReminder`                                                               |
 | `src/screens/me/SecurityScreen.tsx`                                                                                                                               | `OpeningTheApp` at its top, and `useErrand` for setup and new codes                                           |
-| `src/features/me.ts`                                                                                                                                              | `security` gets `about: "phone.lock.me.about"`, and `more` gets `ChangePin`                                   |
+| `src/features/me.ts`                                                                                                                                              | `security` gets `about: "phone.lock.me.about"`, and `more` gets `ChangePin` and `QuickOpen`                   |
+| `src/features/index.ts`                                                                                                                                           | A feature with an `about` of its own shows it on its row                                                      |
 | `src/lib/me/fresh-auth.tsx`                                                                                                                                       | `useErrand` while it asks                                                                                     |
 | `src/records/picked.ts`, `src/lib/reminders/phone.ts`, `src/lib/native-health.{ios,android}.ts`, `src/screens/me/EmergencyCodeScreen.tsx`                         | `errand(…)` around what opens something                                                                       |
 | `src/screens/SignOutButton.tsx`                                                                                                                                   | Its asking becomes `useSignOut()`, which "Forgot your PIN?" uses too                                          |
@@ -634,7 +636,7 @@ The line says: "Face ID changed on this phone, so enter your PIN. You can turn i
 
 ### 5.10 In Me
 
-Me, "Sign-in security" is the right page, because it is the only one about getting in. Its row gets the note "Your PIN, and a second step for signing in". The part stands at the top of the page, above the second step. It asks no server, so it is also there without a connection. It is not there while the page shows codes or asks for one.
+Me, "Sign-in security" is the right page, because it is the only one about getting in. Its row gets the note "Your PIN, and a second step for signing in". The part stands at the top of the page, above the second step. It asks no server, so it is also there without a connection. It is not there while the page shows codes or asks for one, and not while the page doesn't know how a change of the second step went: then it says only that. What became of a change, such as "The second step is on now", stands above both parts, or nobody would see it.
 
 ```
 │  Opening {app}               │  h2
@@ -654,7 +656,7 @@ Me, "Sign-in security" is the right page, because it is the only one about getti
 │  closed.                     │
 ```
 
-- Turning the quick way on leads to a page with the pad first, "Enter your PIN", and then the phone asks. Off works at once.
+- Turning the quick way on leads to a page of its own, `QuickOpen`, with the pad first, "Enter your PIN", and then the phone asks. Off works at once.
 - No quick way: no switch, but the line "To open {app} with your face or fingerprint, set that up in the settings of your phone, and allow {app} to use it."
 - There is no row to turn the lock off, and the page doesn't explain that.
 - A new grace time counts at once. If it can't be kept, the old one stays chosen and the page says "We couldn't change this. Try again."

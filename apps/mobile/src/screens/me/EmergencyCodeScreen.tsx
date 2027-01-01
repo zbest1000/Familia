@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { AccessibilityInfo, Share, StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
+import { errand } from "../../lib/lock/away";
 import { useDates } from "../../lib/me/dates";
 import { useFreshAuth } from "../../lib/me/fresh-auth";
 import { useLoad } from "../../lib/use-load";
@@ -254,7 +255,7 @@ function NewCode({ url }: { url: string }) {
   async function onShare() {
     setProblem(null);
     try {
-      await Share.share({ message: url });
+      await errand(() => Share.share({ message: url }));
     } catch {
       setProblem(t("en", "phone.card.shareFailed"));
     }

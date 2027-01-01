@@ -17,7 +17,8 @@ const { permissions, package: name } = APP.expo.android;
 export const BROUGHT = {
   "android.permission.INTERNET": "The app talks to our API",
   "android.permission.VIBRATE": "A reminder can shake the phone (expo-notifications)",
-  "android.permission.USE_BIOMETRIC": "Unlocking with a finger or a face",
+  "android.permission.USE_BIOMETRIC":
+    "To open the app. The finger or the face stays with the phone, and the app never gets it",
   "android.permission.USE_FINGERPRINT": "The same on older phones",
   "android.permission.ACCESS_NETWORK_STATE":
     "Whether there is a connection (React Native, and androidx.work)",

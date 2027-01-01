@@ -15,6 +15,7 @@ import {
 import { Platform } from "react-native";
 
 import { onAuthChange } from "../lib/api";
+import { errand } from "../lib/lock/away";
 
 import { cleanImage, typeOfImage } from "./clean-image";
 
@@ -62,8 +63,10 @@ export const hasCamera = (): boolean => Platform.OS !== "android" || Number(Plat
 /** Lets them take a photo or choose a file. "nothing": they went back without one. */
 export async function pick(way: Way): Promise<Answer> {
   const mine = turn;
-  if (way === "camera" && !(await requestCameraPermissionsAsync()).granted) return "noCamera";
-  const file = way === "files" ? await chooseFile() : await chooseImage(way);
+  // Coming back from there asks for no PIN, if it didn't take long.
+  const mayOpen = way !== "camera" || (await errand(requestCameraPermissionsAsync)).granted;
+  if (!mayOpen) return "noCamera";
+  const file = await errand(() => (way === "files" ? chooseFile() : chooseImage(way)));
   if (!file) return "nothing";
   try {
     const answer = await lookAt(file, () => mine !== turn);

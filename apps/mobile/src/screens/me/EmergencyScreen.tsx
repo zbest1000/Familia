@@ -299,6 +299,7 @@ function OnThisPhone({
               </View>
             </IntoView>
             <Text>{t("en", "emergency.device.upToDate")}</Text>
+            <Text>{t("en", "phone.lock.card.noPin")}</Text>
           </>
         ) : (
           <>
@@ -309,6 +310,7 @@ function OnThisPhone({
             ) : null}
             <Text>{t("en", "phone.card.about")}</Text>
             <Text>{t("en", "emergency.device.warning")}</Text>
+            <Text>{t("en", "phone.lock.card.noPin")}</Text>
           </>
         )}
         <Text variant="bodySmall" emphasis="secondary">

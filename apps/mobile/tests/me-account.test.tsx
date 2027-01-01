@@ -444,10 +444,12 @@ describe("the second sign-in step", () => {
         .map(({ props }) => props.children);
     api.secondStepStatus.mockResolvedValue(OFF);
     await show(<SecurityScreen />, DETAILS);
-    expect(titles().slice(0, 2)).toEqual([t("en", "me.security"), "The second step is off"]);
+    // The PIN of this phone stands first: see lock-me.test.tsx.
+    const first = [t("en", "me.security"), t("en", "phone.lock.me.title")];
+    expect(titles().slice(0, 3)).toEqual([...first, "The second step is off"]);
     api.secondStepStatus.mockResolvedValue(ON);
     await show(<SecurityScreen />, DETAILS);
-    expect(titles()).toEqual([t("en", "me.security"), "The second step is on"]);
+    expect(titles()).toEqual([...first, "The second step is on"]);
     expect(words()).toContain("The second step is on\nSince 2 January 2026\n");
   });
 

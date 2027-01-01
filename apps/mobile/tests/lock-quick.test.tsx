@@ -6,21 +6,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { forgetAll } from "../src/lib/at-sign-out";
 import { onErrand } from "../src/lib/lock/away";
-import { NO_TRIES, readPin, readTries, writeTries } from "../src/lib/lock/kept";
+import { NO_TRIES, readGrace, readPin, readTries, writeTries } from "../src/lib/lock/kept";
 import {
   changePin,
   confirmPin,
   forgetLock,
-  isQuickOn,
   makePin,
-  readGrace,
   readLock,
   setGrace,
   tryPin,
   tryQuick,
   turnQuick,
+  useGrace,
   useLock,
   useLockWatch,
+  useQuickOn,
   type LockView,
 } from "../src/lib/lock/lock";
 import { canQuick } from "../src/lib/lock/quick";
@@ -63,9 +63,13 @@ const PIN = "402817";
 const OTHER = "135790";
 
 let view: LockView;
+/** As the pages in Me see them. */
+let inMe: { isQuick: boolean; grace: number };
+const isQuickOn = () => inMe.isQuick;
 let page: ReactTestRenderer;
 function Watch() {
   view = useLock();
+  inMe = { isQuick: useQuickOn(), grace: useGrace() };
   useLockWatch();
   return null;
 }
@@ -401,7 +405,7 @@ describe("the quick way", () => {
     await withPin();
     expect(await doing(() => turnQuick(true, OTHER))).toMatchObject({ is: "wrong" });
     expect(faces.asked).toBe(0);
-    expect(await isQuickOn()).toBe(false);
+    expect(isQuickOn()).toBe(false);
     expect(kept.has(SECRET)).toBe(false);
   });
 
@@ -413,7 +417,7 @@ describe("the quick way", () => {
       asksToKeep.is = isAndroid;
       expect(await doing(() => turnQuick(true, PIN))).toEqual({ is: "refused" });
       expect(kept.has(SECRET)).toBe(false);
-      expect(await isQuickOn()).toBe(false);
+      expect(isQuickOn()).toBe(false);
     }
   });
 
@@ -425,9 +429,9 @@ describe("the quick way", () => {
       faces.asked = 0;
       expect(await doing(() => turnQuick(true, PIN))).toEqual({ is: "right" });
       expect(faces.asked).toBe(1);
-      expect(await isQuickOn()).toBe(true);
+      expect(isQuickOn()).toBe(true);
       await doing(() => turnQuick(false));
-      expect(await isQuickOn()).toBe(false);
+      expect(isQuickOn()).toBe(false);
       expect(kept.has(SECRET)).toBe(false);
     }
   });
@@ -470,11 +474,13 @@ describe("leaving and coming back", () => {
   it("goes by what they chose, at once and after a start", async () => {
     await withPin();
     expect(await readGrace()).toBe(60_000);
+    expect(inMe.grace).toBe(60_000);
     await doing(() => setGrace(300_000));
     await away(299_999);
     expect(view.is).toBe("open");
     await doing(() => setGrace(0));
     expect(await readGrace()).toBe(0);
+    expect(inMe.grace).toBe(0);
     await away(0);
     expect(view.is).toBe("locked");
     await start();
