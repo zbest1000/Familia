@@ -32,7 +32,7 @@ upload 10 s, Ruby + CocoaPods 10 s, pod install 71 s, xcodebuild 6 min, simulato
     ./m sh 'cd ~/f; nohup bash build.sh >/dev/null 2>&1 &'      # look at ~/f/steps.log until "done"
     ./m get $H/f/app.zip familia-sim.zip
 
-The restored Ruby archive itself was not tried on a second Mac. If it fails:
+The Ruby archive works on a second Mac too. If it ever fails:
 `curl -fsSL https://github.com/Homebrew/homebrew-portable-ruby/releases/download/3.4.5/portable-ruby-3.4.5.arm64_big_sur.bottle.tar.gz | tar xz -C ruby --strip-components=2`, then `gem install cocoapods -N` (8 s).
 
 ## A new commit: make tree.txz and js.tgz again (here, on Linux)
@@ -56,3 +56,37 @@ The restored Ruby archive itself was not tried on a second Mac. If it fails:
 - Day sky: `SIMCTL_CHILD_TZ=Pacific/Honolulu xcrun simctl launch booted com.familia.app`. Large text: `simctl ui booted content_size accessibility-extra-large`.
 - "Can't reach the server": `pkill -STOP -f dist/main.js`, and `-CONT` to go on.
 - Sign-in code: `grep -F 'purpose=signin code=' ~/rig/log/api.log | tail -1`.
+
+## Widgets, watch and Siri (2027-01-01)
+
+One lease of 28 minutes, 28 credits. Made-up data only. Xcode 26.2, iOS 26.0 and watchOS 26.2 Simulators.
+
+Seen to work:
+
+- `swift test --package-path apps/mobile`: 104 tests pass, in seconds. It needs no pods and no Simulator, so do it first.
+- The scheme FAMILIA builds with the widgets, the watch app and the watch face inside it.
+- The system's widget gallery offers the widgets. The dose widget on the home screen showed the times from the shared folder, and changed when they changed.
+- The Shortcuts app lists the three shortcuts. "Log a dose", signed out, says "Open FAMILIA and sign in first."
+- The watch app starts in the watch Simulator and asks to sign in on the phone.
+
+Not seen yet: a dose saved by Siri's shortcut, Siri by voice, the lock screen, StandBy, the watch face on a real face, the phone and the watch talking
+to each other, a press on a widget, and anything on a real phone or watch.
+
+How:
+
+- **The Mac has no watchOS Simulator, and without it Xcode refuses the whole scheme** (exit 70, "watchOS 26.2 must be installed").
+  Start this as the first thing: `xcodebuild -downloadPlatform watchOS -architectureVariant arm64` (3.9 GB of the lease's 10 GB, about 7 minutes, no sudo).
+- Build with `-destination 'generic/platform=iOS Simulator'` and **no `-sdk`**: the watch parts need their own.
+- While Xcode works, run no Simulator. With an iPhone and a watch started, the build stood still for 6 minutes; `simctl shutdown all` set it free.
+  On its own, `pod install` took 3 minutes and the build about 8, that wait included.
+- `swiftc -typecheck` of one target's files, with the SDK of that target, finds mistakes in seconds.
+- Pictures of every state: a small app of the same view files, in which the keys that only WidgetKit can set (`widgetFamily`, rendering mode) are swapped
+  for keys of its own. 760 pictures in a minute. They aren't drawn by WidgetKit: the lock screen's tint and its one line of text look different there.
+- To fill a real widget without signing in: put the built FamiliaWidgets.appex into a small app with the ID com.familia.app that writes `glance.json` into the App Group.
+  Sign that app with `codesign -f -s -` and **no `--entitlements`**: the Simulator refuses to start an app signed by hand with them.
+  It reads them from the program itself (linker flag `-sectcreate __TEXT __entitlements file.plist`).
+- The Shortcuts app shows the app's shortcuts only after the app was installed fresh and opened once.
+- Leave 2 minutes for the last pictures: a tap in the Simulator takes 1 to 5 seconds.
+
+What the pictures showed, now fixed: the time of a saved check-in was tiny, because the sky took its room; and with very large letters the edge
+of the lock screen's circle cut the time.
