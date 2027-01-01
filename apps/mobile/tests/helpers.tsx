@@ -124,8 +124,11 @@ function textOf(node: Node | Node[] | null | undefined): string {
   if (typeof node === "string") return node;
   if (node.type === "ScreenView" && node.props.isCovered) return "";
   if (node.type === "HeaderBar" && !node.props.title) return "";
+  const children = (node.children ?? []) as Node[];
+  const stray = node.type === "Text" ? undefined : children.find((one) => typeof one === "string");
+  if (stray) throw new Error(`a phone closes the app: words outside a Text: "${String(stray)}"`);
   const title = node.type === "HeaderBar" ? String(node.props.title) : "";
-  return `${title}${textOf(node.children as Node[])}\n`;
+  return `${title}${textOf(children)}\n`;
 }
 /** All that can be read now, one text on each line. Not what is under another screen. */
 export const words = (): string =>

@@ -4,7 +4,9 @@
 import { t } from "@familia/copy";
 import { PLAN_PHOTO_TYPES, PLAN_SIDES, type InsurancePlan, type PlanSide } from "@familia/domain";
 import { MAX_DOCUMENT_BYTES } from "@familia/sdk";
+import { space } from "@familia/tokens";
 import { useEffect, useRef } from "react";
+import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { useDrafts } from "../../lib/drafts";
@@ -120,47 +122,54 @@ export function PlanPhotos({
       <Text variant="bodySmall" emphasis="secondary">
         {t("en", "insurance.photos.hint")}
       </Text>
-      {PLAN_SIDES.map((side) => {
-        const { id, file } = photoOf(form.values, side);
-        const isSaved =
-          id !== null && id === (side === "front" ? plan?.frontPhotoId : plan?.backPhotoId);
-        return (
-          <PickFile
-            key={side}
-            name={side}
-            label={t("en", `insurance.photo.label.${side}`)}
-            ways={["camera", "photos"]}
-            asJpeg
-            problem={form.problemOf(side)}
-            disabled={form.busy}
-            whyNot={whyNot}
-            onPick={(picked) => {
-              // They left, or the app locked, while they were in the camera.
-              if (!isHere.current) return throwAway(picked);
-              set(side, { id: photoOf(form.now(), side).id, file: picked });
-            }}
-          >
-            {file || id ? (
-              <>
-                {file ? (
-                  chosen(file.uri, side)
-                ) : plan && isSaved ? (
-                  saved(plan.id, side)
-                ) : (
-                  <Text>{t("en", "insurance.photo.saved")}</Text>
-                )}
-                <Button
-                  look="quiet"
-                  label={t("en", "insurance.photo.takeOff")}
-                  accessibilityLabel={`${t("en", "insurance.photo.takeOff")} (${t("en", `insurance.photo.${side}`)})`}
-                  disabled={form.busy}
-                  onPress={() => set(side, { id: null, file: null })}
-                />
-              </>
-            ) : null}
-          </PickFile>
-        );
-      })}
+      <View style={styles.sides}>
+        {PLAN_SIDES.map((side) => {
+          const { id, file } = photoOf(form.values, side);
+          const isSaved =
+            id !== null && id === (side === "front" ? plan?.frontPhotoId : plan?.backPhotoId);
+          return (
+            <PickFile
+              key={side}
+              name={side}
+              label={t("en", `insurance.photo.label.${side}`)}
+              ways={["camera", "photos"]}
+              asJpeg
+              problem={form.problemOf(side)}
+              disabled={form.busy}
+              whyNot={whyNot}
+              onPick={(picked) => {
+                // They left, or the app locked, while they were in the camera.
+                if (!isHere.current) return throwAway(picked);
+                set(side, { id: photoOf(form.now(), side).id, file: picked });
+              }}
+            >
+              {file || id ? (
+                <>
+                  {file ? (
+                    chosen(file.uri, side)
+                  ) : plan && isSaved ? (
+                    saved(plan.id, side)
+                  ) : (
+                    <Text>{t("en", "insurance.photo.saved")}</Text>
+                  )}
+                  <Button
+                    look="quiet"
+                    label={t("en", "insurance.photo.takeOff")}
+                    accessibilityLabel={`${t("en", "insurance.photo.takeOff")} (${t("en", `insurance.photo.${side}`)})`}
+                    disabled={form.busy}
+                    onPress={() => set(side, { id: null, file: null })}
+                  />
+                </>
+              ) : null}
+            </PickFile>
+          );
+        })}
+      </View>
     </Part>
   );
 }
+
+const styles = StyleSheet.create({
+  // More than within a side, so that each photo belongs to its own name.
+  sides: { gap: space.s6 },
+});

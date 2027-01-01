@@ -212,7 +212,9 @@ function OtherZone({ zone, onChanged }: { zone: string; onChanged: (all: Reminde
   return (
     <View style={styles.zone}>
       <Note>
-        {`${t("en", "phone.care.zone", { zone })} ${t("en", "reminders.zone.other", { zone: here })}`}
+        <Text>
+          {`${t("en", "phone.care.zone", { zone })} ${t("en", "reminders.zone.other", { zone: here })}`}
+        </Text>
       </Note>
       <Button
         compact

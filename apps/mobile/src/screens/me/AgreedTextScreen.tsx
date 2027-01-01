@@ -33,7 +33,9 @@ export function AgreedTextScreen({
             .join(" ")}
         </Text>
         {agreed && agreed !== version ? (
-          <Note>{t("en", "phone.agree.otherText", { date: date(agreed) })}</Note>
+          <Note>
+            <Text>{t("en", "phone.agree.otherText", { date: date(agreed) })}</Text>
+          </Note>
         ) : null}
         {body.map((paragraph) => (
           <Text key={paragraph}>{paragraph}</Text>
