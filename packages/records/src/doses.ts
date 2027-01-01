@@ -1,4 +1,5 @@
-// What is typed about dose times and refills, and what the API gets of it.
+// What is typed about dose times and refills, and what the API gets of it. `id` of a problem is the
+// field that it is about.
 
 import { t } from "@familia/copy";
 import {
@@ -14,7 +15,7 @@ import {
   typedHours,
 } from "@familia/domain";
 
-import type { FieldProblem } from "@/lib/field";
+import type { FieldProblem } from "./form.js";
 
 export type TimesForm = {
   kind: DoseSchedule["kind"] | "";

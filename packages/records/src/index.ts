@@ -14,6 +14,14 @@ export {
   NO_DOCUMENT,
   readingOf,
 } from "./documents.js";
+export {
+  readRefill,
+  readTimes,
+  type RefillForm,
+  refillFormOf,
+  type TimesForm,
+  timesFormOf,
+} from "./doses.js";
 export { type Choice, type FieldSpec, RECORD_FIELDS } from "./fields.js";
 export {
   carryOver,

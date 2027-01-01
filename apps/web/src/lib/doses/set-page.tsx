@@ -2,6 +2,14 @@
 
 import { type CopyKey, t } from "@familia/copy";
 import { type DayMedication, EVERY_WEEKDAY, MOST_DOSE_TIMES } from "@familia/domain";
+import {
+  readRefill,
+  readTimes,
+  type RefillForm,
+  refillFormOf,
+  type TimesForm,
+  timesFormOf,
+} from "@familia/records";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 import { type FormEvent, type ReactNode, useState } from "react";
@@ -10,14 +18,6 @@ import { flushSync } from "react-dom";
 import { api } from "@/lib/api";
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
-import {
-  readRefill,
-  readTimes,
-  type RefillForm,
-  refillFormOf,
-  type TimesForm,
-  timesFormOf,
-} from "@/lib/doses/form";
 import { useToday } from "@/lib/doses/use-doses";
 import { useSave } from "@/lib/doses/use-save";
 import { refillInWords, scheduleInWords, weekdayInWords, zoneHere } from "@/lib/doses/words";
