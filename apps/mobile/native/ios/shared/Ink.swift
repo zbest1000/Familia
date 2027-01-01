@@ -46,9 +46,6 @@ enum Letters {
 
   var font: Font { sized(1) }
 
-  /// For times: each figure is as wide as any other.
-  func figures(_ scale: CGFloat = 1) -> Font { sized(scale).monospacedDigit() }
-
   /// Smaller than that, for something that must never be cut.
   func sized(_ scale: CGFloat) -> Font {
     switch self {

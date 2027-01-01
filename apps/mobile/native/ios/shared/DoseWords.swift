@@ -260,8 +260,8 @@ struct DayLine: Equatable {
   /// "2 of 4 marked"
   let marked: String
   let places: [Place]
-  /// "Tomorrow, 8:00 AM", once nothing of today is ahead.
-  let after: String?
+  /// The first time of tomorrow, once nothing of today is ahead. It ends the line.
+  let tomorrow: Place?
   let said: String
 
   /// Nil if there is nothing today, or if the time that is shown is still one of yesterday.
@@ -294,14 +294,16 @@ struct DayLine: Equatable {
           ? Words.widgetSaidWaiting(time: name) : Words.widgetSaidTime(time: name, words: words))
     }
 
-    var tomorrow: String?
+    var tomorrow: Place?
     if shown.kind == .tomorrow, let time = shown.time {
-      let at = Words.widgetTomorrowAt(time: clock.time(time.at).text)
+      let name = clock.time(time.at).text
+      let at = Words.widgetTomorrowAt(time: name)
       let count = DoseWords.doses(in: time.open > 0 ? time.open : time.all)
       said.append(Words.widgetSaidTime(time: at, words: count))
-      tomorrow = at
+      tomorrow = Place(
+        name: name, isSeveral: false, words: Words.phoneUiTomorrow, isMarked: false, when: .next)
     }
-    after = tomorrow
+    self.tomorrow = tomorrow
     marked = Words.phoneHomeMarked(count: shown.today.marked, all: shown.today.all)
     self.places = places
     self.said = said.joined(separator: " ")
@@ -314,9 +316,20 @@ struct DayLine: Equatable {
       ? DoseWords.doses(in: time.open) : Words.phoneHomeTimeToMark(count: time.open)
   }
 
-  /// With at most so many places, from 3 on. The first ones that are over become one, and so do the
+  /// With at most so many places, from 3 on, and one of them for tomorrow. The first ones that are over become one, and so do the
   /// last ones if there are still too many. As `placesIn` in src/widgets/dose.ts.
   func places(atMost most: Int) -> [Place] {
+    guard let tomorrow else { return ofToday(atMost: most) }
+    return ofToday(atMost: most - 1) + [tomorrow]
+  }
+  /// The sun stands before this one. Nil if it stands on a time, or if today has nothing ahead.
+  func sun(in places: [Place]) -> Int? {
+    guard tomorrow == nil, let next = places.firstIndex(where: { $0.when != .past }) else {
+      return nil
+    }
+    return places[next].when == .next ? next : nil
+  }
+  private func ofToday(atMost most: Int) -> [Place] {
     if places.count <= most { return places }
     let over = places.firstIndex { $0.when != .past } ?? places.count
     let early = over < 2 ? 0 : min(over, places.count - (most - 1))

@@ -418,7 +418,7 @@ The numbers are contrast ratios.
 
 - **Dark**: the app has no dark mode yet. Widgets follow the phone's setting anyway, on both systems, because a white square on a dark home screen at night is harsh. It needs no new colour.
 - **Tinted, clear and lock-screen looks of iPhone** take our colours away. Everything must still be clear from words and shapes: the sun becomes a ring with a filled centre, always beside the word "Now". The sky of the check-in widget becomes a plain ground.
-- **Letters**: Mona Sans, sizes from the phone design. Times have tabular figures. In a widget the time is `display` (30 / 37, Medium). "AM" and "PM" stand behind it in `value` (16), so "10:30 PM" fits the narrowest small widget. On the lock screen and the watch face, Mona Sans if the system allows it there, otherwise the system's letters **[check]**.
+- **Letters**: Mona Sans, sizes from the phone design. Figures are as wide as the font makes them, as in the app: those of equal width look like code in this font, with a stroke through the zero. In a widget the time is `display` (30 / 37, Medium). "AM" and "PM" stand behind it in `value` (16), so "10:30 PM" fits the narrowest small widget. On the lock screen and the watch face, Mona Sans if the system allows it there, otherwise the system's letters **[check]**.
 - **Edges**: 16 inside. The corners are the system's. No hairline, no shadow, no logo in the corner.
 - **Icons**: lines of 1.75 with round ends, from `Icon.tsx`.
 - **Motion**: none of our own.
@@ -496,9 +496,9 @@ If another time waits than the one that is shown, the last line is "1 waiting to
 - A time that is now has "Now" above its point and its time below, so the sun never stands without its word.
 - More than four times: the earliest past ones become "{count} earlier times" in the first place.
 - A time that waits has an empty point and "Waiting" below it.
-- Done for today: the line with all points filled, "4 of 4 marked", and below it "Tomorrow, 8:00 AM".
+- Done for today: the line with all points filled, "4 of 4 marked". It ends at the first time of tomorrow, an empty point with "8:00 AM" and "Tomorrow" below it. Then there is no sun. The same if something is unmarked and only tomorrow is ahead.
 - The other states use the words of the small one, over the full width.
-- The line goes on to the right edge, and stands at the same height in every state. Only if that has no room does it move.
+- The line goes on to the right edge, and stands at the same height in every state.
 - From the first accessibility text size on, medium uses the small layout.
 
 **Lock screen:**

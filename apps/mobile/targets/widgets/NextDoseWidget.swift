@@ -110,7 +110,7 @@ private struct OneDose: View {
         Text(text).font(Letters.bodySmall.sized(0.5)).minimumScaleFactor(0.5)
           .foregroundStyle(ground.words)
       case .time(let time):
-        Text(time.text).font(lead.figures(layout.scale)).lineLimit(1).minimumScaleFactor(0.2)
+        Text(time.text).font(lead.sized(layout.scale)).lineLimit(1).minimumScaleFactor(0.2)
           .foregroundStyle(ground.words)
       }
       if let note = note(layout) {
@@ -133,7 +133,7 @@ private struct Clock: View {
       below(scale)
       below(scale * 0.8)
       below(scale * 0.6)
-      Text(time.text).font(letters.figures(scale * 0.6)).lineLimit(1).minimumScaleFactor(0.2)
+      Text(time.text).font(letters.sized(scale * 0.6)).lineLimit(1).minimumScaleFactor(0.2)
     }
   }
 
@@ -144,7 +144,7 @@ private struct Clock: View {
     VStack(alignment: .leading, spacing: 0) { parts(scale) }
   }
   @ViewBuilder private func parts(_ scale: CGFloat) -> some View {
-    Text(time.digits).font(letters.figures(scale)).lineLimit(1)
+    Text(time.digits).font(letters.sized(scale)).lineLimit(1)
     if let period = time.period {
       Text(period).font(Letters.value.sized(scale)).lineLimit(1)
     }
@@ -160,10 +160,8 @@ private struct WideDose: View {
   var body: some View {
     if let day = words.day, !letters.isAccessibilitySize {
       ViewThatFits {
-        WholeDay(day: day, most: 4, isSteady: true, ground: ground)
-        WholeDay(day: day, most: 3, isSteady: true, ground: ground)
-        WholeDay(day: day, most: 4, isSteady: false, ground: ground)
-        WholeDay(day: day, most: 3, isSteady: false, ground: ground)
+        WholeDay(day: day, most: 4, ground: ground)
+        WholeDay(day: day, most: 3, ground: ground)
         OneDose(words: words, ground: ground, lead: .display)
       }
     } else {
@@ -175,16 +173,11 @@ private struct WideDose: View {
 private struct WholeDay: View {
   let day: DayLine
   let most: Int
-  /// The line of the day is at the same height in every state: what stands above or below it in
-  /// another state keeps its room.
-  let isSteady: Bool
   let ground: Look.Ground
 
   var body: some View {
     let places = day.places(atMost: most)
-    let next = places.firstIndex { $0.when != .past }
-    // The sun stands on a time that is now, and otherwise before the next one.
-    let between = next.flatMap { places[$0].when == .next ? $0 : nil }
+    let sun = day.sun(in: places)
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .firstTextBaseline, spacing: 0) {
         Text(Words.phoneUiToday).font(Letters.value.font).foregroundStyle(ground.words)
@@ -195,16 +188,12 @@ private struct WholeDay: View {
       Spacer(minLength: 4)
       HStack(alignment: .top, spacing: 0) {
         ForEach(Array(places.enumerated()), id: \.offset) { at, place in
-          if at == between {
-            OnLine(place: nil, hasAbove: isSteady, ground: ground)
+          if at == sun {
+            OnLine(place: nil, hasAbove: false, ground: ground)
           }
           OnLine(
-            place: place, hasAbove: isSteady || places.contains { $0.when == .now }, ground: ground)
+            place: place, hasAbove: places.contains { $0.when == .now }, ground: ground)
         }
-      }
-      if isSteady || day.after != nil {
-        Text(day.after ?? " ").font(Letters.bodySmall.font).foregroundStyle(ground.words)
-          .lineLimit(1).padding(.top, 4)
       }
     }
     .says(day.said)
@@ -290,7 +279,7 @@ private struct DoseInCircle: View {
           } else {
             Icon(IconLines.clock, size: 16)
           }
-          Text(time.digits).font(Letters.value.figures())
+          Text(time.digits).font(Letters.value.font)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.5)
@@ -310,7 +299,10 @@ private struct LineAboveClock: View {
   var body: some View {
     ViewThatFits {
       Text(words.line)
-      if case .time(let time) = words.lead { Text(time.text) }
+      // Alone it would be taken for a time of today that is still open.
+      if case .time(let time) = words.lead, !words.isOfAnotherDay, !words.isWaiting {
+        Text(time.text)
+      }
     }
     .accessibilityLabel(words.said)
   }

@@ -103,7 +103,10 @@ private struct InLine: View {
   var body: some View {
     ViewThatFits {
       Text(words.line)
-      if case .time(let time) = words.lead { Text(time.text) }
+      // Alone it would be taken for a time of today that is still open.
+      if case .time(let time) = words.lead, !words.isOfAnotherDay, !words.isWaiting {
+        Text(time.text)
+      }
     }
   }
 }
@@ -123,7 +126,7 @@ private struct InCircle: View {
           } else {
             Icon(IconLines.clock, size: 13)
           }
-          Text(time.digits).font(Letters.value.figures())
+          Text(time.digits).font(Letters.value.font)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.5)
@@ -146,7 +149,7 @@ private struct InCorner: View {
   var body: some View {
     if case .time(let time) = words.lead {
       Text(time.digits)
-        .font(Letters.h2.figures())
+        .font(Letters.h2.font)
         .lineLimit(1)
         .minimumScaleFactor(0.5)
         .foregroundStyle(words.isNow ? Look.sun : Look.Ground.dark.words)
@@ -183,7 +186,7 @@ private struct InRectangle: View {
       }
       switch words.lead {
       case .words(let text): Text(text).font(Letters.bodySmall.sized(layout.scale))
-      case .time(let time): Text(time.text).font(Letters.h2.figures(layout.scale)).lineLimit(1)
+      case .time(let time): Text(time.text).font(Letters.h2.sized(layout.scale)).lineLimit(1)
       }
       if let note = note(layout) {
         Text(note).font(Letters.bodySmall.sized(layout.scale)).lineLimit(1)

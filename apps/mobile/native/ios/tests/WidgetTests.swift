@@ -271,7 +271,8 @@ final class TheLineOfTheDay: XCTestCase {
     XCTAssertEqual(
       seen(line.places), ["* \(eight) 2 marked", "o \(one) 1 dose", "o \(nine) 1 dose"])
     XCTAssertEqual(line.places.map(\.when), [.past, .next, .next])
-    XCTAssertNil(line.after)
+    XCTAssertNil(line.tomorrow)
+    XCTAssertEqual(line.sun(in: line.places(atMost: 4)), 1)
     XCTAssertEqual(
       line.said,
       "Today, 2 of 4 marked. \(eight), 2 marked. Now. \(one), 1 dose. \(nine), 1 dose.")
@@ -293,11 +294,14 @@ final class TheLineOfTheDay: XCTestCase {
     )
   }
 
-  func testDoneForTodayHasTomorrowBelow() throws {
+  func testDoneForTodayEndsWithTomorrow() throws {
     let all = [("08:00", 2, 0), ("13:00", 2, 0), ("2027-01-05T08:00", 1, 1)]
     let line = try XCTUnwrap(Made.says(all, at: "14:30").day)
     XCTAssertEqual(line.marked, "4 of 4 marked")
-    XCTAssertEqual(line.after, "Tomorrow, \(eight)")
+    XCTAssertEqual(
+      seen(line.places(atMost: 4)),
+      ["* \(eight) 2 marked", "* \(one) 2 marked", "o \(eight) Tomorrow"])
+    XCTAssertNil(line.sun(in: line.places(atMost: 4)))
     XCTAssertTrue(line.said.hasSuffix("Tomorrow, \(eight), 1 dose."))
     XCTAssertFalse(line.said.contains("Now."))
   }
@@ -323,6 +327,11 @@ final class TheLineOfTheDay: XCTestCase {
         "o \(one) 1 to mark",
       ])
     XCTAssertEqual(line.places(atMost: 8), line.places)
+    let over = (6..<14).map { (String(format: "%02d:00", $0), 1, 0) } + [("2027-01-05T08:00", 1, 1)]
+    let done = try XCTUnwrap(Made.says(over, at: "20:00").day)
+    XCTAssertEqual(
+      seen(done.places(atMost: 3)),
+      ["* 7 earlier times", "* \(one) 1 marked", "o \(eight) Tomorrow"])
   }
 
   func testADayWithoutTimesHasNone() {
