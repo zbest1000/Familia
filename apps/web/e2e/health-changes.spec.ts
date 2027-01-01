@@ -194,7 +194,7 @@ test.describe("organs that were suggested", () => {
     await signUp(page, email);
     await open(page, 1);
     const organs = organsOf(page);
-    await expect(button(organs, "Tick what usually fits")).toHaveCount(0);
+    await expect(button(organs, "Choose what usually fits")).toHaveCount(0);
     await page.getByLabel("Male", { exact: true }).check();
     await organs.getByLabel("Prostate").uncheck();
     await press(page, "Continue");
@@ -209,9 +209,9 @@ test.describe("organs that were suggested", () => {
     expect(Object.keys(await answersOf(email))).toEqual(["weightKg"]);
 
     await open(page, 1);
-    await button(organs, "Tick what usually fits").click();
+    await button(organs, "Choose what usually fits").click();
     expect(await tickedIn(organs)).toEqual(["Prostate"]);
-    await expect(button(organs, "Tick what usually fits")).toHaveCount(0);
+    await expect(button(organs, "Choose what usually fits")).toHaveCount(0);
     await expect(organs.getByLabel("Cervix")).toBeFocused();
     expect(Object.keys(await answersOf(email))).toEqual(["weightKg"]);
     await press(page, "Continue");
@@ -302,7 +302,7 @@ test("another sex at birth leaves the organs, says so, and offers what fits", as
   await at(page, 2);
   await open(page, 1);
   await page.getByLabel("Male", { exact: true }).check();
-  await button(organs, "Tick what usually fits").click();
+  await button(organs, "Choose what usually fits").click();
   expect(await tickedIn(organs)).toEqual(["Prostate"]);
   await expect(organs.getByRole("status")).toBeEmpty();
   await expect(organs.getByLabel("Cervix")).toBeFocused();

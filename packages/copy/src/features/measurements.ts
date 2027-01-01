@@ -31,7 +31,7 @@ export const measurements = {
   "measurements.bmi.about":
     "BMI stands for body mass index. We work it out from each weight and the height in your health answers, {height}.",
   "measurements.bmi.noHeight": "To see the BMI beside each weight, add your height.",
-  "measurements.bmi.addHeight": "Go to your health answers",
+  "measurements.bmi.addHeight": "Go to your health questions",
   "measurements.bmi.failed": "We couldn't load your height, so there's no BMI here now.",
 
   "measurements.list": "Newest first",

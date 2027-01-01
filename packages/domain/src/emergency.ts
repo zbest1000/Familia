@@ -189,6 +189,12 @@ export const EmergencyCardInput = z.strictObject({
 });
 export type EmergencyCardInput = z.infer<typeof EmergencyCardInput>;
 
+/**
+ * Said only of a record that a doctor wrote through a visit share: see `isFromClinician`. Older
+ * copies of a card don't have it.
+ */
+type Origin = { fromClinician?: true };
+
 /** A current record of the person, which can go on the card. */
 export type EmergencyCandidate = {
   kind: EmergencyItemKind;
@@ -198,7 +204,7 @@ export type EmergencyCandidate = {
   status: string;
   isSensitive: boolean;
   createdAt: string;
-};
+} & Origin;
 
 /**
  * Current records that came from elsewhere and that the person has not checked. None of them can
@@ -212,13 +218,13 @@ export type EmergencyView = {
   /** Such as "1985-05-01". */
   birthDate: string | null;
   bloodType: string | null;
-  allergies: {
+  allergies: ({
     name: string;
     reaction: string | null;
     severity: string | null;
     status: string;
-  }[];
-  medications: {
+  } & Origin)[];
+  medications: ({
     name: string;
     doseText: string | null;
     doseValue: number | null;
@@ -226,8 +232,8 @@ export type EmergencyView = {
     route: string | null;
     frequency: string | null;
     status: string;
-  }[];
-  conditions: { name: string; status: string }[];
+  } & Origin)[];
+  conditions: ({ name: string; status: string } & Origin)[];
   contacts: EmergencyContact[];
   /** The one that the person lives in. It gives the emergency number. */
   country: string | null;

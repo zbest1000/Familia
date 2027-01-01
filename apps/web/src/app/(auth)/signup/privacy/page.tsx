@@ -91,6 +91,8 @@ async function whyNot(err: unknown, email: string): Promise<Ended | "unknown" | 
       return { why: "replaced", email };
     case "adults_only":
       return { why: "adults_only" };
+    case "too_young":
+      return { why: "too_young" };
     case "country_closed":
       return { why: "country_closed" };
     case "account_exists":

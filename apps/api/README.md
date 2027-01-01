@@ -6,7 +6,7 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | `/auth/*`                                                                                     | sign-up and sign-in codes, the second step, phone tokens, signed-in devices |
 | `/web/auth/*`                                                                                 | the website's sign-up and session cookies                                   |
-| `/users/me`                                                                                   | the signed-in person, and `familyEnabled`                                   |
+| `/users/me`                                                                                   | the signed-in person, `familyEnabled` and `testersOnly`                     |
 | `/account`, `/account/setup`, `/account/consents`                                             | finishing and changing an account, and agreeing to our texts                |
 | `/account/sensitive-notice`                                                                   | `DELETE`: the person has seen that records were marked as sensitive         |
 | `/health/conditions`, `/medications`, `/allergies`, `/immunizations`, `/visits`, `/check-ins` | health records                                                              |
@@ -22,10 +22,13 @@ The backend API: NestJS, Prisma, Postgres, Redis and BullMQ.
 | `/connections/*`                                                                              | connecting other health systems, bringing in records and checking them      |
 | `/audit`                                                                                      | the person's activity log                                                   |
 | `/checkups`, `/checkups/choices`, `/checkups/done`                                            | which checkups are due, why, and when each was done                         |
-| `/wearables/*`                                                                                | wearable samples. No app sends any yet.                                     |
+| `/wearables/*`                                                                                | what a phone brings in from its health app, and deleting all of it          |
 | `/family/*`                                                                                   | relatives, private notes, alerts. Not with `FAMILY_ENABLED=0`.              |
 | `/families/*`, `/blocks`, `/notices`                                                          | families, their people, blocks, news about them. Likewise.                  |
+| `/sharing/*`                                                                                  | what people share of their health records with family. Likewise.            |
 | `/weeks/*`                                                                                    | a pregnancy that a person follows, and its daily check-ins                  |
+| `/reminders`, `/reminders/plan`, `/reminders/automatic`, `/reminders/settings`                | what to remind a person of, and when it is due next                         |
+| `/guardians/*`                                                                                | teen accounts: a teen's link, a guardian's confirmation, both sides' view   |
 | `/health/live`, `/health/ready`, `/health/startup`                                            | checks for the platform                                                     |
 
 Not built: export of all data (also as FHIR), a way in the app to delete an account, push notifications. FHIR records come in only from a connected health system, and none is registered yet: see [Connected health systems](#connected-health-systems).
@@ -33,6 +36,18 @@ Not built: export of all data (also as FHIR), a way in the app to delete an acco
 ## Family features
 
 `AppModule.forEnvironment()` adds `FamilyModule` unless `FAMILY_ENABLED` is 0. Off, its routes get the same 404 as any unknown route, signed in or not. Put anything new for families in that module, so that the setting covers it. Nothing is deleted while it is off. `ConsentService` finds no grants yet, so nobody can read another person's records either way. When it does, it must ignore them while the setting is off. Set it to the same value for the web server and the notifier, and restart all three.
+
+## Sharing records with family
+
+By choice, and nothing by default. `src/family/sharing.service.ts` calls the functions in `20261231264100_family_sharing`. The tables `SharingChoice`, `SharingIncluded` and `SharingItem` have no grants, so nothing else can read or write them.
+
+- **Kinds.** Only those in `SHARED_KINDS` (`@familia/domain`), and a CHECK in the database has the same list. The period calendar, pregnancies, documents and health answers are not in it. For a new kind, add it to both lists, to `app.shared_records()` and to the activity log.
+- **Who counts.** `app.sharing_between()` alone decides. A choice for one person counts instead of those for the families, also if it is empty. A choice for a family is for the members whom the page named (`SharingIncluded`), so someone who joins later, or comes back, sees nothing yet.
+- **Sensitive records** are never part of a kind. `SharingItem` has those chosen one by one, for one person. One that is deleted, made standard or no longer current leaves the choice (`end_item_sharing`), so if it is sensitive or current again, it is hidden until they choose it anew. `app.can_be_shared()` is the one rule for what is current.
+- **Notes**, and the reasons for visits and medications, only if the person chose notes too. The reader is not told that something was left out.
+- **Ending.** A block, or no family in common any more, deletes what the two shared, in both directions (`app.revoke_between`). Nobody is told, and nothing brings it back.
+- **Reading.** `app.read_shared()` gives one kind, only what is current and checked, without IDs, and writes `sharing.viewed` into the owner's log in the same transaction. A stranger, a block, a kind that isn't shared and a person who is gone all get the same 404. `preview` uses the same function for the records, so the owner sees exactly what the other one would. A record that nobody confirmed, or whose status nobody stated, has `marks` that say so (`recordMarks`), and the page shows them. So does one that a doctor wrote through a visit share, also a measurement (`measurementMarks`).
+- Whom and what a request is about is in its body, never in its address.
 
 ## Settings
 
@@ -55,10 +70,12 @@ Not built: export of all data (also as FHIR), a way in the app to delete an acco
 | **`S3_REGION`**, **`S3_BUCKET`**                     | outside production, a local folder: `LOCAL_STORAGE_ROOT` or `./tmp/uploads`    |
 | `S3_ENDPOINT`                                        | Amazon S3. Only for another service like it.                                   |
 | `OCR_QUEUE_NAME`                                     | `ocr-extraction`                                                               |
+| `REMINDER_QUEUE_NAME`                                | `reminders`                                                                    |
 | `FAMILY_ENABLED`                                     | on                                                                             |
 | **`SUPPORT_EMAIL`**                                  | The address that people write to for help.                                     |
 | `OPEN_COUNTRIES`                                     | `US`. The countries where people can sign up, such as `US,DE`.                 |
 | `CONNECT_SYSTEMS`, `CONNECT_<ID>_*`                  | none. See `docs/connecting-health-systems.md`.                                 |
+| `GOOGLE_WALLET_*`, `APPLE_WALLET_*`                  | none. See `docs/wallet-cards.md`.                                              |
 | `TESTERS_ONLY`                                       | off. On, this is a test version, and production starts with draft legal texts. |
 | `LOG_LEVEL`                                          | `info`                                                                         |
 | `MIGRATION_DATABASE_URL`                             | Migrations and tests only.                                                     |
@@ -90,7 +107,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
   2. One person's families, and the alerts they send (`app.lock_person`). Agreeing to a proposed family locks both people's, in the order of their IDs.
   3. `Family` rows, in the order of their IDs.
   4. Pairs of people (`app.lock_two_people`), in the order of their IDs.
-  5. The health record that changes, and after it the person's own `Profile` row, for what may not stand beside what in the health answers. The trigger on the records takes that one itself.
+  5. The ID of a late action (`rememberAction`), and then the health record that changes, and after it the person's own `Profile` row, for what may not stand beside what in the health answers. The trigger on the records takes that one itself.
 
   The functions for families take 2 to 4 themselves. So a transaction calls at most one of those that change something, or several for the same family, and locks no pair before it. A transaction that withdraws a consent or restricts an account then calls `app.leave_all_families()`: an approval at the same moment does not see the withdrawal, and this waits for it.
 
@@ -108,13 +125,18 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - A web session ends 30 days after its last use. The API decides that. The cookie has the same 30 days and is sent again at each renewal, at most every 5 minutes.
 - `AuthGuard` runs `CsrfGuard` for every change made with the cookie: it needs `X-Requested-With: familia` and an `Origin` from `WEB_ORIGINS`. A route that takes the cookie without `AuthGuard` must use `CsrfGuard` itself.
 - With the cookie, `AuthGuard` also needs `X-Familia-Person`, the ID of the person that the page was opened for. Without it the answer is 400 `person_required`, and with someone else's 409 `other_person`, before anything else happens. Only `GET /users/me` works without it, marked with `@PersonMayBeUnknown()`. A test goes through all routes.
-- `AuthGuard` then refuses an account that is not ready with 403 `account_not_ready` and its `state`: `restricted`, `needs_details` (no birth date or country), `consent_withdrawn` or `needs_consent`. `src/account/account-state.ts` decides, from what is read together with the session. A route is refused unless it, or its controller, says `@AllowUnfinished()` and `tests/account-state.test.ts` lists it. Only sign-in, sign-out, devices, `GET /users/me`, `POST /account/setup` and the agreements do.
+- `AuthGuard` then refuses an account that is not ready with 403 `account_not_ready` and its `state`: `restricted`, `needs_details` (no birth date or country), `consent_withdrawn`, `needs_consent` or `needs_guardian`. `src/account/account-state.ts` decides, from what is read together with the session. A route is refused unless it, or its controller, says `@AllowUnfinished()` and `tests/account-state.test.ts` lists it. Only sign-in, sign-out, devices, `GET /users/me`, `POST /account/setup`, the agreements and the teen's side of `/guardians` do.
 - Only `app.restrict_my_account(reason)` sets `User.restrictedReason`. The app's database role can't change that column, so it can't lift a restriction. A new column on `User` needs its own `GRANT UPDATE (column)`.
 - `app.account_state()` says the same in the database, for the document worker, the sweep and messages about alerts. `tests/account-state.test.ts` compares the two in every combination. The versions of the legal texts that count come from `countingVersions()` in `@familia/copy` only.
 - Agreements to our legal texts are in `ConsentRecord`. Only `app.accept_consent()` and `app.withdraw_consent()` write it, for the current user. On the sign-in connection, set `app.current_user_id` first, in the same transaction. They take any version, so call `requireNewest()` before them. `family_name_age` is saved only when someone creates a family, asks to join one or agrees to a proposed one, in the same transaction. `DELETE /account/consents/family_name_age` withdraws it, also while family features are off. Withdrawing it or `health_data`, and a restriction, leave all families.
 - Someone signs up in the browser in two steps. `POST /web/auth/signup/confirm` takes the emailed code and sets the `__Host-signup` cookie for 30 minutes. Only its hash is stored, as an `AuthChallenge` with the purpose `signup_confirmed`. `POST /web/auth/signup/complete` takes the address that the page shows, the details and agreements, and makes the account, its profile, the agreements, the audit entries and the first session in one transaction. Until then there is no account. If the cookie is for another address, because another tab confirmed one, the answer is 409 `signup_replaced`, and that sign-up stays as it is.
 - Someone who is under 18 or in a country that is not open gets 403 `adults_only` or `country_closed`. Nothing they entered is kept, and they need a new code to try again. Delete all confirmations of that address, and never set their `consumedAt`: that would allow one more wrong guess. In `POST /account/setup`, the same people get a `restrictedReason`, and their birth date is removed.
 - The country is checked once. Someone who moves later keeps their account, and their units.
+- Teen accounts (`src/guardian`). Someone from 13 to 17 signs up like anyone else, and their account is `needs_guardian` until an adult with a finished account confirms it with the link that the teen made. The ages, the countries and what is off for teens are in `teen.ts` of `@familia/domain`, and nowhere else. Until a lawyer has looked at them, teens can sign up only with `TESTERS_ONLY=1`. The migration `teen_accounts` checks both sides again, with the same ages.
+- A guardian sees a teen's name, age and emergency card, and only the functions of that migration read those. Every opening of the card is in the teen's log. Anything more is what the teen chose to share with them in a family, as with anyone else. `GET /guardians` names those kinds in `shares` (`whatTeenSharesWithGuardian`, which asks `app.my_teen_shares()`), and the guardian reads them with `POST /sharing/read`. Never give a guardian more for being the guardian.
+- When a guardian ends the link, withdraws, is restricted, deletes their account, or turns out to be under 18, the teen's account is `needs_guardian` again, and they get a notice and an email. For what no request did (an account deleted by hand, a birth date corrected by hand), the notice has `emailDue` and the sweep sends the email. On the 18th birthday, in the teen's own time zone, the sweep ends the link, both get a notice, and what they are to each other is saved if neither has said so. If they share no family, one is proposed. While family features are off, `GuardianLink.familyDue` keeps that part for later. The account does not wait for the sweep: its state is worked out from the date of birth each time.
+- A pause does not end memberships: people in the teen's families still see their name and age, and the alerts they got. The teen can leave all families at once with `DELETE /account/consents/family_name_age`, and withdraw `health_data`, also while paused. The website opens `/me/privacy`, `/me/security` and `/me/sessions` for that.
+- What stops an account that is not ready: `AuthGuard` for every request, and the database for everything that saves (`app.lock_my_account_if_ready()`), for emergency cards and for a guardian's view. **Reads are stopped by `AuthGuard` alone**: `UserDbService.read()` and `snapshot()` do not look at the state, for a teen without a guardian as for everyone else. So never let a route that reads health data say `@AllowUnfinished()`.
 - A person's name and birth date are also on their own `Profile`. Change them only through `AccountService`, which locks the person's `User` row first and checks the state itself. `run` can't: two changes of that row would wait for each other.
 - The web server forwards only the routes listed in `apps/web/src/lib/api-proxy.ts`. Add a new route there if the website needs it.
 
@@ -129,7 +151,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - `NODE_ENV` must be `development` or `test` to relax the startup checks. Anything else, or nothing, counts as production, which needs settings for email and S3, `SUPPORT_EMAIL`, legal texts that are not drafts (or `TESTERS_ONLY=1`), `REDIS_URL`, `WEB_ORIGINS`, `FIELD_KEYS`, and a `JWT_SECRET`, `OTP_SECRET` and `WEB_PROXY_SECRET` of at least 32 characters each, all different. See `.env.example`.
 - Store and compare email addresses only as `EmailAddress` (`@familia/domain`) returns them. The database refuses others.
 - After 30 wrong guesses for one address in a day, its codes have 12 characters instead of eight digits. No response may show this.
-- The sweep (`src/sweep`) deletes the rows of `AuthChallenge` once no limit counts them, because they hold addresses, also of people without an account: a confirmed email when its 30 minutes are over, an emailed code after 25 hours, anything else after 8 days. `app.delete_old_codes()` decides that. The sweep runs every 10 minutes, so they go at most that much later. If you make a limit count for longer, change the function too, or people get more guesses. The sweep also deletes the kept names of people who left a family 30 days ago.
+- The sweep (`src/sweep`) deletes the rows of `AuthChallenge` once no limit counts them, because they hold addresses, also of people without an account: a confirmed email when its 30 minutes are over, an emailed code after 25 hours, anything else after 8 days. `app.delete_old_codes()` decides that. The sweep runs every 10 minutes, so they go at most that much later. If you make a limit count for longer, change the function too, or people get more guesses. The sweep also deletes what is kept of actions from a watch or Siri after 30 days, and the kept names of people who left a family 30 days ago.
 - `TRUSTED_PROXY_HOPS` must match the number of proxies in front of the API on the way that phones take. The web server reports its visitors' addresses itself: see `src/common/web-proxy.ts`. Use `requestMeta(req)` for the client's address, never `X-Forwarded-For`.
 - `@RequireFreshAuth()` on a route of a controller with `AuthGuard` needs the person to have proved who they are in the last five minutes. Otherwise it answers 403 `fresh_auth_required`, with `methods` to say how to ask. Use it for anything that hands out a lot of data or changes how someone signs in.
 - With the second step on, the first step returns `{ secondStep: true, challengeId }` and no session. Everything that creates or ends a session, or changes the second step, takes `lockPerson` first. If that takes more than 3 seconds, or no database connection is free, the answer is 503 `try_again`. Do not answer that when the change may have been saved.
@@ -147,6 +169,7 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - A form gives a new record a random `draftId` and sends the same one until it hears that the record is saved. So a lost answer never makes a second copy: the repeat gets the record that is there. If that says something else, nothing is changed: 409 `already_saved`, with the `id` of the saved one. It may be a correction, or another record typed over the first, and only the person knows. The ID is unique for each person, never returned, and ignored in a change.
 - A change can say which version it was made from: `ifUpdatedAt`, the `updatedAt` of the record that the person looked at. If the record was changed since, nothing is saved: 409 `changed_since`, with the record as it is now in `current`. Every change makes `updatedAt` later, so it is exact. A change without `ifUpdatedAt` is always saved, for older clients.
 - A check-in is corrected with the same `ifUpdatedAt`, and keeps `scoredAt`, when it was done. `POST /health/check-ins` with the `draftId` of a saved one is a correction too, by the form that made it, until it is corrected by ID. After that, other answers with that `draftId` change nothing: 409 `already_saved`, with the `id` and, as `current`, the saved check-in. The form may not know of the correction, and only the person knows which one to keep.
+- A check-in from a watch says when it was done: `answeredAt`, only with a `draftId`, and at most 8 days ago. Up to 5 minutes ahead counts as now. Its `draftId` is kept in `LateAction` too (see [Doses](#doses)), so it does not come back after it was deleted: 409 `was_removed`.
 - Lists have the sensitive records last, by when they were added. Among the others, their place in the order of names or dates would hint at what they hide.
 - `DELETE /health/…/:id?permanent=true` removes the row for good. Without `permanent=true` it changes nothing and gets 400 `permanent_required`: older clients used `DELETE` to mark something as over, which is a change of its `status`. The activity log keeps the ID and kind.
 - An end before the start gets 400: `resolved` and `onset` of a condition, `stopDate` and `startDate` of a medication, `endTime` and `startTime` of a visit. So does a date in the future for the `onset` of a condition, or for the `administeredAt` of a vaccine that is `completed`. Only what is known of a date counts, and the day may have begun anywhere on earth. What a source sent is not checked, unless the person changes it.
@@ -193,8 +216,12 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - A dose without a mark is `open` on its day and `not_recorded` after it. Never call it missed: nobody knows. Nothing counts how many were taken.
 - A mark is for a dose that there is, today or before, or for one taken as needed at the moment of the request. Its `draftId` makes a repeat harmless.
 - The refill date is what the person entered, or an estimate from how many there were when they counted. In the estimate each dose counts as taken unless it is marked as skipped.
+- `POST /medication-day/actions` marks all doses of one time that was pressed on a watch or said to Siri: `{ id, at, medicationIds, state, timeZone }`. It can arrive days later, so what is there stays: it only marks doses without a mark, and says for each what became of it (`LateDose` in `@familia/domain`). `timeZone` is where the device was at the press. Here it is required, and one that is unknown gets 400 before anything is remembered. The clock of the device may be up to 5 minutes ahead of ours, so a dose of the next day counts from 11:55 PM on.
+- `LateAction` keeps the `id` of each of these for 30 days, and nothing about what it was. After that the sweep deletes it (`app.delete_old_late_actions()`). A second copy changes nothing and gets what is there now. `rememberAction` comes first in the transaction, so that a copy, or the undo, waits for the first one.
+- `POST /medication-day/actions/undo` with that `id` deletes only the marks with this `actionId`. Whoever changes a mark clears it. `changed` says that nothing was left to undo. If only some of the doses were changed, `removed` is true and `changed` is not: we keep no number of doses, so ask for the doses to see them. An undo that comes before its mark is kept too, and then the mark saves nothing.
+- `GET /medication-day/coming` has the doses with a time from yesterday on, without names, and today and the days after it (`days`, 3 without it, at most 7). There, and only there, a dose of yesterday without a mark is `open` until 4:00 AM (`firstOpenDoseDay`). Asking leaves no entry in the activity log, because a phone does it by itself.
 - Marks are of the daily journal, like check-ins: only the person sees them, and they are not in the doctor packet or in FHIR.
-- Nothing here sends a notification, and nothing checks medications against each other.
+- Nothing here sends a notification: see [Reminders](#reminders). Nothing checks medications against each other.
 
 ## Care team
 
@@ -210,6 +237,55 @@ The `OTEL_*`, `POD_*` and `NODE_NAME` settings for tracing are in the main READM
 - `POST /checkups` and `POST /checkups/done` take a `draftId`. Sent again with the same content, they add nothing. With other content the answer is 409 `already_saved`.
 - Sexual health checkups are only in the list after `PATCH /checkups/choices` with `isOn`. Turned off, their dates are kept.
 - The audit trail gets the same entry for every change, `record.updated` with the kind `checkups`. It never says which checkup it was, or that the choice about sexual health changed.
+
+## Reminders
+
+`src/reminders`, with the rules in `reminders.ts` of `@familia/domain`.
+
+- A person makes reminders to walk, to stand, to drink water, to take a break, or with a text of their own, at set times or every so many minutes between two times. Three automatic ones take their times from the records: `dose`, `checkup` and `visit`. `PATCH /reminders/automatic` turns those on or off.
+- Every change returns the whole list. The audit trail says that a reminder changed, and never which kind it was.
+- Times are what the clock shows, like dose times. For the emails they become moments in the time zone of `ReminderSettings`, which comes from the browser with the first reminder. After that only `PATCH /reminders/settings` changes it. When the clocks change, a time that is skipped comes an hour later, and one that comes twice counts once.
+- The other parts of the API don't know of the reminders: when one is due is worked out from the records each time. So a change of a dose time or a visit needs nothing here.
+- Each checkup that is due or overdue comes once, at 9:00 on the first morning on which it is due, or on the next morning if it is due already. As it stays due, `checkupDays` in `ReminderSettings` keeps on which day each comes. The emails and the plan for the phone save it, for the checkups that are in the plan. The page doesn't. A checkup with a new date comes again, and turning the reminder on, or its email, begins anew.
+
+### Emails
+
+- The only delivery from the server. **Off until the person turns it on for each reminder** (`byEmail`). `PATCH /reminders/settings` with `emails: false` turns all of them off.
+- An email names only the kinds, such as "Time for a dose.". Never put in what the person wrote, a medication, a checkup or a visit: `EmailService.sendReminder` takes kinds and nothing else.
+- Every minute, each API server asks the database whose `lookAt` is over (`src/sweep/reminder-clock.service.ts`, `app.reminders_to_look_at()`) and adds a job for each to the queue `reminders`, at most one for each person. Any API server does the jobs (`ReminderMailService`), because `services/notifier` has neither the database nor email.
+- The job moves `lookedUntil` on in the transaction that says what is due, and sends one email for all of it after that. So nothing is sent twice. **An email that fails is not tried again.**
+- What is late is dropped: after 15 minutes, for a dose after 60, for a checkup or a visit after 12 hours (`LATEST_MINUTES`). Nothing from before a reminder was made, changed or turned on is sent.
+- Without an email service (see `DEV_PRINT_OTP`) nothing is sent. The API doesn't print them.
+
+### For the phone app
+
+An app shows the reminders itself, as local notifications. It asks for what to plan:
+
+```ts
+const plan: ReminderPlan = await api.getReminderPlan({ timeZone: "America/New_York", days: 7 });
+// GET /v1/reminders/plan?timeZone=America/New_York&days=7
+{
+  timeZone: "America/New_York",
+  until: "2027-01-04T15:00:00.000Z",
+  planned: [
+    {
+      id: "0b0e…@2026-12-29T08:00", // the same each time, for the ID of the notification
+      reminderId: "0b0e…",
+      kind: "water", // walk, stand, water, break, own, dose, checkup, visit
+      text: null, // what the person wrote, for `own` only
+      at: "2026-12-29T13:00:00.000Z",
+      local: "2026-12-29T08:00",
+    },
+  ],
+}
+```
+
+- `planned` is in order and has at most 64, which is all that iOS keeps. Nothing else is due before `until`, so ask again before that. `days` is 1 to 14, and 7 without it. `until` is null if no reminder is on.
+- Checkups and visits are few and can be far ahead: `onceDays`, 1 to 365, is for them, and is `days` without it. Up to 20 of the 64 are kept for them, so they can be there for after `until`.
+- Replace all that was planned with the answer. Ask when the app opens, when the time zone of the phone changes, and after any change of a reminder, a dose, a medication, a checkup or a visit.
+- It has every reminder that is on, whether or not it is also emailed. Doses that are marked are not in it. It never says which medicine, checkup or visit it is.
+- `text` can be about the person's health. Show it on a locked phone only if they chose that.
+- Asking leaves no entry in the activity log.
 
 ## Pregnancy
 
@@ -243,7 +319,18 @@ A doctor may decide by it. So it must never look as if there were nothing where 
 - `emergency_cards` has what a person chose (`choice`), and only the IDs of their records. What the card shows is read anew each time, by `app.emergency_card_view` for its person and for a stranger alike. A record that became sensitive stays off until its person adds it again. One that is unchecked can't be chosen, and one that was chosen and has changed at the system that it came from is off until its person has checked it. `toCheck` counts both. The time "last updated" is the later of `updatedAt` (the person saved the card) and `contentChangedAt` (triggers set it when a chosen record, or the name, birth date or country on it, changes or goes). It never goes back.
 - `POST /emergency/open` is public and answers everyone alike. The token comes in the body, never in an address, and we keep only its hash. `app.open_emergency_card` is the only way in: it checks the token and the person's agreements, and writes the opening to their activity in the same step. A token that is wrong, off or replaced always gives the same 404.
 - `UserDbService.asNobody` runs a query without a person, so row-level security shows it nothing. It is for that function.
-- `GET /emergency/shown` is not in the activity log. A device that has a copy asks for it with each page, and that would bury everything else. `POST /emergency/device`, which begins it, is in the log.
+- `src/emergency/wallet` makes the cards for Google Wallet and Apple Wallet, only with the settings in `docs/wallet-cards.md`. Google keeps each card and both wallets sync, so **a card has nothing about health**: only the app's name, "Emergency information", the code with its link, and the first name if the person wants it. `wallet/card.ts` is all that may go in. We have only a hash of the code, so the page sends the code right after it was made, and the API takes no other than the person's own of now. Nothing asks Google or Apple anything.
+- `GET /emergency/shown` is not in the activity log. A device that has a copy asks for it with each page, and that would bury everything else. `POST /emergency/device`, which begins it, is in the log. `hasSensitiveAllergy` stands beside the card, for the person's own widgets. Never put it into `EmergencyView`, which strangers get.
+
+## Visit shares
+
+What a person lets a doctor see for at most 7 days, without an account, and what the doctor writes back (`src/doctor-access`).
+
+- The link has a random token behind the "#", and the code of 6 digits is said aloud. We keep the hash of the token, and the hash of both together. Both are also there encrypted (`secretEnc`), so that the person can show them again. That goes when the share ends, is locked, or is over and another one is made.
+- `POST /doctor-shares/open` and `POST /doctor-shares/notes` are public. The token and the code are in the body each time. `app.doctor_share_of` decides, also about the account, and counts wrong codes: the fifth in a row locks the share for good. Everything that opens nothing gives the same 404. It runs in `UserDbService.asNobody`, and the 404 is thrown only after that, or the count would be lost.
+- What the doctor sees is read anew at each opening, as its person, and described by the code for the PDF (`contentOf`). `choice` has only the parts and the IDs of the sensitive records that were chosen one by one. A record that becomes sensitive later drops out. Records that nobody has checked are never in it, and check-ins only as counts. Nothing says that the parts for check-ins and pregnancy exist unless they were chosen. Notes, also those of marked pregnancy check-ins, are shown only with the part `notes`.
+- What the doctor writes becomes a `DoctorNote`, and only `app.leave_doctor_notes` can add one. It changes no record. When its person accepts it, it becomes one with the source `clinician_reported`, and never `verificationStatus` confirmed: we don't know who wrote it. The name is on the `DoctorNote` with that `recordId`, and is always shown as not verified. Wherever such a record is shown, it has the mark `fromClinician` (`recordMarks`), whatever its status says: in lists, the timeline, what others see of it, and on the emergency card (`app.emergency_card_view`). If the person changes the record later, it says so (`changedByUser`), also a measurement.
+- Each opening, each thing that was written and a lock are in the person's activity without an actor. Nothing there says what was shown.
 
 ## When something fails
 

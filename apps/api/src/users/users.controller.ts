@@ -1,4 +1,4 @@
-import { familyEnabled } from "@familia/domain";
+import { familyEnabled, testersOnly } from "@familia/domain";
 import { Controller, Get, NotFoundException, UseGuards } from "@nestjs/common";
 
 import { consentKind, stateOf } from "../account/account-state";
@@ -56,6 +56,8 @@ export class UsersController {
       ),
       // The phone app has no settings of its own for this.
       familyEnabled: familyEnabled(process.env.FAMILY_ENABLED),
+      // Whether it may show what no doctor has reviewed yet.
+      testersOnly: testersOnly(process.env.TESTERS_ONLY),
     };
   }
 }

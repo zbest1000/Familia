@@ -150,7 +150,7 @@ test("the chart, its table and the BMI", async ({ page }) => {
   const values = main(page).getByRole("listitem");
   await expect(values).toHaveText([/^154\.32 lb/, /^71 kg/, /^72\.5 kg/]);
   await expect(main(page).getByText(/^BMI \d/)).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Go to your health answers" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to your health questions" })).toBeVisible();
   await setHeight(page);
   await page.reload();
   await expect(values).toHaveText([

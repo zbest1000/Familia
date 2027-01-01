@@ -20,6 +20,7 @@ import { MAIN_LINK, SECOND_BUTTON } from "@/lib/buttons";
 import { dateInWords } from "@/lib/details-form";
 import { FamilyNews } from "@/lib/family-news";
 import { useInOrder } from "@/lib/in-order";
+import { LinkList, type LinkListItem } from "@/lib/link-list";
 import { LoadFailed } from "@/lib/load-failed";
 import { fullName } from "@/lib/names";
 import { NewPageLink } from "@/lib/new-page-link";
@@ -30,6 +31,11 @@ import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
 
 import type { Route } from "next";
+
+const SHARING: LinkListItem[] = [
+  { href: "/family/shared", name: "shared.title", about: "shared.about" },
+  { href: "/family/sharing", name: "sharing.title", about: "sharing.about" },
+];
 
 type AskedToJoin = Awaited<ReturnType<typeof api.myJoinRequests>>[number];
 type Everything = {
@@ -168,6 +174,8 @@ export default function FamiliesPage() {
           </NewPageLink>
         </div>
       </section>
+
+      <LinkList items={SHARING} />
 
       {asked.length > 0 ? (
         <section aria-labelledby="asked" className="mt-8">

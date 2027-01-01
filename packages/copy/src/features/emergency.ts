@@ -35,7 +35,7 @@ export const emergency = {
   "emergency.card.bloodType": "Blood type",
   "emergency.card.allergies": "Allergies",
   "emergency.card.noAllergies": "None on this card. That does not mean there are none.",
-  "emergency.card.medications": "Medicines",
+  "emergency.card.medications": "Medications",
   "emergency.card.noMedications": "None on this card. That does not mean there are none.",
   "emergency.card.conditions": "Conditions",
   "emergency.card.contacts": "People to call",

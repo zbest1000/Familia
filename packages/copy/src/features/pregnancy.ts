@@ -11,7 +11,7 @@ export const pregnancy = {
   "pregnancy.title": "Week by week",
   "pregnancy.link.about": "Follow a pregnancy, if you want to",
   "pregnancy.private":
-    "Only you can see this page. It isn't in the PDF for your doctor, and it isn't on Home unless you turn that on.",
+    "Only you can see this page. It isn't in your doctor packet, and it isn't on Home unless you turn that on.",
   "pregnancy.loadFailed": "We couldn't load this page.",
 
   "pregnancy.start.title": "Follow a pregnancy",
@@ -81,7 +81,7 @@ export const pregnancy = {
   "pregnancy.checkIn.note": "Anything else (optional)",
   "pregnancy.checkIn.tellDoctor": "I want to tell my doctor about this",
   "pregnancy.checkIn.tellDoctorAbout":
-    "This is a mark for you, so that you find it at your visit. Nothing is sent to anyone.",
+    "This is a mark for you, so that you find it at your visit. A doctor sees it only while you show them your pregnancy with a link and a code.",
   "pregnancy.checkIn.save": "Save check-in",
   "pregnancy.checkIn.changedSince":
     "This day's check-in was changed in another place, so yours isn't saved yet. If you save again, yours takes its place.",
@@ -106,7 +106,7 @@ export const pregnancy = {
   "pregnancy.checkIns.delete": "Delete",
   "pregnancy.checkIns.deleteOf": "Delete the check-in of {date}",
   "pregnancy.checkIns.deleteTitle": "Delete this check-in?",
-  "pregnancy.checkIns.deleteAbout": "It is deleted for good. You can't undo this.",
+  "pregnancy.checkIns.deleteAbout": "It's deleted for good. You can't undo this.",
   "pregnancy.checkIns.keep": "Keep it",
   "pregnancy.checkIns.deleted": "The check-in is deleted.",
   "pregnancy.deleteFailed": "We couldn't delete it. Try again in a moment.",

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { activityOf, type ActivitySource, oneForEach } from "../src/activity.js";
 import { AuditEventType } from "../src/audit.js";
+import { SHARED_KINDS } from "../src/sharing.js";
 
 const of = (entry: Partial<ActivitySource>, familyEnabled = false) =>
   activityOf(
@@ -11,7 +12,7 @@ const of = (entry: Partial<ActivitySource>, familyEnabled = false) =>
 
 const SHARING = AuditEventType.options.filter(
   (type) =>
-    /^(invite|consent|family|alert|comanager)\./.test(type) &&
+    /^(invite|consent|family|alert|comanager|sharing)\./.test(type) &&
     !["consent.access_evaluated", "consent.accepted", "consent.withdrawn"].includes(type),
 );
 
@@ -54,6 +55,17 @@ describe("activityOf", () => {
     expect(look("allergies", "allow")).toBe("recordsViewed");
     expect(look("medications", "deny")).toBe("viewRefused");
     expect(look("medications", "allow_emergency")).toBe("medicationsViewed");
+  });
+
+  it("says which kind a family member looked at, and nothing of it with family features off", () => {
+    const said = SHARED_KINDS.map((kind) =>
+      of({ eventType: "sharing.viewed", metadata: { kind } }, true),
+    );
+    expect(new Set([...said, "sharedViewed"]).size).toBe(SHARED_KINDS.length + 1);
+    for (const kind of ["sharing_choices", "sharing_preview"]) {
+      expect(of({ metadata: { kind } }, true)).toMatch(/^sharing/);
+      expect(of({ metadata: { kind } })).toBe("featureOff");
+    }
   });
 
   it("says what happened to the second sign-in step", () => {

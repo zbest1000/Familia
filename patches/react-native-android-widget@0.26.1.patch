@@ -1,0 +1,59 @@
+diff --git a/android/src/main/java/com/reactnativeandroidwidget/RNWidgetProvider.java b/android/src/main/java/com/reactnativeandroidwidget/RNWidgetProvider.java
+index 983ff917034b19a1e2e1f8dbb621f333c4b08a15..545e3ffa1d500b50fe71b7af4903ad8a99a9074a 100644
+--- a/android/src/main/java/com/reactnativeandroidwidget/RNWidgetProvider.java
++++ b/android/src/main/java/com/reactnativeandroidwidget/RNWidgetProvider.java
+@@ -13,7 +13,14 @@ import com.facebook.react.bridge.Arguments;
+ 
+ import org.json.JSONObject;
+ 
++import java.util.Arrays;
++import java.util.List;
++
+ public class RNWidgetProvider extends AppWidgetProvider {
++    // Familia: a widget opens only these, and only in this app.
++    private static final List<String> OWN_ADDRESSES =
++        Arrays.asList("familia://doses", "familia://check-in", "familia://card");
++
+     @Override
+     public void onAppWidgetOptionsChanged(Context context, AppWidgetManager appWidgetManager, int appWidgetId, Bundle newOptions) {
+         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions);
+@@ -47,16 +54,21 @@ public class RNWidgetProvider extends AppWidgetProvider {
+ 
+         int widgetId = incomingIntent.getIntExtra("widgetId", -1);
+ 
++        // Familia: each widget is one press area, so a press that opens the app means the same at any
++        // size. It is never let go; the picture is still corrected.
++        boolean opens = "OPEN_URI".equals(incomingIntent.getStringExtra("clickAction"));
++
+         if (RNWidgetSizing.correct(context, widgetId, incomingIntent)) {
+             RNWidgetSizing.updateStoredSize(context, widgetId);
+             Data resizeData = RNWidgetJsCommunication.buildData(context, getClass().getSimpleName(), widgetId, "WIDGET_RESIZED");
+             RNWidgetJsCommunication.startBackgroundTask(context, resizeData);
+             // Before correction, the image and hit areas may disagree. Consume this tap
+             // instead of executing a potentially unintended custom or native action.
++            if (!opens) return;
++        } else if (!opens && RNWidgetSizing.hasOutdatedSize(context, widgetId, incomingIntent)) {
++            // A second tap can arrive before the corrective render replaces the old overlays.
+             return;
+         }
+-        // A second tap can arrive before the corrective render replaces the old overlays.
+-        if (RNWidgetSizing.hasOutdatedSize(context, widgetId, incomingIntent)) return;
+         String clickAction = incomingIntent.getStringExtra("clickAction");
+         if (clickAction != null) {
+             switch (clickAction) {
+@@ -96,13 +108,11 @@ public class RNWidgetProvider extends AppWidgetProvider {
+     }
+ 
+     private void openUri(Context context, String uri) {
++        if (!OWN_ADDRESSES.contains(uri)) return;
+         try {
+             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(uri));
+             intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+-            Intent ownIntent = new Intent(intent).setPackage(context.getPackageName());
+-            if (ownIntent.resolveActivity(context.getPackageManager()) != null) {
+-                intent = ownIntent;
+-            }
++            intent.setPackage(context.getPackageName());
+             context.startActivity(intent);
+         } catch (Exception e) {
+             e.printStackTrace();

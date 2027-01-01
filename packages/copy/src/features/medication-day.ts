@@ -10,11 +10,11 @@ export const medicationDay = {
   "doses.about": "What to take today, and when to refill.",
   "doses.loadFailed": "We couldn't load your doses.",
   "doses.note":
-    "This page shows what you entered. It doesn't remind you, and it doesn't check if your medications are safe together. Ask your doctor or pharmacist about that.",
+    "This page shows what you entered. It doesn't remind you unless you turn that on under Reminders. It doesn't check if your medications are safe together. Ask your doctor or pharmacist about that.",
   "doses.none": "No doses today.",
   "doses.noMedications":
     "You have no current medications here. Add one first. Then you can set its dose times.",
-  "doses.addedOn": "added on {date}",
+  "doses.addedOn": "Added {date}",
 
   "doses.taken": "Taken",
   "doses.skipped": "Skipped",

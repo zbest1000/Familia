@@ -3,6 +3,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
+    // Some tests check hundreds of made-up cases. A busy CI machine needs more than five seconds.
+    testTimeout: 30_000,
     include: ["tests/**/*.test.ts", "src/**/*.test.ts"],
     coverage: {
       provider: "v8",

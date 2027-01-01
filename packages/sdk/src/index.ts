@@ -1,24 +1,35 @@
 // Typed FAMILIA API client. Used by apps/web and apps/mobile.
 // Built on ky for HTTP. Hand-rolled until the OpenAPI generation pipeline lands.
 
-import { normalizeSignInCode, secondStepCodeKind } from "@familia/domain";
+import { ageGroup, normalizeSignInCode, secondStepCodeKind } from "@familia/domain";
 import ky, { HTTPError, type KyInstance } from "ky";
 
 import type {
   AccountConsent,
   Allergy,
   AnswerKey,
+  AutomaticReminderKind,
+  BroughtIn,
   CareTeamFields,
   CareTeamMember,
   CheckIn,
   CheckupChanges,
   Checkups,
+  ComingDoses,
   Condition,
   CountryCode,
   CycleAnswers,
   CycleCalendar,
   CycleDay,
   CycleSettings,
+  DoctorNote,
+  DoctorNotes,
+  DoctorShare,
+  DoctorShareChoices,
+  DoctorShareInput,
+  DoctorShares,
+  DoctorShareSecret,
+  DoctorView,
   DoseHistory,
   DoseSchedule,
   DoseState,
@@ -31,11 +42,18 @@ import type {
   EndsAnswers,
   FamilyHistoryEntry,
   FamilyHistoryInput,
+  FamilySharingInput,
+  GuardianNoticeKind,
+  GuardianRelationship,
   HealthAnswersInput,
   HealthProfile,
   Immunization,
+  ImportedMeasurement,
   InsurancePlan,
   LabResult,
+  LateDose,
+  LateMark,
+  LateUndo,
   ListedPlan,
   Measurement,
   Medication,
@@ -46,6 +64,7 @@ import type {
   NoticeKind,
   PacketChoices,
   PacketInput,
+  PersonSharing,
   PlanSide,
   Pregnancy,
   PregnancyBasis,
@@ -54,7 +73,17 @@ import type {
   PregnancyEndReason,
   RefillInput,
   RelationshipAnswer,
+  ReminderInput,
+  ReminderPlan,
+  Reminders,
+  ReminderSwitches,
+  SensitiveToShare,
   SexualHealthChanges,
+  SharedBy,
+  SharedContents,
+  SharedKind,
+  SharingChoices,
+  SharingView,
   UnprintablePlace,
   User,
 } from "@familia/domain";
@@ -267,7 +296,12 @@ export type Notice = {
   seenAt: string | null;
 };
 
-type AboutAccount = { consents: AccountConsent[]; familyEnabled: boolean };
+type AboutAccount = {
+  consents: AccountConsent[];
+  familyEnabled: boolean;
+  /** A test version. Only there may the app show what no doctor has reviewed yet. */
+  testersOnly: boolean;
+};
 type WhoTheyAre = Pick<User, "id" | "email" | "firstName" | "lastName">;
 type HasDetails = { dateOfBirth: string; country: CountryCode };
 
@@ -279,7 +313,8 @@ export type Me = AboutAccount &
           /** Set if records were marked as sensitive for them. See `endSensitiveNotice`. */
           sensitiveNoticeAt: string | null;
         })
-    | ({ accountState: "needs_consent" | "consent_withdrawn" } & WhoTheyAre & HasDetails)
+    | ({ accountState: "needs_consent" | "consent_withdrawn" | "needs_guardian" } & WhoTheyAre &
+        HasDetails)
     | ({ accountState: "needs_details" | "restricted" } & WhoTheyAre &
         Pick<User, "dateOfBirth" | "country">)
   );
@@ -963,6 +998,11 @@ export class FamiliaClient {
      * one changes nothing.
      */
     draftTry?: number;
+    /**
+     * When they answered, for one that is sent later. Only with a `draftId`, at most 8 days ago.
+     * If that check-in was deleted since, it does not come back: 409 `was_removed`.
+     */
+    answeredAt?: string;
   }): Promise<CheckIn> {
     return this.http.post("health/check-ins", { json: input }).json();
   }
@@ -1115,6 +1155,54 @@ export class FamiliaClient {
 
   async closeFamily(id: string): Promise<void> {
     await this.http.delete(`families/${id}`);
+  }
+
+  /** What this person lets others see of their records. */
+  async sharingChoices(): Promise<SharingChoices> {
+    return this.http.get("sharing").json();
+  }
+
+  /** For everyone in a family that `people` names. Without kinds, it ends. */
+  async shareWithFamily(input: FamilySharingInput): Promise<void> {
+    await this.http.put("sharing/family", { json: input });
+  }
+
+  /**
+   * For one member, instead of what the family gets. Null: they get what the family gets again.
+   * 404 if the two are in no family together, or not any more. See also `haveItemsChanged`.
+   */
+  async shareWithPerson(userId: string, setting: PersonSharing | null): Promise<void> {
+    await this.http.put("sharing/person", { json: { userId, setting } });
+  }
+
+  /** Everything, with everyone, at once. */
+  async stopSharing(): Promise<void> {
+    await this.http.post("sharing/stop");
+  }
+
+  /** This person's sensitive records, to choose from one by one. */
+  async sensitiveToShare(): Promise<SensitiveToShare[]> {
+    return this.http.get("sharing/sensitive").json();
+  }
+
+  /** One kind of this person's records as someone else sees them. 404 if they don't. */
+  async previewShared(userId: string, kind: SharedKind): Promise<SharedContents> {
+    return this.http.post("sharing/preview", { json: { userId, kind } }).json();
+  }
+
+  /** Who looked at what this person shares, newest first. */
+  async sharingViews(): Promise<SharingView[]> {
+    return this.http.get("sharing/views").json();
+  }
+
+  /** Who shares records with this person. */
+  async sharedWithMe(): Promise<SharedBy[]> {
+    return this.http.get("sharing/with-me").json();
+  }
+
+  /** One kind of what someone shares with this person, who is then in their log. */
+  async readShared(userId: string, kind: SharedKind): Promise<SharedContents> {
+    return this.http.post("sharing/read", { json: { userId, kind } }).json();
   }
 
   /** 404, as for all of these, for someone who is in none of this person's families. */
@@ -1374,11 +1462,29 @@ export class FamiliaClient {
       value: number;
       unit?: string;
       capturedAt: string;
+      /** For a number that is about a whole day. Sent again, it replaces the one before. */
+      day?: string;
     }>,
   ): Promise<{ count: number }> {
     return this.http.post("wearables/samples", { json: { samples } }).json();
   }
 
+  /** From a health app on the phone. The same one is saved once. At most 200. */
+  async importMeasurements(measurements: ImportedMeasurement[]): Promise<{ count: number }> {
+    return this.http.post("wearables/measurements", { json: { measurements } }).json();
+  }
+
+  /** What a health app on the phone brought in. */
+  async broughtIn(): Promise<BroughtIn> {
+    return this.http.get("wearables/imported").json();
+  }
+
+  /** Deletes all of it for good. */
+  async deleteBroughtIn(): Promise<{ count: number }> {
+    return this.http.delete("wearables/imported", FOR_GOOD).json();
+  }
+
+  /** `lastAt` is midnight UTC of the day for a number that is about a whole day. */
   async wearableSummary(daysBack = 7): Promise<{
     since: string;
     until: string;
@@ -1551,6 +1657,31 @@ export class FamiliaClient {
     await this.http.delete(`medication-day/marks/${id}`);
   }
 
+  /**
+   * The doses with a time, from yesterday on: `days` counts today and those after it. For what a
+   * widget, a watch or Siri shows. It is not in the activity log.
+   */
+  async getComingDoses(timeZone: string, days = 3): Promise<ComingDoses> {
+    return this.http.get("medication-day/coming", { searchParams: { timeZone, days } }).json();
+  }
+
+  /**
+   * Marks all open doses of one time, together. For what was pressed somewhere else and can arrive
+   * late: it never changes a mark that is there, and the same `id` again changes nothing.
+   */
+  async markLateDoses(mark: LateMark): Promise<{ doses: LateDose[] }> {
+    return this.http.post("medication-day/actions", { json: mark }).json();
+  }
+
+  /**
+   * Takes back what `markLateDoses` saved with this `id`, but nothing that was changed since. It
+   * may come first: then that mark saves nothing any more. Also with `removed: true`, some of the
+   * doses may still be marked: read `getComingDoses` before you say that the time is open.
+   */
+  async undoLateDoses(id: string): Promise<LateUndo> {
+    return this.http.post("medication-day/actions/undo", { json: { id } }).json();
+  }
+
   /** For the doses to come. Null: it has no dose times any more. */
   async setDoseTimes(input: {
     medicationId: string;
@@ -1638,8 +1769,14 @@ export class FamiliaClient {
     return this.http.patch("emergency/card", { json: input }).json();
   }
 
-  /** The card as it is shown, or null. For a device that keeps a copy. */
-  async shownEmergencyCard(): Promise<{ card: EmergencyView | null }> {
+  /**
+   * The card as it is shown, or null. For a device that keeps a copy. With `hasSensitiveAllergy`,
+   * name no allergy where others can look, such as on a widget.
+   */
+  async shownEmergencyCard(): Promise<{
+    card: EmergencyView | null;
+    hasSensitiveAllergy: boolean;
+  }> {
     return this.http.get("emergency/shown").json();
   }
 
@@ -1665,6 +1802,247 @@ export class FamiliaClient {
   async openEmergencyCard(token: string): Promise<{ card: EmergencyView }> {
     return this.http.post("emergency/open", { json: { token } }).json();
   }
+
+  // ---- Reminders ----
+  // Each change returns the whole list as it is then. `timeZone` is where the person is now,
+  // such as "America/New_York". For the emails, the one that came with the first reminder
+  // counts until `changeReminderSettings`.
+
+  async getReminders(timeZone?: string): Promise<Reminders> {
+    return this.http.get("reminders", { searchParams: { ...(timeZone && { timeZone }) } }).json();
+  }
+
+  /**
+   * For an app that shows the reminders itself: what is due from now on, at most 64, in order.
+   * Nothing else is due before `until`. Ask again before that, when the app opens, when the time
+   * zone changes, and after a change of a reminder or a dose. Replace all that was planned.
+   * `onceDays` is for checkups and visits, which are few and can be far ahead.
+   */
+  async getReminderPlan(input: {
+    timeZone: string;
+    days?: number;
+    onceDays?: number;
+  }): Promise<ReminderPlan> {
+    return this.http.get("reminders/plan", { searchParams: input }).json();
+  }
+
+  /**
+   * Sent again with the same `draftId`, it adds no other. 409 `already_saved` if it was saved
+   * with other answers, `too_many` after 30. See `reminderProblem`.
+   */
+  async addReminder(input: {
+    draftId: string;
+    timeZone: string;
+    reminder: ReminderInput;
+  }): Promise<Reminders> {
+    return this.http.post("reminders", { json: input }).json();
+  }
+
+  /** All of it, or only its switches. Of an automatic one, only the switches. */
+  async changeReminder(id: string, input: ReminderInput | ReminderSwitches): Promise<Reminders> {
+    return this.http.patch(`reminders/${id}`, { json: input }).json();
+  }
+
+  async deleteReminder(id: string): Promise<Reminders> {
+    return this.http.delete(`reminders/${id}`).json();
+  }
+
+  /** One that takes its times from the records. It need not be there yet. */
+  async switchAutomaticReminder(
+    input: ReminderSwitches & { kind: AutomaticReminderKind; timeZone: string },
+  ): Promise<Reminders> {
+    return this.http.patch("reminders/automatic", { json: input }).json();
+  }
+
+  /** `emails: false` turns email off for all of them. */
+  async changeReminderSettings(input: { timeZone?: string; emails?: false }): Promise<Reminders> {
+    return this.http.patch("reminders/settings", { json: input }).json();
+  }
+
+  // ─── Teen accounts ──────────────────────────────────────────────────────
+
+  /** My guardian, the teens whose guardian I am, and what happened to that. */
+  async guardians(): Promise<Guardians> {
+    return this.http.get("guardians").json();
+  }
+
+  async seeGuardianNotices(): Promise<void> {
+    await this.http.delete("guardians/notices", REPEATABLE);
+  }
+
+  /** The link that works now. Only while the account waits for a guardian. */
+  async guardianLink(): Promise<GuardianInvite | null> {
+    return (await this.http.get("guardians/invite").json<{ link: GuardianInvite | null }>()).link;
+  }
+
+  /** Replaces the one before. */
+  async createGuardianLink(): Promise<GuardianInvite> {
+    return this.http.post("guardians/invite").json();
+  }
+
+  async endGuardianLink(): Promise<void> {
+    await this.http.delete("guardians/invite", REPEATABLE);
+  }
+
+  /** Who asks for a guardian with this link. For an adult who is signed in. */
+  async previewTeen(token: string): Promise<TeenPreview> {
+    return this.http.post("guardians/preview", { json: { token } }).json();
+  }
+
+  /** `statement`: the version that they were shown, which is GUARDIAN_STATEMENT. */
+  async confirmTeen(sent: {
+    token: string;
+    relationship: GuardianRelationship;
+    statement: string;
+  }): Promise<{ id: string }> {
+    return this.http.post("guardians/confirm", { json: sent }).json();
+  }
+
+  /** The teen's account is then paused, and they are told. */
+  async stopBeingGuardian(id: string): Promise<void> {
+    await this.http.delete(`guardians/${id}`, REPEATABLE);
+  }
+
+  /** Null if they have none. The teen can see that it was opened. */
+  async teenEmergencyCard(id: string): Promise<{ card: EmergencyView | null }> {
+    return this.http.get(`guardians/${id}/emergency-card`).json();
+  }
+
+  // ---- Visit shares, for a doctor ----
+  async doctorShares(): Promise<DoctorShares> {
+    return this.http.get("doctor-shares").json();
+  }
+
+  /** The sensitive items to choose from, with their names. */
+  async doctorShareChoices(): Promise<DoctorShareChoices> {
+    return this.http.get("doctor-shares/choices").json();
+  }
+
+  /** Needs a fresh check. 409 as in `doctorShareProblem`. */
+  async makeDoctorShare(
+    input: DoctorShareInput,
+  ): Promise<{ share: DoctorShare; secret: DoctorShareSecret }> {
+    return this.http.post("doctor-shares", { json: input }).json();
+  }
+
+  /** The link and the code again. Needs a fresh check. 404 if it isn't open any more. */
+  async showDoctorShare(id: string): Promise<DoctorShareSecret> {
+    return this.http.post(`doctor-shares/${id}/show`, { json: {} }).json();
+  }
+
+  async endDoctorShare(id: string): Promise<void> {
+    await this.http.delete(`doctor-shares/${id}`, REPEATABLE);
+  }
+
+  /** What doctors wrote, the newest first. */
+  async doctorNotes(): Promise<DoctorNote[]> {
+    return this.http.get("doctor-shares/notes").json();
+  }
+
+  /** Keeps a text, or adds a suggestion to the records. Again, it changes nothing. */
+  async acceptDoctorNote(id: string, sensitive = false): Promise<DoctorNote> {
+    return this.http.post(`doctor-shares/notes/${id}/accept`, { json: { sensitive } }).json();
+  }
+
+  async dismissDoctorNote(id: string): Promise<void> {
+    await this.http.delete(`doctor-shares/notes/${id}`);
+  }
+
+  /** Who wrote a record with the source `clinician_reported`, or null if that is gone. */
+  async doctorOfRecord(id: string): Promise<string | null> {
+    try {
+      const { doctorName } = await this.http
+        .get(`doctor-shares/records/${id}`)
+        .json<{ doctorName: string }>();
+      return doctorName;
+    } catch (err) {
+      if (isNotFound(err)) return null;
+      throw err;
+    }
+  }
+
+  /** For the doctor, signed out. 404 if the link and the code open nothing. */
+  async openDoctorShare(token: string, code: string): Promise<{ view: DoctorView }> {
+    return this.http.post("doctor-shares/open", { json: { token, code } }).json();
+  }
+
+  /** For the doctor, signed out. 404 as above, and 409 as in `doctorShareProblem`. */
+  async leaveDoctorNotes(token: string, code: string, notes: DoctorNotes): Promise<void> {
+    await this.http.post("doctor-shares/notes", { json: { ...notes, token, code } });
+  }
+
+  /** The wallets that a card with the code can be made for. */
+  async emergencyWallets(): Promise<{ google: boolean; apple: boolean }> {
+    return this.http.get("emergency/wallet").json();
+  }
+
+  /**
+   * A link that saves the card in Google Wallet. `token` is what the link of the code has after
+   * its "#". 409 `code_changed` if it isn't the person's code any more.
+   */
+  async googleWalletCard(input: WalletCardInput): Promise<{ url: string }> {
+    return this.http.post("emergency/wallet/google", { json: input }).json();
+  }
+
+  /** The file for Apple Wallet. Likewise. */
+  async appleWalletCard(input: WalletCardInput): Promise<Blob> {
+    return this.http.post("emergency/wallet/apple", { json: input }).blob();
+  }
+}
+
+/** The address has a secret after the "#". Never log it or send it to a server. */
+export type GuardianInvite = { url: string; expiresAt: string };
+
+export type TeenPreview = { firstName: string; lastName: string | null; age: number };
+
+export type MyGuardian = {
+  firstName: string;
+  lastName: string | null;
+  relationship: GuardianRelationship;
+  confirmedAt: string;
+  /** When they last opened my emergency card. */
+  cardOpenedAt: string | null;
+};
+
+export type MyTeen = TeenPreview & {
+  id: string;
+  relationship: GuardianRelationship;
+  confirmedAt: string;
+  /**
+   * The kinds of records that the teen chose to share with me, which only people in a family
+   * together can. Empty if there are none, and when families are off.
+   */
+  shares: SharedKind[];
+};
+
+export type Guardians = {
+  guardian: MyGuardian | null;
+  teens: MyTeen[];
+  notices: {
+    id: string;
+    kind: GuardianNoticeKind;
+    /** The other person's first name. Null if they deleted their account. */
+    name: string | null;
+    /** On an 18th birthday: that we also ask them both whether they want to be a family. */
+    familyProposed: boolean;
+    createdAt: string;
+  }[];
+};
+
+/** Someone from 13 to 17. The API decides what they can do; this only decides what is said. */
+export const isTeen = (user: Me): boolean =>
+  !!user.dateOfBirth &&
+  ageGroup(user.dateOfBirth.slice(0, 10), user.accountState === "ready" ? user.timezone : null) ===
+    "teen";
+
+/** Why the API refused a teen's link or a confirmation. Null for other failures. */
+export async function guardianProblem(
+  err: unknown,
+): Promise<"link_over" | "text_changed" | "too_many_teens" | "no_guardian_needed" | null> {
+  if (!hasStatus(err, 404) && !hasStatus(err, 409)) return null;
+  const code = await errorCode(err.response);
+  const problems = ["link_over", "text_changed", "too_many_teens", "no_guardian_needed"] as const;
+  return problems.find((problem) => problem === code) ?? null;
 }
 
 export type EmergencyCard = {
@@ -1685,6 +2063,27 @@ export type EmergencyLink = {
   /** When the card was opened with a code: the last ones, newest first. */
   openings: string[];
 };
+
+export type DoctorShareProblem = "too_many_shares" | "share_choice_changed" | "too_many_notes";
+const DOCTOR_SHARE_PROBLEMS: DoctorShareProblem[] = [
+  "too_many_shares",
+  "share_choice_changed",
+  "too_many_notes",
+];
+/** Why a visit share, or something for one, was refused, if that is why. */
+export async function doctorShareProblem(err: unknown): Promise<DoctorShareProblem | null> {
+  if (!hasStatus(err, 409)) return null;
+  const code = await errorCode(err.response);
+  return DOCTOR_SHARE_PROBLEMS.find((one) => one === code) ?? null;
+}
+
+/** `withName`: with their first name on it. */
+export type WalletCardInput = { token: string; withName: boolean };
+
+/** True if the code was replaced or switched off since the page got it. */
+export async function isCodeChanged(err: unknown): Promise<boolean> {
+  return hasStatus(err, 409) && (await errorCode(err.response)) === "code_changed";
+}
 
 /** True if the card, or a record on it, is not as the person saw it. */
 export async function isChangedSince(err: unknown): Promise<boolean> {
@@ -1743,6 +2142,10 @@ const ACCOUNT_PROBLEMS = [
   "text_changed",
   "account_exists",
   "adults_only",
+  /** Too young for an account of any kind. */
+  "too_young",
+  /** Someone under 18 can't change their date of birth. */
+  "birth_date_locked",
   "country_closed",
   /** The sign-up in this browser has ended, or there never was one. */
   "no_signup",
@@ -1987,6 +2390,11 @@ export function mayHaveWorked(err: unknown): boolean {
   return status >= 500 || status === 408;
 }
 
+/** True if a sensitive record that was chosen to be shared is gone, or not sensitive or current any more. */
+export async function haveItemsChanged(err: unknown): Promise<boolean> {
+  return hasStatus(err, 409) && (await errorCode(err.response)) === "items_changed";
+}
+
 /** True if a request failed because nobody is signed in. */
 export function isUnauthorized(err: unknown): boolean {
   return hasStatus(err, 401);
@@ -2053,3 +2461,14 @@ export type PregnancyChange = {
   showOnHome?: boolean;
   end?: { reason: PregnancyEndReason | null } | null;
 };
+
+const REMINDER_PROBLEMS = ["too_many", "already_saved"] as const;
+
+/** Why a reminder was not added, or null for any other failure. */
+export async function reminderProblem(
+  err: unknown,
+): Promise<(typeof REMINDER_PROBLEMS)[number] | null> {
+  if (!hasStatus(err, 409)) return null;
+  const code = await errorCode(err.response);
+  return REMINDER_PROBLEMS.find((one) => one === code) ?? null;
+}

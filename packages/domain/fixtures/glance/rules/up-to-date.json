@@ -1,0 +1,53 @@
+{
+  "head": {
+    "v": 1,
+    "turn": "5f0c1c9e-7a53-4c0e-9d0b-0d6a3f1b2c11",
+    "writtenAt": "2027-01-04T06:30:00.000Z",
+    "freshUntil": "2027-01-05T06:30:00.000Z",
+    "timeZone": "Europe/Madrid"
+  },
+  "cases": [
+    {
+      "says": "at once",
+      "now": "2027-01-04T06:30:00.000Z",
+      "timeZone": "Europe/Madrid",
+      "isUpToDate": true
+    },
+    {
+      "says": "a day later, to the minute",
+      "now": "2027-01-05T06:30:00.000Z",
+      "timeZone": "Europe/Madrid",
+      "isUpToDate": true
+    },
+    {
+      "says": "after 25 hours",
+      "now": "2027-01-05T07:30:00.000Z",
+      "timeZone": "Europe/Madrid",
+      "isUpToDate": false
+    },
+    {
+      "says": "in another time zone",
+      "now": "2027-01-04T07:00:00.000Z",
+      "timeZone": "America/New_York",
+      "isUpToDate": false
+    },
+    {
+      "says": "in another one with the same clock",
+      "now": "2027-01-04T07:00:00.000Z",
+      "timeZone": "Europe/Paris",
+      "isUpToDate": false
+    },
+    {
+      "says": "a clock that is 5 minutes behind",
+      "now": "2027-01-04T06:25:00.000Z",
+      "timeZone": "Europe/Madrid",
+      "isUpToDate": true
+    },
+    {
+      "says": "a clock that was set back",
+      "now": "2027-01-04T06:24:59.000Z",
+      "timeZone": "Europe/Madrid",
+      "isUpToDate": false
+    }
+  ]
+}

@@ -136,6 +136,9 @@ export default function SessionsPage() {
           ))}
         </ul>
       ) : null}
+      <Text emphasis="secondary" className="mt-6">
+        {t("en", "sessions.widgets")}
+      </Text>
     </main>
   );
 }

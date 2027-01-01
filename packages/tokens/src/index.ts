@@ -77,6 +77,15 @@ export const kind = {
   visits: { soft: "#DFF2E8", deep: "#1F6B4B" },
   documents: { soft: "#ECE7F7", deep: "#5C478F" },
   results: { soft: "#D8EFF3", deep: "#0E5F70" },
+  // Only on the phone so far.
+  measurements: { soft: "#E3EAF1", deep: "#3F5870" },
+  checkIns: { soft: "#FFE7D6", deep: "#8C4526" },
+  careTeam: { soft: "#E6EEDC", deep: "#41602F" },
+  /** Also for "Week by week". */
+  period: { soft: "#F8E4EC", deep: "#8A3A5C" },
+  insurance: { soft: "#D9EAEA", deep: "#17474F" },
+  /** The profile, security, devices, and everything without a color of its own. */
+  account: { soft: ink[100], deep: ink[700] },
 } as const;
 
 export const space = {
@@ -136,9 +145,9 @@ export const motion = {
   emergency: { duration: 150, easing: "ease-out" },
 } as const;
 
-// Touch targets — minimums for AA accessibility.
+// Touch targets: more than AA asks for.
 export const touch = {
-  minMobile: 44,
+  minMobile: 48,
   minWeb: 32,
 } as const;
 

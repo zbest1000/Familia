@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { POLICY_VERSION } from "@familia/consent-engine";
 import {
+  type ComingDoses,
   type DayDose,
   type DayMedication,
   dayOfDose,
@@ -15,6 +16,7 @@ import {
   dosesOnDay,
   doseTimeAt,
   estimateRefill,
+  firstOpenDoseDay,
   isTakenNow,
   type MedicationDay,
   RefillInput,
@@ -37,11 +39,11 @@ import { MEDICATION_SELECT, sensitiveLast, toMedication } from "../health-record
 
 import { endSchedule, knownZone } from "./schedules";
 
-import type { DoseTimesDto, MarkDto, RefillDto } from "./dto";
+import type { ComingQuery, DoseTimesDto, MarkDto, RefillDto } from "./dto";
 import type { Prisma } from "@prisma/client";
 
 type Tx = Prisma.TransactionClient;
-type Meta = { userId: string; clientIp?: string | null };
+export type Meta = { userId: string; clientIp?: string | null };
 type Zone = { timeZone?: string | undefined };
 
 /** How many days with doses a page of the history has. */
@@ -49,7 +51,7 @@ const DAYS_ON_A_PAGE = 7;
 /** How many days are read at once to find them. */
 const DAYS_AT_ONCE = 28;
 
-const WITH_DOSES = {
+export const WITH_DOSES = {
   ...MEDICATION_SELECT,
   schedules: { orderBy: { startedAt: "asc" } },
   refill: true,
@@ -114,6 +116,29 @@ export class MedicationDayService {
     });
   }
 
+  /** The doses with a time from yesterday on, without a name. */
+  async coming({ days, ...zone }: ComingQuery, userId: string): Promise<ComingDoses> {
+    return this.db.snapshot(userId, async (tx) => {
+      const now = await nowThere(tx, zone, { userId });
+      const today = dayOfDose(now);
+      const all = Array.from({ length: days + 1 }, (_, n) => shiftDoseDay(today, n - 1));
+      const [first = today, last = today] = [all.at(0), all.at(-1)];
+      const medications = await medicationsOf(tx, { userId });
+      const marks = await marksIn(tx, { userId }, first, last);
+      const openFrom = firstOpenDoseDay(now);
+      const doses = all.flatMap((day) =>
+        medications.flatMap((one) => one.dosesOn(day, marks, openFrom)),
+      );
+      return {
+        now,
+        hasTimes: medications.some(hasTimesNow),
+        doses: inOrder(doses.filter(({ asNeeded }) => !asNeeded)).map(
+          ({ medicationId, at, state }) => ({ medicationId, at, state }),
+        ),
+      };
+    });
+  }
+
   /** Taken or skipped. Marked again, it says the last one. */
   async mark(dto: MarkDto, meta: Meta): Promise<{ id: string }> {
     return this.db.run(meta.userId, async (tx) => {
@@ -138,7 +163,9 @@ export class MedicationDayService {
       const saved = await tx.doseMark.findFirst({ where: { userId, medicationId, dueAt } });
       if (saved) {
         if (saved.state === state) return { id: saved.id };
-        await tx.doseMark.update({ where: { id: saved.id }, data: { state, markedAt } });
+        // It is no longer what a late action saved, so the undo of that one leaves it alone.
+        const data = { state, markedAt, actionId: null };
+        await tx.doseMark.update({ where: { id: saved.id }, data });
         await this.wasChanged(tx, "updated", "dose_mark", saved.id, meta);
         return { id: saved.id };
       }
@@ -233,7 +260,7 @@ export class MedicationDayService {
   }
 
   /** Never what was marked, or when it was due: the audit trail is permanent. */
-  private wasChanged(
+  wasChanged(
     tx: Tx,
     what: "created" | "updated" | "deleted",
     kind: "dose_mark" | "dose_times" | "refill",
@@ -261,7 +288,7 @@ export class MedicationDayService {
 type Medication = ReturnType<typeof medicationOf>;
 
 /** A medication with the schedules that held for it. */
-function medicationOf(row: Row) {
+export function medicationOf(row: Row) {
   const versions = row.schedules.map(({ schedule, endedTimeZone, ...held }) =>
     scheduleVersion({
       ...held,
@@ -332,6 +359,13 @@ async function firstDay(
   const [first] = [...starts, ...(_min.at ? [_min.at] : [])].sort();
   return first ? dayOfDose(first) : null;
 }
+
+const hasTimesNow = ({ row }: Medication): boolean =>
+  isTakenNow(row.status) &&
+  row.schedules.some(
+    ({ endedAt, schedule }) =>
+      endedAt === null && DoseSchedule.parse(schedule).kind !== "as_needed",
+  );
 
 /** All medications together, by the time and then as they are listed. */
 const inOrder = (doses: DayDose[]): DayDose[] =>

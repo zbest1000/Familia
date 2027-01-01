@@ -1,6 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
+import { isTeen } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -13,6 +14,7 @@ import { StartButton } from "@/lib/connect/start-button";
 import { LoadFailed } from "@/lib/load-failed";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
+import { useSession } from "@/lib/session";
 
 import type { HealthConnections } from "@familia/sdk";
 
@@ -132,12 +134,19 @@ function ToCheck({ count }: { count: number }) {
 }
 
 function Nothing() {
+  const { user } = useSession();
   return (
     <Card className="mt-6">
-      <Text>{t("en", "connect.none")}</Text>
-      <Text emphasis="secondary" className="mt-1">
-        {t("en", "connect.none.about")}
-      </Text>
+      {isTeen(user) ? (
+        <Text>{t("en", "teen.connect.off")}</Text>
+      ) : (
+        <>
+          <Text>{t("en", "connect.none")}</Text>
+          <Text emphasis="secondary" className="mt-1">
+            {t("en", "connect.none.about")}
+          </Text>
+        </>
+      )}
       <p className="mt-3">
         <Link href="/add" className={SECOND_LINK}>
           {t("en", "connect.none.add")}

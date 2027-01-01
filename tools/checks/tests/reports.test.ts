@@ -82,3 +82,15 @@ describe("reports to the makers of our tools", () => {
     for (const profile of Object.values(build)) expect(profile.env.EXPO_NO_TELEMETRY).toBe("1");
   });
 });
+
+describe("What we changed in packages of others", () => {
+  it("is copied into every image that installs the packages", () => {
+    const { pnpm } = JSON.parse(read("package.json")) as {
+      pnpm?: { patchedDependencies?: Record<string, string> };
+    };
+    if (!pnpm?.patchedDependencies) return;
+    const installing = tracked("*Dockerfile").filter((file) => read(file).includes("pnpm install"));
+    expect(installing.length).toBeGreaterThan(3);
+    expect(installing.filter((file) => !read(file).includes("COPY patches ./patches"))).toEqual([]);
+  });
+});

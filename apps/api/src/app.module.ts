@@ -14,10 +14,12 @@ import { ClientAddressThrottlerGuard, GENERAL_RATE_LIMIT } from "./common/thrott
 import { ConnectModule } from "./connect/connect.module";
 import { ConsentModule } from "./consent/consent.module";
 import { CycleModule } from "./cycle/cycle.module";
+import { DoctorAccessModule } from "./doctor-access/doctor-access.module";
 import { EmailModule } from "./email/email.module";
 import { EmergencyModule } from "./emergency/emergency.module";
 import { ExportsModule } from "./exports/exports.module";
 import { FamilyModule } from "./family/family.module";
+import { GuardianModule } from "./guardian/guardian.module";
 import { HealthModule } from "./health/health.module";
 import { HealthProfileModule } from "./health-profile/health-profile.module";
 import { HealthRecordsModule } from "./health-records/health-records.module";
@@ -25,6 +27,7 @@ import { InsuranceModule } from "./insurance/insurance.module";
 import { MeasurementsModule } from "./measurements/measurements.module";
 import { MedicationDayModule } from "./medication-day/medication-day.module";
 import { PregnancyModule } from "./pregnancy/pregnancy.module";
+import { RemindersModule } from "./reminders/reminders.module";
 import { StorageModule } from "./storage/storage.module";
 import { SweepModule } from "./sweep/sweep.module";
 import { UsersModule } from "./users/users.module";
@@ -59,6 +62,9 @@ import { WearablesModule } from "./wearables/wearables.module";
     PregnancyModule,
     EmergencyModule,
     ConnectModule,
+    RemindersModule,
+    GuardianModule,
+    DoctorAccessModule,
   ],
   providers: [
     {

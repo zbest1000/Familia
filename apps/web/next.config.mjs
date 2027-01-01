@@ -28,6 +28,7 @@ const nextConfig = {
   transpilePackages: [
     "@familia/copy",
     "@familia/domain",
+    "@familia/records",
     "@familia/sdk",
     "@familia/tokens",
     "@familia/ui-web",
@@ -72,6 +73,15 @@ const nextConfig = {
       {
         // Someone's emergency card, by a secret after the "#". Nobody may keep or list it.
         source: "/e",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
+      {
+        // What someone shows a doctor, likewise.
+        source: "/d",
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },
           { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },

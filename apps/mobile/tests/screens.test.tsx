@@ -1,360 +1,491 @@
-import { Alert, AppState, Linking } from "react-native";
-import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { t } from "@familia/copy";
+import { BackHandler, Linking, StyleSheet } from "react-native";
+import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useFamilyEnabled } from "../src/lib/family-enabled";
-import { CheckInScreen } from "../src/screens/CheckInScreen";
+import { notice } from "../src/lib/notice";
+import { MainNavigator } from "../src/navigation/MainNavigator";
 import { FamilyScreen } from "../src/screens/FamilyScreen";
 import { HomeScreen } from "../src/screens/HomeScreen";
+import { MeScreen } from "../src/screens/PlaceScreens";
+import { Fade } from "../src/ui";
+import { colors } from "../src/ui/looks";
 
-import type { ReactElement, ReactNode } from "react";
+import {
+  moved,
+  button,
+  close,
+  comeBack,
+  keyboard,
+  press,
+  pressablesWithoutNameOrRoom,
+  root,
+  setPhone,
+  show,
+  words,
+} from "./helpers";
+import { alone } from "./navigation";
 
 const { api, signOut } = vi.hoisted(() => ({
-  api: { me: vi.fn(), listMedications: vi.fn(), submitCheckIn: vi.fn() },
+  api: {
+    listConditions: vi.fn(),
+    listMedications: vi.fn(),
+    listAllergies: vi.fn(),
+    listImmunizations: vi.fn(),
+    listVisits: vi.fn(),
+    listLabResults: vi.fn(),
+    getHealthProfile: vi.fn(),
+    getMedicationDay: vi.fn(),
+    pregnancyOnHome: async () => null,
+    getCycleSettings: async () => ({ on: false, showOnHome: false }),
+  },
   signOut: vi.fn(),
 }));
-vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
+vi.mock("expo-constants", () => ({
+  default: { expoConfig: { extra: { supportEmail: "help@example.com" } } },
+}));
 vi.mock("../src/lib/api", () => ({ api, setSession: vi.fn(), signOut }));
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-let shown: ReactTestRenderer;
-
-async function show(screen: ReactElement): Promise<void> {
-  await act(async () => {
-    shown = create(screen);
-  });
-}
-
-function textOf(node: ReactNode | ReturnType<ReactTestRenderer["toJSON"]>): string {
-  if (Array.isArray(node)) return node.map(textOf).join("");
-  if (node && typeof node === "object" && "children" in node) {
-    return `${textOf(node.children as ReactNode)}\n`;
-  }
-  return typeof node === "string" ? node : "";
-}
-const words = () => textOf(shown.toJSON());
-
-async function press(label: string): Promise<void> {
-  const [button] = shown.root.findAll(
-    (node) =>
-      String(node.type) === "Pressable" &&
-      node.findAll((inner) => inner.props.children === label).length > 0,
-  );
-  if (!button) throw new Error(`no button "${label}" in:\n${words()}`);
-  await act(async () => button.props.onPress());
-}
-
-const me = { firstName: "Ada", familyEnabled: false };
-const medication = {
-  id: "1",
-  name: "Levothyroxine",
-  status: "active",
+const LISTS = [
+  api.listConditions,
+  api.listMedications,
+  api.listAllergies,
+  api.listImmunizations,
+  api.listVisits,
+  api.listLabResults,
+];
+const record = (status: string, name = "Secretol") => ({
+  id: name,
+  name,
+  status,
   source: "manual",
-  sensitivity: "standard",
-  doseText: null,
-  doseValue: null,
-  doseUnit: null,
-  route: null,
-};
-/** Everything a person could take for "I have none of these". */
-const EMPTY = /none yet|\bno \w+|\(0\)/i;
+  sensitivity: "highly_sensitive",
+});
+const opened = vi.spyOn(Linking, "openURL");
 
 beforeEach(() => {
-  api.me.mockResolvedValue(me);
-  api.listMedications.mockResolvedValue([medication]);
+  for (const list of LISTS) list.mockResolvedValue([]);
+  api.getHealthProfile.mockResolvedValue({ answers: {}, familyHistory: [] });
+  api.getMedicationDay.mockResolvedValue({ now: "", doses: [], medications: [] });
 });
 afterEach(async () => {
-  await act(async () => shown.unmount());
+  await close();
   vi.clearAllMocks();
 });
 
 describe("the home screen", () => {
-  it("says so if the server doesn't know of the sign-out, and nothing if it does", async () => {
-    const said = vi.spyOn(Alert, "alert");
+  it("greets them, and offers the check-in", async () => {
     await show(<HomeScreen />);
+    expect(words()).toContain("Hello, Ada");
+    expect(words()).toContain("How are you today?");
+    expect(button("Start a check-in")).toBeTruthy();
+  });
+
+  it("only counts the records, because others can see it", async () => {
+    api.listConditions.mockResolvedValue([record("active"), record("resolved")]);
+    api.listMedications.mockResolvedValue([record("stopped"), record("paused")]);
+    api.listImmunizations.mockResolvedValue([record("completed"), record("not_done")]);
+    api.listVisits.mockResolvedValue([{ ...record("planned"), startTime: "2999-01-01T09:00Z" }]);
+    api.listLabResults.mockResolvedValue([record("final")]);
+    await show(<HomeScreen />);
+    expect(words()).toMatch(
+      /Conditions\n1 now\nMedications\n1 now\nAllergies\nNothing yet\nVaccines\n1 on your list\nVisits\n1 coming up\nLab results\n1 on your list/,
+    );
+    // Not even when the visit is, because it is a sensitive one.
+    expect(words()).toContain(t("en", "home.nextVisit.sensitive"));
+    expect(words()).not.toMatch(/Secretol|2999|highly/i);
+  });
+
+  it("doesn't say of a record that it is so now, if nobody said that", async () => {
+    api.listAllergies.mockResolvedValue([record("active"), record("unknown")]);
+    await show(<HomeScreen />);
+    expect(words()).toContain("Allergies\n2 on your list");
+  });
+
+  it.each([5, 9, 12, 18, 23])(
+    "has the emergency card in reach wherever the page is, below the clock (%s o'clock)",
+    async (hour) => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 1, hour, 30) });
+      const go = vi.spyOn(alone, "navigate");
+      await show(<HomeScreen />);
+      const page = root().findByType("ScrollView" as never);
+      for (const fontScale of [1, 2]) {
+        await setPhone({ width: 360, fontScale });
+        for (const y of [0, 8, 14, 40, 200, 413, 5000, 0]) {
+          act(() => page.props.onScroll({ nativeEvent: { contentOffset: { y } } }));
+          const help = button("Emergency card");
+          // It doesn't move with the page, and nothing around it hides it or stops a press.
+          let top = 0;
+          for (let at = help.parent; at; at = at.parent) {
+            expect(at).not.toBe(page);
+            if (typeof at.type !== "string") continue;
+            const style = StyleSheet.flatten(at.props.style) as Record<string, unknown>;
+            expect(at.props.pointerEvents).toBeUndefined();
+            expect(style.opacity).toBeUndefined();
+            top += Number(style.top ?? 0);
+          }
+          // 47 is the bar with the clock and the battery.
+          expect(top).toBe(47 + 8);
+          // Over the page nothing shines through it, and its edge is seen on a dark sky.
+          const look = StyleSheet.flatten(help.props.style({ pressed: false }));
+          expect(look).toMatchObject(
+            y <= 8
+              ? { backgroundColor: colors.overPicture }
+              : { backgroundColor: colors.act, borderColor: colors.page },
+          );
+          expect(look.width).toBe(48);
+        }
+      }
+      await press("Emergency card");
+      expect(go).toHaveBeenCalledWith("Emergency", undefined);
+      vi.useRealTimers();
+    },
+  );
+
+  it("keeps the clock of the phone readable while the page moves", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 1, 12) });
+    await show(<HomeScreen />);
+    // High enough for all of the sky.
+    await setPhone({ height: 932 });
+    const all = (type: string) => root().findAllByType(type as never);
+    const sky = all("View").find(({ props }) => props.onLayout && props.style[1]?.backgroundColor);
+    act(() => sky?.props.onLayout({ nativeEvent: { layout: { height: 460 } } }));
+    const look = (y: number) => {
+      act(() => all("ScrollView")[0]?.props.onScroll({ nativeEvent: { contentOffset: { y } } }));
+      const [ground] = root().findAllByType(Fade);
+      return [all("StatusBar")[0]?.props.style, ground?.props.color, ground?.props.fades];
+    };
+    expect(look(0)).toEqual(["dark", undefined, undefined]);
+    // The hill at the back is pale by day, and here it is still behind the clock.
+    expect(look(150)).toEqual(["dark", undefined, undefined]);
+    expect(look(180)).toEqual(["dark", undefined, undefined]);
+    expect(look(199)).toEqual(["dark", undefined, undefined]);
+    expect(look(200)).toEqual(["light", "#17474f", 12]);
+    // Where the sky ends below the clock, a dark fade would be a smudge on the white page.
+    expect(look(400)).toEqual(["light", "#17474f", 12]);
+    expect(look(401)).toEqual(["light", "#17474f", 0]);
+    expect(look(412)).toEqual(["light", "#17474f", 0]);
+    expect(look(413)).toEqual(["dark", "#FFFFFF", 12]);
+    expect(look(0)).toEqual(["dark", undefined, undefined]);
+    vi.useRealTimers();
+  });
+
+  it("has one short line below Medication in Add, with no word alone below it", async () => {
+    await show(<MainNavigator />);
+    await press("Add");
+    expect(button("Medication, Prescribed or not")).toBeTruthy();
+    expect(t("en", "phone.home.medication.add")).toBe("Prescribed or\u00a0not");
+    expect(words()).not.toContain("What you take, also");
+    // All tiles of a line are as high as the highest one.
+    const tile = button("Condition");
+    expect(StyleSheet.flatten(tile.props.style({ pressed: false }))).toMatchObject({ flexGrow: 1 });
+  });
+
+  it("tells a teen what their parent or guardian can open", async () => {
+    await show(<HomeScreen />);
+    expect(words()).not.toContain("guardian");
+    await close();
+    const birthYear = new Date().getUTCFullYear() - 15;
+    await show(<HomeScreen />, { dateOfBirth: `${birthYear}-01-01` });
+    expect(words()).toContain("Your parent or guardian can open your emergency card.");
+  });
+
+  it("says who can see their records, and nothing about families if there are none", async () => {
+    await show(<HomeScreen />, { familyEnabled: true });
+    expect(words()).toContain(t("en", "home.intro"));
+    const dateOfBirth = `${new Date().getUTCFullYear() - 15}-01-01`;
+    await show(<HomeScreen />, { familyEnabled: false });
+    expect(words()).toContain(t("en", "home.intro.noFamily"));
+    expect(words()).not.toMatch(/famil|shar(e|ing)/i);
+    await show(<HomeScreen />, { familyEnabled: false, dateOfBirth });
+    expect(words()).toContain(t("en", "teen.home.intro.noFamily"));
+  });
+
+  it("keeps a name that is written from the right apart, without hidden marks", async () => {
+    await show(<HomeScreen />, { firstName: "\u202Eעדה" });
+    expect(words()).toContain("Hello, \u2068עדה\u2069");
+    expect(words()).not.toContain("\u202E");
+  });
+
+  it("says that they have none only if they told us so", async () => {
+    api.getHealthProfile.mockResolvedValue({
+      answers: { noAllergies: { state: "answered", value: true, at: "2026-01-01" } },
+      familyHistory: [],
+    });
+    await show(<HomeScreen />);
+    expect(words()).toContain("Allergies\nNone that you know of");
+    expect(words()).toContain("Medications\nNothing yet");
+  });
+
+  it("doesn't look empty when something can't be loaded, and can try again", async () => {
+    api.listAllergies.mockRejectedValue(new Error("offline"));
+    await show(<HomeScreen />);
+    expect(words()).toContain("We couldn't load your health records.");
+    expect(words()).not.toMatch(/Nothing yet|None/);
+    // Still offline.
+    await press("Try again");
+    expect(words()).toContain("We couldn't load your health records.");
+    api.listAllergies.mockResolvedValue([record("active")]);
+    await press("Try again");
+    expect(words()).not.toContain("We couldn't load your health records.");
+    expect(words()).toContain("Allergies\n1 now");
+  });
+
+  it("asks again when they come back, and keeps what it has if that fails", async () => {
+    await show(<HomeScreen />);
+    api.listMedications.mockResolvedValue([record("active")]);
+    await comeBack();
+    expect(words()).toContain("Medications\n1 now");
+    api.listMedications.mockRejectedValue(new Error("offline"));
+    await comeBack();
+    expect(words()).toContain("Medications\n1 now");
+    expect(words()).not.toContain("We couldn't load your health records.");
+  });
+});
+
+describe("Me", () => {
+  it("says so if the server doesn't know of the sign-out, and nothing if it does", async () => {
+    const said = vi.spyOn(notice, "show");
+    await show(<MeScreen />);
     let done = (_: boolean) => {};
     signOut.mockReturnValue(new Promise<boolean>((resolve) => (done = resolve)));
     await press("Sign out");
     // It takes a moment, and can't be tapped twice.
-    const busy = shown.root.find(
-      (node) => String(node.type) === "Pressable" && node.props.accessibilityState?.busy === true,
-    );
-    expect(busy.props.disabled).toBe(true);
-    expect(words()).toContain("Signing out…");
+    expect(button("Signing out…").props.disabled).toBe(true);
     await act(async () => done(true));
     expect(said).not.toHaveBeenCalled();
     signOut.mockResolvedValue(false);
     await press("Sign out");
-    expect(said).toHaveBeenCalledWith("Sign out", expect.stringMatching(/"Signed-in devices"/));
-  });
-
-  it("lists the medications", async () => {
-    await show(<HomeScreen />);
-    expect(words()).toContain("Hello, Ada");
-    expect(words()).toContain("Current medications (1)");
-    expect(words()).toContain("Levothyroxine");
-  });
-
-  it("shows a dose that is only a number, a unit and a route", async () => {
-    const coded = { ...medication, doseValue: 10, doseUnit: "mg", route: "oral" };
-    api.listMedications.mockResolvedValue([coded]);
-    await show(<HomeScreen />);
-    expect(words()).toContain("Levothyroxine  ·  10 mg · oral");
-  });
-
-  it("only counts sensitive ones, and says nothing else of them", async () => {
-    const hidden = (id: string, name: string, sensitivity: string) => ({
-      ...medication,
-      ...{ id, name, sensitivity, source: "fhir_import", status: "unknown", doseText: "3 drops" },
-    });
-    const sensitive = [
-      hidden("2", "Secretol", "sensitive"),
-      hidden("3", "Hiddenine", "highly_sensitive"),
-    ];
-    api.listMedications.mockResolvedValue([...sensitive, medication]);
-    await show(<HomeScreen />);
-    expect(words()).toContain("Current medications (3)");
-    expect(words()).toContain("Levothyroxine");
-    expect(words()).toContain("And 2 more on the website.");
-    expect(words()).not.toMatch(/Secretol|Hiddenine|3 drops|status/i);
-    // Nor that they are sensitive.
-    expect(words()).not.toMatch(/sensitive/i);
-    await act(async () => shown.unmount());
-
-    api.listMedications.mockResolvedValue(sensitive);
-    await show(<HomeScreen />);
-    expect(words()).toContain("Current medications (2)");
-    expect(words()).toContain("Your medications are on the website.");
-    expect(words()).not.toMatch(/Secretol|Hiddenine|3 drops|None yet/);
-  });
-
-  it("counts a paused one as current and says so, but not of a sensitive one", async () => {
-    api.listMedications.mockResolvedValue([
-      { ...medication, status: "paused" },
-      { ...medication, id: "2", name: "Secretol", sensitivity: "sensitive", status: "paused" },
-      { ...medication, id: "3", name: "Overol", status: "completed" },
-    ]);
-    await show(<HomeScreen />);
-    expect(words()).toContain("Current medications (2)");
-    expect(words()).toContain("Levothyroxine  ·  paused");
-    expect(words().match(/paused/g)).toHaveLength(1);
-    expect(words()).toContain("And 1 more on the website.");
-    expect(words()).not.toMatch(/Secretol|Overol/);
-  });
-
-  it("names five, and says how many more there are", async () => {
-    const some = (count: number) =>
-      Array.from({ length: count }, (_, n) => ({ ...medication, id: `${n}`, name: `Med ${n}.` }));
-    api.listMedications.mockResolvedValue(some(7));
-    await show(<HomeScreen />);
-    expect(words().match(/Med \d\./g)).toHaveLength(5);
-    expect(words()).toContain("And 2 more on the website.");
-    await act(async () => shown.unmount());
-    api.listMedications.mockResolvedValue(some(5));
-    await show(<HomeScreen />);
-    expect(words().match(/Med \d\./g)).toHaveLength(5);
-    expect(words()).not.toMatch(/more on the website/);
-  });
-
-  it("asks again when the app comes back to the front, and keeps what it has if that fails", async () => {
-    let hear = (_: string) => {};
-    const stop = vi.fn();
-    vi.spyOn(AppState, "addEventListener").mockImplementation(((_: string, fn: typeof hear) => {
-      hear = fn;
-      return { remove: stop };
-    }) as never);
-    const comeBack = () =>
-      act(async () => {
-        hear("background");
-        hear("active");
-      });
-    await show(<HomeScreen />);
-    // Changed on the website meanwhile.
-    api.listMedications.mockResolvedValue([{ ...medication, name: "Metformin" }]);
-    await comeBack();
-    expect(words()).toContain("Metformin");
-    expect(words()).not.toContain("Levothyroxine");
-    api.listMedications.mockRejectedValue(new Error("offline"));
-    await comeBack();
-    expect(words()).toContain("Metformin");
-    expect(words()).not.toContain("We couldn't load your data.");
-    // An old answer that is late replaces nothing.
-    let late = (_: unknown[]) => {};
-    api.listMedications.mockReturnValueOnce(new Promise((resolve) => (late = resolve)));
-    await comeBack();
-    api.listMedications.mockResolvedValue([]);
-    await comeBack();
-    await act(async () => late([medication]));
-    expect(words()).toContain("Current medications (0)");
-    await act(async () => shown.unmount());
-    expect(stop).toHaveBeenCalledOnce();
-  });
-
-  it("says that there are none only when that is so", async () => {
-    api.listMedications.mockResolvedValue([]);
-    await show(<HomeScreen />);
-    expect(words()).toContain("Current medications (0)");
-    expect(words()).toContain("None yet.");
-  });
-
-  it.each(["me", "listMedications"] as const)(
-    "doesn't look empty when %s fails, and can try again",
-    async (call) => {
-      // eslint-disable-next-line security/detect-object-injection -- a fixed set of names
-      api[call].mockRejectedValue(new Error("offline"));
-      await show(<HomeScreen />);
-      expect(words()).toContain("We couldn't load your data.");
-      expect(words()).not.toMatch(EMPTY);
-
-      // Still offline.
-      await press("Try again");
-      expect(words()).toContain("We couldn't load your data.");
-      expect(words()).not.toMatch(EMPTY);
-
-      api.me.mockResolvedValue(me);
-      api.listMedications.mockResolvedValue([medication]);
-      await press("Try again");
-      expect(words()).not.toContain("We couldn't load your data.");
-      expect(words()).toContain("Levothyroxine");
-    },
-  );
-
-  it("doesn't say that there are no alerts, which it doesn't know", async () => {
-    api.me.mockResolvedValue({ ...me, familyEnabled: true });
-    await show(<HomeScreen />);
-    expect(words()).toContain("You can see your alerts on the website.");
-    expect(words()).not.toMatch(EMPTY);
+    expect(said).toHaveBeenCalledWith(
+      "You're signed out on this phone",
+      expect.stringMatching(/may still be in your list of devices/),
+    );
   });
 });
 
-describe("the Family tab", () => {
-  let family: ReturnType<typeof useFamilyEnabled>;
-  function Tabs() {
-    family = useFamilyEnabled();
-    return null;
-  }
-  const ask = () => act(async () => family.ask());
+describe("the places at the bottom", () => {
+  const tabs = () =>
+    root()
+      .findAll(
+        (node) => String(node.type) === "Pressable" && node.props.accessibilityRole === "tab",
+      )
+      .map((node) => String(node.props.accessibilityLabel).split(",")[0]);
+  const back = async () => {
+    let handled = false;
+    await act(async () => {
+      handled = (BackHandler as unknown as { press: () => boolean }).press();
+    });
+    return handled;
+  };
 
-  it("is there unless the server says that it has no family features", async () => {
-    await show(<Tabs />);
-    expect(family.shown).toBe(false); // not known yet
-    api.me.mockRejectedValueOnce(new Error("offline"));
-    await ask();
-    expect(family.shown).toBe(true);
-    // Asked again at the next tab, until there is an answer.
-    await ask();
-    expect(family.shown).toBe(false);
-    await ask();
-    expect(api.me).toHaveBeenCalledTimes(2);
+  it("are the five of the website, and Family only if the server has it", async () => {
+    await show(<MainNavigator />);
+    expect(tabs()).toEqual(["Home", "Records", "Add", "Me"]);
+    expect(words()).not.toMatch(/family/i);
+    for (const tab of ["Records", "Add", "Me"]) {
+      await press(tab);
+      expect(words()).not.toMatch(/family/i);
+    }
+    await show(<MainNavigator />, { familyEnabled: true });
+    expect(tabs()).toEqual(["Home", "Records", "Add", "Family", "Me"]);
+    await press("Family, Connect with relatives, and send each other family alerts.");
+    expect(words()).toContain("Being in one shares no health records.");
   });
 
-  it("is there when it has them", async () => {
-    api.me.mockResolvedValue({ ...me, familyEnabled: true });
-    await show(<Tabs />);
-    await ask();
-    expect(family.shown).toBe(true);
+  it("list every area, and open the website for one that is not on the phone", async () => {
+    await show(<MainNavigator />);
+    await press("Records");
+    expect(words()).toContain("What you've written down and uploaded.");
+    await press(`Doctor packet, ${t("en", "records.packet.about")}, On the website`);
+    expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/packet");
+    await press("Me");
+    expect(words()).toContain("Activity log");
+    expect(words()).toContain("help@example.com");
+    expect(button("Sign out")).toBeTruthy();
+  });
+
+  it("the Back button of Android leaves a screen, then goes Home, then out of the app", async () => {
+    await show(<MainNavigator />);
+    await press("Add");
+    await press("Check-in, How you feel today");
+    expect(words()).toContain("Leave out what you don't want to answer.");
+    expect(opened).not.toHaveBeenCalled();
+    expect(await back()).toBe(true);
+    expect(words()).toContain("What do you want to add?");
+    expect(await back()).toBe(true);
+    expect(words()).toContain("Hello, Ada");
+    expect(await back()).toBe(false);
+  });
+
+  it("Home counts again after something was added on another screen", async () => {
+    await show(<MainNavigator />);
+    await press("Start a check-in");
+    api.listAllergies.mockResolvedValue([record("active")]);
+    await comeBack();
+    await back();
+    await act(async () => {});
+    expect(words()).toContain("Allergies\n1 now");
+  });
+
+  it("everything to press has a name, a role and enough room", async () => {
+    await show(<MainNavigator />, { familyEnabled: true });
+    for (const place of ["Records", "Add", "Family", "Me"]) await press(place);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+});
+
+describe("the bar with the places", () => {
+  const bar = () => root().find(({ props }) => props.accessibilityRole === "tablist");
+  const isBar = () => root().findAll(({ props }) => props.accessibilityRole === "tablist").length;
+  const lower = () => {
+    const page = root().findAll((node) => String(node.type) === "ScrollView")[0];
+    return StyleSheet.flatten(page?.props.contentContainerStyle).paddingBottom as number;
+  };
+
+  it("floats, and the page can be moved out from under it", async () => {
+    await show(<MainNavigator />);
+    expect(StyleSheet.flatten(bar().parent?.props.style)).toMatchObject({ position: "absolute" });
+    expect(lower()).toBeGreaterThanOrEqual(64 + 8 + 24);
+  });
+
+  it("is flat with large text or on a low screen, and takes room of its own", async () => {
+    await show(<MainNavigator />);
+    for (const phone of [{ fontScale: 2 }, { width: 800, height: 400 }]) {
+      await setPhone(phone);
+      expect(StyleSheet.flatten(bar().props.style)).not.toHaveProperty("position");
+      expect(lower()).toBeLessThan(64);
+    }
+  });
+
+  it("has words of one size, which all have room", async () => {
+    await show(<MainNavigator />, { familyEnabled: true });
+    // As wide as "Records" is in SemiBold, in parts of its size: measured in the font.
+    const longest = 4;
+    for (const [width, fontScale, room] of [
+      [360, 2, 360 / 5],
+      [320, 2, 320 / 5],
+      [360, 1.25, (360 - 24 - 18) / 5],
+      [360, 1, (360 - 24 - 18) / 5],
+    ] as const) {
+      await setPhone({ width, height: 740, fontScale });
+      const mosts = bar()
+        .findAll((node) => String(node.type) === "Text")
+        .map(({ props }) => props.maxFontSizeMultiplier as number);
+      expect(mosts).toHaveLength(5);
+      expect(new Set(mosts).size).toBe(1);
+      const grown = Math.min(fontScale, mosts[0] ?? 0);
+      expect(grown).toBeGreaterThanOrEqual(1);
+      expect(longest * 13 * grown).toBeLessThan(room);
+    }
+  });
+
+  it("goes away while they type", async () => {
+    await show(<MainNavigator />);
+    await keyboard("there");
+    expect(isBar()).toBe(0);
+    await keyboard("gone");
+    expect(isBar()).toBeGreaterThan(0);
+  });
+
+  it("says where they are", async () => {
+    await show(<MainNavigator />);
+    await press("Records");
+    const selected = root()
+      .findAll(
+        (node) => String(node.type) === "Pressable" && node.props.accessibilityRole === "tab",
+      )
+      .filter(({ props }) => props.accessibilityState.selected)
+      .map(({ props }) => props.accessibilityLabel);
+    expect(selected).toEqual(["Records, tab, 2 of 4"]);
+  });
+});
+
+describe("the header", () => {
+  const header = () =>
+    root()
+      .findAll((node) => String(node.type) === "HeaderBar")
+      .map(({ props }) => props.title);
+  const scrollTo = (y: number) =>
+    act(async () => {
+      const pages = root().findAll((node) => String(node.type) === "ScrollView");
+      pages.at(-1)?.props.onScroll({ nativeEvent: { contentOffset: { y } } });
+    });
+  /** The page has drawn its title there. */
+  const titleAt = (y: number) =>
+    act(async () => {
+      moved.y = y;
+      const pages = root().findAll((node) => String(node.type) === "ScrollView");
+      pages.at(-1)?.props.onContentSizeChange();
+    });
+
+  it("has no title until the one of the page is gone, and then the one of the route", async () => {
+    await show(<MainNavigator />);
+    await press("Records");
+    await press("Allergies");
+    expect(words().split("Allergies")).toHaveLength(2);
+    expect(header()).toEqual([""]);
+    await titleAt(60);
+    await scrollTo(100);
+    expect(header()).toEqual(["Allergies"]);
+    await scrollTo(0);
+    expect(header()).toEqual([""]);
+  });
+});
+
+describe("Records, Add and Me", () => {
+  it("say how much is in a list, and only the name until that is known", async () => {
+    api.listConditions.mockResolvedValue([record("active")]);
+    await show(<MainNavigator />);
+    await press("Records");
+    expect(button("Conditions, 1 now")).toBeTruthy();
+    for (const title of ["Health records", "Every day", "People and papers"]) {
+      expect(words()).toContain(title);
+    }
+    api.listConditions.mockRejectedValue(new Error("offline"));
+    await show(<MainNavigator />);
+    await press("Records");
+    expect(button("Conditions").props.accessibilityLabel).toBe("Conditions");
+    // Else no number could be read as nothing in the list.
+    expect(words()).toContain("We couldn't load how many there are.");
+    api.listConditions.mockResolvedValue([record("active")]);
+    await press("Try again");
+    expect(button("Conditions, 1 now")).toBeTruthy();
+    expect(words()).not.toContain("We couldn't load how many there are.");
+  });
+
+  it("load the lists once for all of them", async () => {
+    await show(<MainNavigator />);
+    for (const place of ["Records", "Add", "Me", "Home"]) await press(place);
+    expect(api.listConditions).toHaveBeenCalledOnce();
+    expect(api.getHealthProfile).toHaveBeenCalledOnce();
+  });
+
+  it("Me has their name once, and the emergency card first", async () => {
+    await show(<MeScreen />, { lastName: "Lovelace" } as never);
+    expect(words().trim()).toMatch(/^Ada Lovelace\nada@example\.com\nEmergency card\n/);
+    expect(button("Open: Emergency card")).toBeTruthy();
+  });
+
+  it("can be read at 200 % on a small phone", async () => {
+    await show(<MainNavigator />, { familyEnabled: true });
+    await setPhone({ width: 360, height: 740, fontScale: 2 });
+    for (const place of ["Records", "Add", "Family", "Me"]) await press(place);
+    const cut = root()
+      .findAll((node) => String(node.type) === "Text" && node.props.numberOfLines)
+      // The words of the bar get smaller, and are not cut.
+      .filter(({ props }) => !props.adjustsFontSizeToFit);
+    expect(cut).toEqual([]);
+    expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
 });
 
 it("the family screen doesn't say that there are no relatives, which it doesn't know", async () => {
   await show(<FamilyScreen />);
-  expect(words().trim()).toBe("Family\nYou can see your family on the website.\nOpen the website");
+  expect(words().trim()).toBe(`Family\n${t("en", "family.intro")}\nOpen on the website`);
   // Nor does it ask for anything about them.
-  for (const call of Object.values(api)) expect(call).not.toHaveBeenCalled();
-});
-
-it("the family screen opens the page on the website, with nothing about the person", async () => {
-  const opened = vi.spyOn(Linking, "openURL");
-  await show(<FamilyScreen />);
-  await press("Open the website");
+  for (const call of Object.values(api)) {
+    if (vi.isMockFunction(call)) expect(call).not.toHaveBeenCalled();
+  }
+  await press("Open on the website");
   expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/family");
-});
-
-describe("the check-in", () => {
-  const answers = () => api.submitCheckIn.mock.calls[0]?.[0];
-
-  it("saves no answer that the person did not give", async () => {
-    await show(<CheckInScreen />);
-    expect(words().match(/Not answered/g)).toHaveLength(4);
-    // With none at all there is nothing to save.
-    await press("Save check-in");
-    expect(api.submitCheckIn).not.toHaveBeenCalled();
-    expect(words()).toContain("Answer at least one question, or write a note.");
-    await act(async () =>
-      shown.root.findByType("TextInput" as never).props.onChangeText("Slept well"),
-    );
-    expect(words()).not.toContain("Answer at least one question");
-    await press("Save check-in");
-    expect(answers()).toEqual({ symptoms: [], freeText: "Slept well" });
-    // And the next one starts without them.
-    await press("New check-in");
-    expect(shown.root.findByType("TextInput" as never).props.value).toBe("");
-  });
-
-  it("has a pain scale from 0 to 10, where 0 is an answer", async () => {
-    await show(<CheckInScreen />);
-    const labels = shown.root
-      .findAll((node) => String(node.type) === "Pressable")
-      .map((node) => node.props.accessibilityLabel as string | undefined);
-    expect(labels.filter((label) => label?.startsWith("Pain: "))).toEqual([
-      "Pain: 0 – No pain",
-      ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Pain: ${n} of 10`),
-      "Pain: 10 – Worst pain imaginable",
-    ]);
-    expect(labels.filter((label) => label?.startsWith("Energy: "))).toHaveLength(10);
-    // Both ends are explained before anything is chosen.
-    expect(words()).toContain("0 means no pain. 10 means the worst pain imaginable.");
-    const zero = () => shown.root.findByProps({ accessibilityLabel: "Pain: 0 – No pain" });
-    expect(zero().props.accessibilityState.selected).toBe(false);
-    await act(async () => zero().props.onPress());
-    expect(zero().props.accessibilityState.selected).toBe(true);
-    expect(words()).toContain("0 – No pain");
-    await press("Save check-in");
-    expect(answers()).toEqual({ pain: 0, symptoms: [] });
-  });
-
-  it("lets an answer go under its question when the text is large", async () => {
-    await show(<CheckInScreen />);
-    const rows = shown.root.findAll(
-      (node) =>
-        String(node.type) === "View" &&
-        (node.props.style as { justifyContent?: string })?.justifyContent === "space-between",
-    );
-    expect(rows).toHaveLength(4);
-    for (const row of rows) expect(row.props.style.flexWrap).toBe("wrap");
-  });
-
-  it("has answers that are easy to press, and says which one is chosen", async () => {
-    await show(<CheckInScreen />);
-    const button = (label: string) => shown.root.findByProps({ accessibilityLabel: label });
-    const selected = (label: string) => button(label).props.accessibilityState.selected;
-    const heightOf = (style: { height?: number; minHeight?: number }[]) =>
-      Math.max(...style.map((s) => s.height ?? s.minHeight ?? 0));
-    await act(async () => button("Pain: 3 of 10").props.onPress());
-    expect([1, 2, 3, 4].map((n) => selected(`Pain: ${n} of 10`))).toEqual([
-      false,
-      false,
-      true,
-      false,
-    ]);
-    expect(heightOf(button("Pain: 3 of 10").props.style)).toBeGreaterThanOrEqual(44);
-    expect(heightOf(button("headache").props.style)).toBeGreaterThanOrEqual(44);
-    await act(async () => button("headache").props.onPress());
-    expect(selected("headache")).toBe(true);
-    expect(selected("nausea")).toBe(false);
-  });
-
-  it("saves the ones that they gave, and an answer can be taken back", async () => {
-    await show(<CheckInScreen />);
-    const choose = async (label: string) =>
-      act(async () => shown.root.findByProps({ accessibilityLabel: label }).props.onPress());
-    await choose("Pain: 3 of 10");
-    await choose("Energy: 8 of 10");
-    await choose("Energy: 8 of 10");
-    expect(words()).toContain("3/10");
-    expect(words().match(/Not answered/g)).toHaveLength(3);
-    await press("Save check-in");
-    expect(answers()).toEqual({ pain: 3, symptoms: [] });
-  });
 });

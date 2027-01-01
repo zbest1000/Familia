@@ -81,8 +81,10 @@ const READS: [string, () => string, string][] = [
   ["the care team", () => "/health/care-team", "careTeamViewed"],
   ["insurance plans", () => "/health/insurance-plans", "insuranceViewed"],
   ["what came from elsewhere", () => "/connections/to-check", "importedViewed"],
+  ["reminders", () => "/reminders", "remindersViewed"],
   ["the list of documents", () => "/vault/documents", "documentsViewed"],
   ["a document", () => `/vault/documents/${documentId}`, "documentViewed"],
+  ["what a health app brought in", () => "/wearables/imported", "measurementsViewed"],
   ["a download", () => `/vault/documents/${documentId}/download`, "documentDownloaded"],
 ];
 

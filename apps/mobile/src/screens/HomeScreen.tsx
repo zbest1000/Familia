@@ -1,169 +1,320 @@
-import { doseOf, t } from "@familia/copy";
-import { isCurrent, isSensitive, recordMarks } from "@familia/domain";
-import { color, space } from "@familia/tokens";
-import { Card, Text } from "@familia/ui-mobile";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { t } from "@familia/copy";
+import {
+  isDenied,
+  isSensitive,
+  knownInWords,
+  knownOf,
+  RECORD_KINDS,
+  shownName,
+  type VisitTime,
+  type HealthProfile,
+} from "@familia/domain";
+import { visitInWords } from "@familia/records";
+import { isTeen } from "@familia/sdk";
+import { space } from "@familia/tokens";
+import { useIsFocused } from "@react-navigation/native";
+import { StatusBar } from "expo-status-bar";
+import { useRef, useState, type ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
 
-import { api } from "../lib/api";
-import { whyFailed } from "../lib/why-failed";
+import { entriesOf, entryAt, features } from "../features";
+import { EntryRows } from "../features/EntryRows";
+import { dayInWords, todayInWords, useNow, dayOf } from "../lib/dates";
+import { visitAfterToday } from "../lib/home-day";
+import {
+  countAnswered,
+  countInWords,
+  isNew,
+  KnowsMyHealth,
+  useFreshHealth,
+  useMyHealth,
+  type Lists,
+} from "../lib/my-health";
+import { useLocale, useMe } from "../lib/signed-in";
+import { useGo } from "../navigation/go";
+import { recordRoutes } from "../records/routes";
+import {
+  Button,
+  Card,
+  Cell,
+  Cells,
+  Heading,
+  ICONS,
+  Loading,
+  LoadFailed,
+  MaybeOld,
+  Part,
+  RoundButton,
+  Rows,
+  Row,
+  Screen,
+  Sky,
+  Text,
+  timeAt,
+  useClockOverSky,
+  useSkyHeight,
+} from "../ui";
+import { looks } from "../ui/looks";
 
-import { SignOutButton } from "./SignOutButton";
+/** What each kind of record is. Only how many: others can see it. */
+const KINDS = RECORD_KINDS.map((kind) => ({ kind, entry: entryAt("records", kind) }));
 
-import type { Medication } from "@familia/domain";
+/** What features show on Home. The day of today comes first, and the next visit after it. */
+const CARDS = features.flatMap(({ key, HomeCard }) => (HomeCard ? [{ key, HomeCard }] : []));
+const TODAY = CARDS.filter(({ key }) => key === "doses");
+const OTHERS = CARDS.filter(({ key }) => key !== "doses");
 
-/** How many are named here. The website has them all. */
-const MOST_NAMED = 5;
+const VISITS = recordRoutes("visits");
+/** The short screens with questions about their health, as on the website. */
+const QUESTIONS = 7;
 
-export function HomeScreen() {
-  const [me, setMe] = useState<Awaited<ReturnType<typeof api.me>> | null>(null);
-  const [meds, setMeds] = useState<Medication[] | null>(null);
-  /** What to say if they could not be loaded. */
-  const [failed, setFailed] = useState<string | null>(null);
+/**
+ * The day of today, and the ways to everything else. Others can see this screen, so it names no
+ * medicine, no condition and no doctor.
+ */
+export const HomeScreen = () => (
+  <KnowsMyHealth>
+    <Home />
+  </KnowsMyHealth>
+);
 
-  // The questions, by number. Answers can overtake each other, and only the last one counts.
-  const asked = useRef(0);
-  /** `quietly`: what is shown stays if there is no answer. */
-  const load = useCallback(async (quietly = false) => {
-    const mine = ++asked.current;
-    if (!quietly) setFailed(null);
-    try {
-      const [u, m] = await Promise.all([api.me(), api.listMedications()]);
-      if (mine !== asked.current) return;
-      setMe(u);
-      setMeds(m);
-      setFailed(null);
-    } catch (err) {
-      if (mine === asked.current && !quietly) {
-        setFailed(whyFailed(err, t("en", "home.loadFailed")));
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-    // They change their medicines on the website, and come back here.
-    const front = AppState.addEventListener("change", (state) => {
-      if (state === "active") void load(true);
-    });
-    return () => {
-      front.remove();
-      asked.current++;
-    };
-  }, [load]);
-
-  if (!meds && !failed) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          justifyContent: "center",
-          alignItems: "center",
-          backgroundColor: color.light.surface0,
-        }}
-      >
-        <ActivityIndicator accessibilityLabel={t("en", "state.loading")} />
-      </View>
-    );
-  }
-
-  // Null if they couldn't be loaded, which must not look like an empty list.
-  const activeMeds = meds?.filter(isCurrent);
-  // Someone may see the screen, so sensitive ones are only counted, like those without room.
-  const named = activeMeds?.filter((m) => !isSensitive(m)).slice(0, MOST_NAMED) ?? [];
-  const unnamed = (activeMeds?.length ?? 0) - named.length;
-
+function Home() {
+  const me = useMe();
+  const { lists, profile, reloadFailed } = useMyHealth();
+  useFreshHealth();
+  const isEmpty = lists.data !== null && isNew(lists.data, profile);
+  const failed = lists.data ? null : lists.failed;
+  const isLoading = !lists.data && !failed;
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.light.surface0 }}
-      contentContainerStyle={styles.container}
-    >
-      <View
-        style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}
-      >
-        <Text variant="h1">
-          {me ? t("en", "home.hello", { name: me.firstName }) : t("en", "nav.home")}
-        </Text>
-        <SignOutButton />
-      </View>
-      <Text emphasis="secondary" style={{ marginTop: space.s2 }}>
-        {t("en", "home.intro")}
+    <Page>
+      {TODAY.map(({ key, HomeCard }) => (
+        <HomeCard key={key} />
+      ))}
+      {lists.data ? <NextVisit lists={lists.data} isOld={lists.isOld} /> : null}
+      {/* Also one that shows nothing and brings in numbers from the health app of the phone. */}
+      {OTHERS.map(({ key, HomeCard }) => (
+        <HomeCard key={key} />
+      ))}
+      {entriesOf("home").map((entries) => (
+        <EntryRows key={entries[0]?.key} entries={entries} />
+      ))}
+
+      {isEmpty ? <GoodStart /> : null}
+      {/* Its name comes with it, and with the next visit above it. Else both would jump down just when
+        they reach for them. */}
+      {isLoading ? <Loading as="cells" /> : null}
+      {isEmpty || isLoading ? null : (
+        <Part title={t("en", "home.myHealth")}>
+          {failed ? (
+            <LoadFailed message={failed} onRetry={() => reloadFailed()} />
+          ) : lists.data ? (
+            <>
+              {lists.isOld ? <MaybeOld onRetry={() => reloadFailed()} /> : null}
+              <Counts lists={lists.data} profile={profile} />
+            </>
+          ) : null}
+        </Part>
+      )}
+
+      <Ways />
+      <Text variant="bodySmall" emphasis="secondary">
+        {t(
+          "en",
+          `${isTeen(me) ? "teen.home.intro" : "home.intro"}${me.familyEnabled ? "" : ".noFamily"}`,
+        )}
       </Text>
-
-      {failed ? (
-        <Card style={{ marginTop: space.s5 }}>
-          <Text emphasis="secondary">{failed}</Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void load()}
-            style={{ marginTop: space.s3 }}
-          >
-            <Text style={{ textDecorationLine: "underline" }}>{t("en", "page.tryAgain")}</Text>
-          </Pressable>
-        </Card>
-      ) : null}
-
-      <View style={{ height: space.s5 }} />
-
-      <Card style={{ marginBottom: space.s3 }}>
-        <Text variant="h3">{t("en", "home.checkIn")}</Text>
-        <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-          {t("en", "home.checkInOnPhone")}
-        </Text>
-      </Card>
-
-      {activeMeds ? (
-        <Card style={{ marginBottom: space.s3 }}>
-          <Text variant="h3">{t("en", "home.medications", { count: activeMeds.length })}</Text>
-          {activeMeds.length === 0 ? (
-            <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-              {t("en", "home.noMedicationsOnPhone")}
-            </Text>
-          ) : (
-            <View style={{ marginTop: space.s2 }}>
-              {named.map((m) => (
-                <Text key={m.id} variant="bodySmall" style={{ marginTop: space.s1 }}>
-                  • {m.name}
-                  {doseOf(m) ? `  ·  ${doseOf(m)}` : ""}
-                  {marksOf(m)}
-                </Text>
-              ))}
-              {unnamed > 0 ? (
-                <Text variant="bodySmall" emphasis="secondary" style={{ marginTop: space.s1 }}>
-                  {named.length > 0
-                    ? t("en", "home.moreMedicationsOnPhone", { count: unnamed })
-                    : t("en", "home.medicationsOnPhone")}
-                </Text>
-              ) : null}
-            </View>
-          )}
-        </Card>
-      ) : null}
-
-      {me?.familyEnabled ? (
-        <Card style={{ marginBottom: space.s3 }}>
-          <Text variant="h3">{t("en", "home.alerts")}</Text>
-          <Text emphasis="secondary" style={{ marginTop: space.s1 }}>
-            {t("en", "home.alertsOnPhone")}
-          </Text>
-        </Card>
-      ) : null}
-    </ScrollView>
+    </Page>
   );
 }
 
-/** What to know about a medicine before relying on it, as on the web. */
-function marksOf(medication: Medication): string {
-  const marks = recordMarks(medication).map((mark) =>
-    mark === "reportedByPatient" ? "reportedByYou" : mark,
+/** The sky of this hour with the greeting, and the page below it. */
+function Page({ children }: { children: ReactNode }) {
+  const me = useMe();
+  const go = useGo();
+  const locale = useLocale();
+  const isHere = useIsFocused();
+  const now = useNow();
+  const time = timeAt(now.getHours());
+  const picture = useSkyHeight();
+  const skyHeight = useRef(0);
+  const [isAtTop, setAtTop] = useState(true);
+  const { signs, ground, moved } = useClockOverSky(time, picture);
+  return (
+    <Screen
+      is="tab"
+      head="none"
+      parts
+      clockGround={ground}
+      onScroll={(scrolled) => {
+        moved(scrolled, skyHeight.current);
+        setAtTop(scrolled <= space.s2);
+      }}
+      // Help is always in reach, wherever the page is.
+      pinned={
+        <RoundButton
+          onPicture
+          isOver={!isAtTop}
+          icon={ICONS.emergency}
+          label={t("en", "phone.home.emergency")}
+          onPress={() => go.open(entryAt("me", "emergency"))}
+        />
+      }
+      top={
+        <Sky time={time} height={picture} onHeight={(height) => (skyHeight.current = height)}>
+          <View>
+            <Text variant="bodySmall" style={looks.light}>
+              {todayInWords(locale, now)}
+            </Text>
+            <Heading level={1} isGreeting style={looks.light}>
+              {t("en", "home.hello", { name: shownName(me.firstName) })}
+            </Heading>
+          </View>
+          <Text style={looks.light}>{t("en", "home.checkIn")}</Text>
+          <Button
+            look="light"
+            label={t("en", "home.startCheckIn")}
+            onPress={() => go.open(entryAt("add", "checkIns"))}
+            style={styles.button}
+          />
+        </Sky>
+      }
+    >
+      {isHere ? <StatusBar style={signs} /> : null}
+      {children}
+    </Screen>
   );
-  return [...(medication.status === "paused" ? ["status.paused" as const] : []), ...marks]
-    .map((mark) => `  ·  ${t("en", `record.${mark}`)}`)
-    .join("");
+}
+
+/** When it is, and never with whom. Of a sensitive one only that there is one. */
+function NextVisit({ lists, isOld }: { lists: Lists; isOld: boolean }) {
+  const go = useGo();
+  const locale = useLocale();
+  const now = useNow();
+  const next = visitAfterToday(lists.visits, now);
+  if (!next) return null;
+  const { record, start } = next;
+  const open = t("en", "home.nextVisit.open");
+  return (
+    <Card style={styles.card}>
+      <Heading>{t("en", "home.nextVisit")}</Heading>
+      <Text>
+        {isSensitive(record)
+          ? t("en", "home.nextVisit.sensitive")
+          : nearInWords(locale, start, dayOf(now))}
+      </Text>
+      {isOld ? (
+        <Text variant="bodySmall" emphasis="secondary">
+          {t("en", "phone.ui.maybeOld")}
+        </Text>
+      ) : null}
+      <Button
+        look="second"
+        compact
+        label={open}
+        style={styles.button}
+        onPress={() => go.to(VISITS.one, { kind: "visits", id: record.id })}
+      />
+    </Card>
+  );
+}
+
+/** "Tomorrow at 9:30 AM", or as the record says it if only a month or a year is known. */
+function nearInWords(locale: string, start: VisitTime, today: string): string {
+  const whole = visitInWords(locale, start);
+  const known = knownOf(start);
+  if (start.precision !== "time" && start.precision !== "day") return whole;
+  // All else that it says stays, such as that the time is the one there.
+  return whole.replace(knownInWords(locale, known), dayInWords(locale, known, today));
+}
+
+function Counts({ lists, profile }: { lists: Lists; profile: HealthProfile | null }) {
+  const go = useGo();
+  return (
+    <Cells>
+      {KINDS.map(({ kind, entry }) => (
+        <Cell
+          key={kind}
+          kind={kind}
+          title={t("en", entry.title)}
+          // eslint-disable-next-line security/detect-object-injection -- one of six names
+          note={countInWords(kind, lists[kind], profile)}
+          onPress={() => go.open(entry)}
+        />
+      ))}
+    </Cells>
+  );
+}
+
+/** For someone who has written nothing down yet. It goes away with the first record. */
+function GoodStart() {
+  const go = useGo();
+  const row = (kind: "medications" | "allergies" | "emergency", title: string) => (
+    <Row
+      kind={kind}
+      title={title}
+      onPress={() => go.open(entryAt(kind === "emergency" ? "me" : "add", kind))}
+    />
+  );
+  return (
+    <Part title={t("en", "phone.home.start")}>
+      <Text emphasis="secondary">{t("en", "phone.home.start.about")}</Text>
+      <Rows>
+        {row("medications", t("en", "phone.home.start.medication"))}
+        {row("allergies", t("en", "phone.home.start.allergy"))}
+        {row("emergency", t("en", "phone.home.start.card"))}
+      </Rows>
+    </Part>
+  );
+}
+
+/** To the family, and to the questions about their health until all are answered. */
+function Ways() {
+  const me = useMe();
+  const go = useGo();
+  const answered = useAnswered();
+  const showsSetUp = answered !== null && answered < QUESTIONS;
+  if (!me.familyEnabled && !showsSetUp) return null;
+  return (
+    <Rows>
+      {me.familyEnabled ? (
+        <Row
+          kind="family"
+          title={t("en", "nav.family")}
+          note={t("en", "home.family")}
+          onPress={() => go.to("Family")}
+        />
+      ) : null}
+      {showsSetUp ? (
+        <Row
+          kind="questions"
+          title={t("en", "home.setUp")}
+          note={t("en", "phone.home.setUp", { count: answered })}
+          onPress={() => go.open(entryAt("me", "health"))}
+        />
+      ) : null}
+    </Rows>
+  );
+}
+
+/** How many of the questions have an answer. Null if nobody knows, or if they closed this. */
+function useAnswered(): number | null {
+  const { lists, profile } = useMyHealth();
+  if (!lists.data || !profile || profile.promptDismissedAt) return null;
+  const { allergies, medications, conditions } = lists.data;
+  const has = (records: object[]) =>
+    records.some((record) => !isDenied({ verificationStatus: "", ...record }));
+  return countAnswered({
+    profile,
+    hasAny: {
+      allergies: has(allergies),
+      medications: has(medications),
+      conditions: has(conditions),
+    },
+  });
 }
 
 const styles = StyleSheet.create({
-  container: {
-    padding: space.s4,
-  },
+  // Further from what is above it than that is from its title.
+  button: { marginTop: space.s2 },
+  card: { gap: space.s2 },
 });

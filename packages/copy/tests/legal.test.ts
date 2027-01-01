@@ -132,6 +132,31 @@ describe("the texts", () => {
     }
   });
 
+  it("say what a guardian sees of a teen, and what happens when it ends", () => {
+    expect(text("terms")).toMatch(/13 to 17.*only after a parent or legal guardian has confirmed/);
+    expect(text("terms")).toMatch(
+      /guardian of someone from 13 to 17 can open their emergency card/,
+    );
+    expect(text("health_data")).toMatch(
+      /sees your name and age and can open your emergency card\./,
+    );
+    expect(text("health_data")).toMatch(/They see nothing else that you save\./);
+    expect(text("health_data")).toMatch(
+      /18th birthday of a teen, their guardian's part ends by itself/,
+    );
+    expect(text("health_data")).toMatch(/paused, people in their families still see their name/);
+  });
+
+  it("ask nobody again because of teen accounts", () => {
+    const old = [{ kind: "terms" as const, version: "2026-12-28" }];
+    expect(currentConsents(old)).toMatchObject({ terms: "current" });
+    // The text about health data came out together with reminders. Those alone ask again: see below.
+    const since = VERSIONS.health_data.findIndex(({ version }) => version === "2026-12-27-4") + 1;
+    expect(since).toBeGreaterThan(0);
+    const asking = VERSIONS.health_data.slice(since).filter(({ asksAgain }) => asksAgain);
+    expect(asking.map(({ version }) => version)).toEqual(["2026-12-29"]);
+  });
+
   it("say what is kept but can't be seen or deleted yet", () => {
     expect(text("health_data")).toMatch(/can't see in the app yet: the text from your documents/);
     expect(text("health_data")).toMatch(/can't delete a document yet/);
@@ -147,9 +172,9 @@ describe("the texts", () => {
     expect(health).not.toMatch(/marked as ended/);
   });
 
-  it("ask everyone again, because the health questions are more than they agreed to", () => {
-    // Later texts need not ask: that people can now delete a check-in takes nothing from them.
-    const asked = VERSIONS.health_data.findIndex(({ version }) => version === "2026-12-27-4");
+  it("ask everyone again, because reminders are a new use of their health data", () => {
+    // Later texts need not ask, if they take nothing from people and do nothing new.
+    const asked = VERSIONS.health_data.findIndex(({ version }) => version === "2026-12-29");
     VERSIONS.health_data.forEach(({ version }, i) => {
       const agreed = [{ kind: "health_data" as const, version }];
       const expected = i < asked ? "missing" : "current";
@@ -165,6 +190,19 @@ describe("the texts", () => {
     expect(health).toMatch(/whether you smoke or used to, how much, for how long/);
     expect(health).toMatch(/had cancer, and which.*gene.*raises the risk.*genetic data/);
     expect(health).toMatch(/don't want us to keep genetic data, leave that question out/);
+  });
+
+  it("say what comes from a phone's health app, and how to stop it and delete it", () => {
+    // Health Connect opens this text when someone asks why the app reads their data.
+    const health = text("health_data");
+    expect(health).toMatch(/Apple Health on an iPhone, or from Health Connect on an Android phone/);
+    expect(health).toMatch(
+      /six kinds: steps, sleep, heart rate, blood oxygen, weight and blood pressure/,
+    );
+    expect(health).toMatch(/only after you turn it on.*never write anything back/);
+    expect(health).toMatch(/keep these numbers with your account.*only to show them to you/);
+    expect(health).toContain(`under ${t("en", "healthApps.title")}. We then stop reading it`);
+    expect(health).toMatch(/delete everything that was brought in\. This can't be undone/);
   });
 
   it("say that answers about relatives are about other people, and to leave out their names", () => {
@@ -192,6 +230,38 @@ describe("the texts", () => {
     expect(health).toMatch(/your records and your answers .* summary for your doctor when you ask/);
     expect(health).toMatch(/You choose what goes into it/);
     expect(health).toMatch(/check-ins and documents are never in it/);
+  });
+
+  it("say what a doctor can be shown, and that we don't know who it is", () => {
+    expect(text("terms")).toMatch(/show some to a doctor for a short time, with a link and a code/);
+    const health = text("health_data");
+    expect(health).toMatch(/show a doctor what you choose.*at most 7 days.*link and a code/);
+    expect(health).toMatch(/link and the code can see this and keep a copy.*can't check who opens/);
+    expect(health).toMatch(/end it at any time, but you can't take back what someone has already/);
+    expect(health).toMatch(/doctor can write notes for you.*We can't check who they are/);
+    expect(health).toMatch(/goes into your records unless you add it.*isn't verified/);
+    expect(health).toMatch(/keep what you chose to show, when it was opened.*also after it has/);
+  });
+
+  it("say who keeps a copy of a card in a wallet, and what is on it", () => {
+    const health = text("health_data");
+    expect(health).toMatch(/Google Wallet or Apple Wallet\. Google or Apple then keeps a copy/);
+    expect(health).toContain(
+      `the words “${t("en", "wallet.card.title")}”, your code with its link`,
+    );
+    expect(health).toMatch(/Nothing about your health is on it/);
+    expect(health).toMatch(/Anyone who has that code or its link can open your emergency card/);
+    expect(health).toMatch(/switch the code off, the card in the wallet opens nothing/);
+  });
+
+  it("say what we keep of reminders, and what an email of one tells", () => {
+    const health = text("health_data");
+    expect(health).toMatch(/keep each one with its times and what you wrote.*delete it in the app/);
+    expect(health).toMatch(/which checkups we remind you of, and on which day/);
+    expect(health).toMatch(/email you a reminder only if you turned on email for it/);
+    expect(health).toMatch(/dose times and the doses you marked.*checkups and visits, decide when/);
+    expect(health).toMatch(/never names the medication, the checkup or the visit/);
+    expect(health).toMatch(/doesn't show what you wrote.*anyone who can read your email, can tell/);
   });
 
   it("say who learns the name and where the birth date is printed", () => {

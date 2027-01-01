@@ -24,7 +24,10 @@ function linesOf(card: EmergencyView | null): Line[] {
   const title = (text: string): Line => ({ text, size: 34, weight: 600, gap: 28 });
   if (card.name) lines.push({ text: shownName(card.name), size: 52, weight: 600, gap: 36 });
   lines.push(title(t("en", "emergency.card.allergies")));
-  for (const { name } of card.allergies) lines.push({ text: name, size: 40 });
+  for (const { name, fromClinician } of card.allergies) {
+    lines.push({ text: name, size: 40 });
+    if (fromClinician) lines.push({ text: t("en", "record.fromClinician"), size: 30 });
+  }
   if (card.allergies.length === 0) {
     lines.push({ text: t("en", "emergency.card.noAllergies"), size: 34 });
   }

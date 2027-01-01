@@ -5,6 +5,7 @@ import {
   EmergencyChoice,
   type EmergencyToCheck,
   type EmergencyView,
+  isFromClinician,
   isSensitive,
   onlyWithCandidates,
   UNCHECKED_SOURCES,
@@ -18,8 +19,11 @@ import type { Prisma } from "@prisma/client";
 
 export type Meta = { userId: string; clientIp: string | null };
 
-/** `link_on` and `link_off`: the code. `device`: a copy that opens without signing in. */
-type Change = "card" | "link_on" | "link_off" | "device";
+/**
+ * `link_on` and `link_off`: the code. `device`: a copy that opens without signing in. `wallet`:
+ * a card for Google Wallet or Apple Wallet.
+ */
+type Change = "card" | "link_on" | "link_off" | "device" | "wallet";
 
 /** What is on a person's emergency card. app.emergency_card_view() decides how it is shown. */
 @Injectable()
@@ -78,8 +82,14 @@ export class EmergencyService {
     });
   }
 
-  async shown(userId: string): Promise<{ card: EmergencyView | null }> {
-    return this.userDb.read(userId, async (tx) => ({ card: await shownOf(tx, userId) }));
+  /** `hasSensitiveAllergy` is for the person alone, so it is beside the card and never in it. */
+  async shown(
+    userId: string,
+  ): Promise<{ card: EmergencyView | null; hasSensitiveAllergy: boolean }> {
+    return this.userDb.snapshot(userId, async (tx) => ({
+      card: await shownOf(tx, userId),
+      hasSensitiveAllergy: await showsSensitiveAllergy(tx, userId),
+    }));
   }
 
   async keepOnDevice(meta: Meta): Promise<{ card: EmergencyView }> {
@@ -138,6 +148,19 @@ async function shownOf(
   return row?.card ?? null;
 }
 
+/** Whether one of the allergies on the card is sensitive, which it can be only after a yes. */
+async function showsSensitiveAllergy(
+  tx: Pick<ReadTx, "emergencyCard" | "allergy" | "medication" | "condition">,
+  userId: string,
+): Promise<boolean> {
+  const saved = await tx.emergencyCard.findUnique({ where: { userId } });
+  if (!saved) return false;
+  const { items } = EmergencyChoice.parse(saved.choice);
+  const chosen = new Set(items.flatMap(({ id, sensitive }) => (sensitive ? [id] : [])));
+  const candidates = await candidatesOf(tx, userId);
+  return candidates.some((one) => one.kind === "allergy" && one.isSensitive && chosen.has(one.id));
+}
+
 const CURRENT = { in: ["active", "unknown", "paused", "in_remission"] };
 const NOT_WRONG = { notIn: ["refuted", "entered_in_error"] };
 
@@ -171,7 +194,9 @@ async function candidatesOf(
   userId: string,
 ): Promise<EmergencyCandidate[]> {
   const where = { userId, status: CURRENT, source: { notIn: [...UNCHECKED_SOURCES] } };
-  const shared = { id: true, status: true, sensitivity: true, createdAt: true } as const;
+  const shared = {
+    ...{ id: true, status: true, sensitivity: true, source: true, createdAt: true },
+  } as const;
   const allergies = await tx.allergy.findMany({
     where: { ...where, verificationStatus: NOT_WRONG },
     orderBy: [{ allergen: "asc" }, { id: "asc" }],
@@ -191,11 +216,12 @@ async function candidatesOf(
     kind: EmergencyCandidate["kind"],
     name: string,
     severity: string | null,
-    row: { id: string; status: string; sensitivity: string; createdAt: Date },
+    row: { id: string; status: string; sensitivity: string; source: string; createdAt: Date },
   ): EmergencyCandidate => ({
     ...{ kind, id: row.id, name, severity, status: row.status },
     isSensitive: isSensitive(row),
     createdAt: row.createdAt.toISOString(),
+    ...(isFromClinician(row) && { fromClinician: true as const }),
   });
   return [
     ...allergies.map((row) => one("allergy", row.allergen, row.severity, row)),

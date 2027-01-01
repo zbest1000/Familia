@@ -110,6 +110,29 @@ export const AuditEventType = z.enum([
   "security.recovery_codes_replaced",
   "security.second_step_guessed",
   "security.signout_everywhere",
+
+  // Someone read what this person shares with them.
+  "sharing.viewed",
+  // Only in the log of whoever chose it. Nobody else is told.
+  "sharing.changed",
+  "sharing.ended",
+
+  "guardian.invited",
+  "guardian.invite_ended",
+  "guardian.confirmed",
+  "guardian.ended",
+  "guardian.card_viewed",
+  "guardian.grown_up",
+
+  // Visit shares, for a doctor without an account. "opened", "locked" and "received" have no actor.
+  "doctor_share.created",
+  "doctor_share.shown",
+  "doctor_share.ended",
+  "doctor_share.opened",
+  "doctor_share.locked",
+  "doctor_note.received",
+  "doctor_note.accepted",
+  "doctor_note.dismissed",
 ]);
 export type AuditEventType = z.infer<typeof AuditEventType>;
 

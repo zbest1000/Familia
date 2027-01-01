@@ -14,6 +14,7 @@ import { z } from "zod";
 import { AuditService } from "../audit/audit.service";
 import { UserDbService } from "../common/user-db.service";
 import { visibleText } from "../common/visible-text";
+import { MOST_AHEAD_MS, rememberAction } from "../medication-day/remember-action";
 
 import { stripUndef } from "./partial-change";
 import { changedFields, deleteRecord, lockRecord, nextVersion } from "./record-changes";
@@ -32,7 +33,18 @@ const Answers = z.object({
   draftId: Uuid.optional(),
   /** Which try to save this draft it is, from 1. An earlier one never undoes a later one. */
   draftTry: z.int32().min(1).optional(),
+  /**
+   * When they answered, for one from a watch, which can arrive much later. Only with a `draftId`,
+   * which is then remembered also after the check-in is deleted.
+   */
+  answeredAt: Iso8601.optional(),
 });
+
+const MOST_DAYS_LATE = 8;
+const isNearNow = (moment: string): boolean => {
+  const late = Date.now() - Date.parse(moment);
+  return late <= MOST_DAYS_LATE * 86_400_000 && late >= -MOST_AHEAD_MS;
+};
 
 type Said = {
   physical?: number | null | undefined;
@@ -49,7 +61,9 @@ const saysSomething = ({ physical, mental, energy, pain, symptoms, freeText }: S
   Boolean(freeText?.trim());
 
 const NOTHING_SAID = "a check-in needs an answer or a note";
-export const NewCheckInDto = Answers.refine(saysSomething, NOTHING_SAID);
+export const NewCheckInDto = Answers.refine(saysSomething, NOTHING_SAID)
+  .refine((sent) => !sent.answeredAt || sent.draftId, "answeredAt needs a draftId")
+  .refine((sent) => !sent.answeredAt || isNearNow(sent.answeredAt), "answeredAt is too far away");
 export type NewCheckInDto = z.infer<typeof NewCheckInDto>;
 
 const { physical, mental, energy, pain, symptoms, freeText } = Answers.shape;
@@ -93,6 +107,17 @@ export class CheckInsService {
         freeText: dto.freeText ?? null,
       };
       const draftTry = dto.draftTry ?? null;
+      const now = new Date();
+      const { answeredAt, draftId } = dto;
+      const known =
+        answeredAt && draftId ? await rememberAction(tx, { userId, id: draftId }) : null;
+      if (known) {
+        // It must not come back after they deleted it.
+        const [saved] = await tx.$queryRaw<unknown[]>`
+          SELECT 1 FROM "CheckIn"
+          WHERE "userId" = ${userId} AND "draftId" = ${draftId}::uuid FOR UPDATE`;
+        if (!saved) throw new ConflictException({ error: "was_removed" });
+      }
       const id = randomUUID();
       // If the same draft arrives twice at once, the second waits here for the first.
       const { count } = await tx.checkIn.createMany({
@@ -100,7 +125,7 @@ export class CheckInsService {
           id,
           userId,
           profileId: profile.id,
-          scoredAt: new Date(),
+          scoredAt: answeredAt ? new Date(Math.min(Date.parse(answeredAt), now.getTime())) : now,
           draftId: dto.draftId ?? null,
           draftTry,
           ...answers,

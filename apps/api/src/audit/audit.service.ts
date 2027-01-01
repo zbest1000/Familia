@@ -69,7 +69,12 @@ export class AuditService {
         | "checkups"
         | "personal_log"
         | "emergency_card"
-        | "to_check";
+        | "to_check"
+        | "reminders"
+        | "sharing_choices"
+        | "sharing_preview"
+        | "doctor_notes"
+        | "doctor_choices";
       subjectId?: string;
     },
     clientIp: string | null | undefined,

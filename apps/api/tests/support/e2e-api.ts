@@ -24,6 +24,7 @@ import { proposeFamily, shareFamily } from "./families";
 import { startFakeHealthSystem } from "./fake-health-system";
 import { emailedCode, startFakeSes } from "./fake-ses";
 import { importRecord, KINDS } from "./records";
+import { walletEnv } from "./wallet-keys";
 
 async function main(): Promise<void> {
   const db = await createTestDb();
@@ -44,6 +45,8 @@ async function main(): Promise<void> {
       ...lab.env,
       ...inherited,
       ...ses.env,
+      // Made-up keys, for the cards for Google Wallet and Apple Wallet.
+      ...(process.env.E2E_WALLETS === "1" ? walletEnv() : {}),
       NODE_ENV: "test",
       DATABASE_URL: db.appUrl,
       SYSTEM_DATABASE_URL: db.systemUrl,
@@ -51,6 +54,7 @@ async function main(): Promise<void> {
       OTP_SECRET: randomBytes(32).toString("hex"),
       LOCAL_STORAGE_ROOT: uploads,
       OCR_QUEUE_NAME: queueName,
+      REMINDER_QUEUE_NAME: queueName.replace("ocr", "reminders"),
     },
     stdio: "inherit",
   });

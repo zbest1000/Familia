@@ -18,20 +18,21 @@ import {
 import { isChangedSince } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type ReactNode, useId, useMemo, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { api } from "@/lib/api";
 import { AskFirst } from "@/lib/ask-first";
 import { MAIN_BUTTON, SECOND_BUTTON } from "@/lib/buttons";
 import { dateInWords } from "@/lib/details-form";
-import { useDraft } from "@/lib/drafts";
+import { useAllDrafts, useDraft } from "@/lib/drafts";
 import { CallNumber } from "@/lib/emergency/call-number";
-import { CardView } from "@/lib/emergency/card-view";
+import { CardView, originOf } from "@/lib/emergency/card-view";
 import { deviceCopy, putDeviceCopy } from "@/lib/emergency/device";
 import { Field, type FieldProblem, findProblem, goToProblem, Labelled } from "@/lib/field";
 import { fullName } from "@/lib/names";
 import { useRefocus } from "@/lib/refocus";
+import { Said } from "@/lib/said";
 import { useSaving } from "@/lib/saving";
 import { useSession } from "@/lib/session";
 import { whyNotSaved } from "@/lib/why-failed";
@@ -48,11 +49,13 @@ const NEW_CONTACT: EmergencyContact = { name: "", relation: "", phone: "" };
 const fieldOf = (index: number, field: keyof EmergencyContact) => `contact-${index}-${field}`;
 
 /** Such as "Severe" and "paused", where they help to choose. */
-function noteOf({ severity, status }: EmergencyCandidate): string {
+function noteOf(candidate: EmergencyCandidate): string {
+  const { severity, status } = candidate;
   const notes = [
     severity && severity !== "unknown" ? t("en", `field.severity.${severity}` as CopyKey) : null,
     status === "unknown" ? t("en", "record.statusNotStated") : null,
     status === "paused" || status === "in_remission" ? t("en", `record.status.${status}`) : null,
+    originOf(candidate),
   ];
   return notes.filter(Boolean).join(" · ");
 }
@@ -67,6 +70,24 @@ const withItem = (choice: EmergencyChoice, { kind, id }: EmergencyCandidate, on:
   ],
 });
 
+const DRAFT = "emergency:";
+
+/**
+ * True if they had chosen something for an older card. That choice is forgotten: it could put on
+ * the card what they took off it elsewhere. One that is being saved is still needed.
+ */
+function useHadOlderDraft(key: string, busy: boolean): boolean {
+  const { typed, drop } = useAllDrafts();
+  const [had, setHad] = useState(false);
+  const older = [...typed.keys()].find((one) => one.startsWith(DRAFT) && one !== key);
+  useEffect(() => {
+    if (older === undefined || busy) return;
+    setHad(true);
+    drop(older);
+  }, [older, busy, drop]);
+  return had;
+}
+
 /**
  * Choosing what is on the card. Then it shows the card as a stranger sees it, and only from
  * there can it be saved.
@@ -79,10 +100,13 @@ export function EditCard({ data }: { data: EmergencyCard }) {
     () => onlyWithCandidates(stored ?? firstChoice(candidates, bloodType), candidates),
     [stored, candidates, bloodType],
   );
-  const [draft, setDraft, forget] = useDraft("emergency", start);
+  // With when the card was saved: a choice for an older one is never saved over a newer one.
+  const key = `${DRAFT}${savedAt ?? "new"}`;
+  const [draft, setDraft, forget] = useDraft(key, start);
   // A draft can be older than the records.
   const choice = useMemo(() => onlyWithCandidates(draft, candidates), [draft, candidates]);
   const { busy, begin, end, isHere, tell } = useSaving("emergency");
+  const hadOlderDraft = useHadOlderDraft(key, busy);
   const [preview, setPreview] = useState<EmergencyView | null>(null);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -194,6 +218,7 @@ export function EditCard({ data }: { data: EmergencyCard }) {
       <Text data-focus tabIndex={-1} className="mt-2 outline-none">
         {t("en", "emergency.edit.intro")}
       </Text>
+      <Said>{hadOlderDraft ? t("en", "phone.changedElsewhere") : null}</Said>
       <Text className="mt-2">{t("en", "emergency.edit.country")}</Text>
       {/* noValidate: the browser would say what is missing in its own words. */}
       <form noValidate onSubmit={(e) => void onPreview(e)} className="mt-6">
@@ -406,6 +431,7 @@ function SensitiveRecords({
             <li key={one.id} className="flex flex-col items-start gap-2 py-3">
               <span className="max-w-full [overflow-wrap:anywhere]">
                 {t("en", `packet.item.${one.kind}` as CopyKey)}: <strong>{one.name}</strong>
+                {originOf(one) ? <span className="block text-sm">{originOf(one)}</span> : null}
                 {isOnCard(choice, one) ? (
                   <span className="block text-sm">{t("en", "emergency.edit.sensitive.isOn")}</span>
                 ) : null}

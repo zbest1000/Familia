@@ -1,7 +1,8 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { isSensitive } from "@familia/domain";
+import { isFromClinician, isSensitive } from "@familia/domain";
+import { isTeen } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -35,6 +36,7 @@ import { nameOf } from "@/lib/records/show";
 import { useSession } from "@/lib/session";
 import { SignOutButton } from "@/lib/sign-out-button";
 import { Sky, timeAt } from "@/lib/sky";
+import { GuardianNews } from "@/lib/teen/news";
 
 import type { HealthProfile } from "@familia/domain";
 
@@ -68,6 +70,10 @@ function noteOf(kind: RecordKind, lists: Lists, profile: HealthProfile | null): 
     return t("en", "home.listed", { count: records.length });
   }
   if (kind === "visits") return t("en", "home.comingUp", { count: current });
+  // Those count too, but nobody said that they have or take them now.
+  if (records.some(({ status }) => status === "unknown")) {
+    return t("en", "home.listed", { count: records.length });
+  }
   return current === 0 ? t("en", "home.noneNow") : t("en", "home.current", { count: current });
 }
 
@@ -121,6 +127,7 @@ export default function HomePage() {
         <DosesCard />
         <PregnancyHomeCard />
         <CycleCard />
+        <GuardianNews />
       </div>
 
       <section aria-labelledby="my-health" className="mt-8">
@@ -128,7 +135,10 @@ export default function HomePage() {
           {t("en", "home.myHealth")}
         </Heading>
         <Text emphasis="secondary" className="mb-4">
-          {t("en", "home.intro")}
+          {t(
+            "en",
+            `${isTeen(me) ? "teen.home.intro" : "home.intro"}${familyEnabled ? "" : ".noFamily"}`,
+          )}
         </Text>
         {failed ? (
           <LoadFailed
@@ -190,6 +200,9 @@ function NextVisit({ visit }: { visit: NonNullable<ReturnType<typeof nextVisit>>
         <Text className="mt-1">
           <span className="block font-semibold">{nameOf("visits", record)}</span>
           {visitInWords(locale, start)}
+          {isFromClinician(record) ? (
+            <span className="block text-sm text-ink-600">{t("en", "record.fromClinician")}</span>
+          ) : null}
         </Text>
       )}
       <div className="mt-3 flex flex-wrap gap-3">

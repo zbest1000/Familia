@@ -115,7 +115,7 @@ for (const kind of KINDS) {
     await page.getByRole("button", { name: "Remove", exact: true }).click();
     const question = page.getByRole("heading", { name: "Remove this record?" });
     await expect(question).toBeFocused();
-    await expect(main(page)).toContainText("This can't be undone.");
+    await expect(main(page)).toContainText("You can't undo this.");
     await page.getByRole("button", { name: "Keep it" }).focus();
     await settled(page);
     await page.keyboard.press("Enter");

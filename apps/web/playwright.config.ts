@@ -86,6 +86,8 @@ export default defineConfig({
     apiServer(PORTS.noFamilyApi, PORTS.noFamilyControl, NO_FAMILY_WEB, {
       FAMILY_ENABLED: "0",
       CONNECT_SYSTEMS: "",
+      // Only here, so that the other site is as before the owner registers with Google and Apple.
+      E2E_WALLETS: "1",
     }),
     webServer(PORTS.web, `http://localhost:${PORTS.api}`, { TRUSTED_PROXY_HOPS: "1" }),
     webServer(PORTS.otherWeb, `http://localhost:${PORTS.otherApi}/base/`, {

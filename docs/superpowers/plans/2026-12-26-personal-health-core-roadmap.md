@@ -45,6 +45,16 @@ Phone app, then hospital import (part 2, see the [notes from step 1](../research
 3. Read whole reports (`DiagnosticReport`), so a panel keeps its name, day and laboratory. Today only single results with a value come in, at most 500.
 4. Import with `fromFhirLabResult`, `fromFhirLabReport` and `withReport`, and show what needs a second look. The unique key on `userId`, `sourceSystem` and `sourceRecordId` keeps the same result from coming in twice.
 
+**Asking questions about your own health data** (owner, 2026-12-28; a later addition, not built): a chat on the phone where a person asks about their health and their records in their own words, answered by a small language model that runs on the phone itself. What is decided so far:
+
+- The model runs on the device (Apple's and Google's built-in models, through a small native piece for each phone under one shared screen). The questions and the records it reads do not leave the phone.
+- It may read everything the person keeps in the app: records, check-ins and journal notes, measurements, lab results, the period calendar, and also the app's own help texts, so that it can answer how to do something. Sensitive records are included, because nothing leaves the phone. This holds only while the model truly runs on the device: a model that sends text to a server would need the person's clear agreement first, and is not planned.
+- It answers from the person's own records and says which record each statement comes from. When the records don't say, it says so.
+- It follows the app's rule: it never diagnoses, never says someone is healthy and never calls a value good or bad. It can explain what a word means, find and add up what the person wrote down, and help prepare questions for a doctor.
+- What a person can ask it (owner, 2026-12-28): about their tests ("what was my last cholesterol result, and what does that test measure?"), about their medications ("what is this medicine for, and when do I take it?"), for summaries ("sum up my last three months for my doctor"), and for basic general health advice of the kind a health website gives ("what helps with a cold?").
+- General advice is the hard part. It is given as general information with its source named, the same for everyone, and never as a judgement about this person ("your result is fine", "you have", "stop taking"). For anything that sounds urgent it says to call the emergency number or a doctor. Where the general information comes from must be settled first: a small model's own memory is not a safe source, so it needs a set of reviewed texts kept on the phone that it answers from.
+- Open before building: what it may say about medicines and symptoms (for a doctor and a lawyer), what to do on phones without a built-in model, and how to test that it does not make things up.
+
 ## Before launch
 
 Found while building step 1. On 2026-12-28 the owner accepted that people use the test version with their own data before these are done. The [follow-up list](../research/2026-12-28-follow-ups.md) says which come first. All of them come before the app stops calling itself a test version.

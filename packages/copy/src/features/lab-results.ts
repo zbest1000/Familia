@@ -7,7 +7,7 @@ export const labResults = {
   "results.add": "Add a lab result",
   "results.edit": "Change a lab result",
   "results.current": "Your results",
-  "results.past": "Cancelled, or entered by mistake",
+  "results.past": "Canceled, or entered by mistake",
   "results.none": "No lab results yet.",
   "results.noCurrent": "None here now.",
   "results.sensitive": "Sensitive lab result",
@@ -46,7 +46,7 @@ export const labResults = {
   "field.resultStatus.registered": "There's no result yet",
   "field.resultStatus.corrected": "The lab corrected it",
   "field.resultStatus.amended": "The lab changed it later",
-  "field.resultStatus.cancelled": "The test was cancelled",
+  "field.resultStatus.cancelled": "The test was canceled",
 
   "record.notKnown.results": "not known if it's final",
   "record.status.registered": "no result yet",

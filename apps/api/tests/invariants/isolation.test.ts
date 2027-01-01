@@ -21,6 +21,7 @@ import { createTestApp } from "../support/app";
 import { createTestDb, createUser, type TestDb } from "../support/db";
 import { connectEnv, PATIENT_ID, SYSTEM_ID } from "../support/fake-health-system";
 import { proposeFamily, shareFamily } from "../support/families";
+import { confirmTeen } from "../support/teens";
 
 import type { INestApplication } from "@nestjs/common";
 
@@ -147,6 +148,10 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const [at, markedAt] = ["2026-03-01T08:00", new Date()];
     const data = { userId: u.userId, medicationId: await F.Medication(u), state: "taken" };
     return (await owner.doseMark.create({ data: { ...data, at, dueAt: at, markedAt } })).id;
+  },
+  LateAction: async (u) => {
+    const data = { userId: u.userId, id: randomUUID(), receivedAt: new Date() };
+    return (await owner.lateAction.create({ data })).id;
   },
   Checkup: async (u) => {
     const next = { nextOn: new Date("2030-01-01"), nextSetOn: new Date("2026-01-01") };
@@ -334,6 +339,56 @@ export const ISOLATION_FIXTURES: Record<Prisma.ModelName, (owner: TestUser) => P
     const data = { userId: u.userId, tokenHash: secretOf(u) };
     return (await owner.emergencyLink.create({ data })).id;
   },
+  Reminder: async (u) => {
+    const schedule = { kind: "times", times: ["08:00"], weekdays: [1] };
+    const data = { userId: u.userId, kind: "own", text: secretOf(u), schedule, isOn: true };
+    return (await owner.reminder.create({ data })).id;
+  },
+  ReminderSettings: async (u) => {
+    const data = { userId: u.userId, timeZone: "UTC", lookedUntil: new Date() };
+    const where = { userId: u.userId };
+    return (await owner.reminderSettings.upsert({ where, create: data, update: {} })).userId;
+  },
+  SharingChoice: async (u) => (await aSharingChoice(u)).id,
+  SharingIncluded: async (u) => {
+    const [choice, readerId] = [await aSharingChoice(u), (await newUser()).userId];
+    await owner.sharingIncluded.create({ data: { choiceId: choice.id, readerId } });
+    return readerId;
+  },
+  SharingItem: async (u) => {
+    const [choice, recordId] = [await aSharingChoice(u), randomUUID()];
+    await owner.sharingItem.create({ data: { choiceId: choice.id, kind: "visits", recordId } });
+    return recordId;
+  },
+  GuardianLink: async (u) => {
+    const id = await confirmTeen(owner, u.userId, (await newUser()).userId);
+    await owner.guardianLink.update({ where: { id }, data: { statement: secretOf(u) } });
+    return id;
+  },
+  GuardianInvite: async (u) => {
+    const token = { tokenHash: secretOf(u), tokenEncrypted: "test", expiresAt: inOneHour() };
+    return (await owner.guardianInvite.create({ data: { teenUserId: u.userId, ...token } })).id;
+  },
+  GuardianNotice: async (u) => {
+    const other = { otherUserId: (await newUser()).userId, otherName: secretOf(u) };
+    const data = { userId: u.userId, kind: "confirmed", ...other };
+    return (await owner.guardianNotice.create({ data })).id;
+  },
+  DoctorShare: async (u) => {
+    const data = {
+      ...{ userId: u.userId, choice: { sections: ["notes"], items: [] } },
+      ...{ tokenHash: `${secretOf(u)} ${randomUUID()}`, codeHash: "x", expiresAt: inOneHour() },
+    };
+    return (await owner.doctorShare.create({ data })).id;
+  },
+  DoctorNote: async (u) => {
+    const shareId = await F.DoctorShare(u);
+    const data = {
+      ...{ userId: u.userId, shareId, draftId: randomUUID(), place: 1, doctorName: "Dr. Test" },
+      ...{ kind: "note", content: { kind: "note", text: secretOf(u) } },
+    };
+    return (await owner.doctorNote.create({ data })).id;
+  },
 };
 
 const MODELS = Object.values(Prisma.ModelName);
@@ -413,6 +468,11 @@ async function createPregnancy({ userId }: TestUser): Promise<string> {
   return (await owner.pregnancy.create({ data })).id;
 }
 
+const aSharingChoice = async ({ userId }: TestUser) =>
+  owner.sharingChoice.create({
+    data: { userId, readerId: (await newUser()).userId, kinds: ["visits"] },
+  });
+
 /** The two IDs in the address of a check-in. */
 const aPregnancyCheckIn = async (u: TestUser) => {
   const where = { id: await F.PregnancyCheckIn(u) };
@@ -473,6 +533,7 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   AuthChallenge: "email",
   CheckIn: "userId",
   DoseMark: "userId",
+  LateAction: "userId",
   MedicationRefill: "userId",
   MedicationSchedule: "userId",
   Checkup: "userId",
@@ -520,6 +581,16 @@ const OWNER_COLUMN: Record<Prisma.ModelName, string> = {
   PregnancyCheckIn: "userId",
   EmergencyCard: "userId",
   EmergencyLink: "userId",
+  Reminder: "userId",
+  ReminderSettings: "userId",
+  SharingChoice: "userId",
+  SharingIncluded: "choiceId",
+  SharingItem: "choiceId",
+  GuardianLink: "teenUserId",
+  GuardianInvite: "teenUserId",
+  GuardianNotice: "userId",
+  DoctorShare: "userId",
+  DoctorNote: "userId",
 };
 
 type Shared = Partial<Record<Prisma.ModelName, Record<string, string>>>;
@@ -798,6 +869,13 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
     givesAway: BY_GRANT,
     updates: BY_GRANT,
   },
+  // That it was undone is all that can change.
+  LateAction: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+  },
   // Nor can a checkup or its dates move, and the choices also go only with the account.
   Checkup: {
     takesAll: BY_GRANT,
@@ -883,6 +961,24 @@ const NO_GRANT: Partial<Record<Prisma.ModelName, object>> = {
     takesAll: BY_GRANT,
     givesAway: BY_GRANT,
     updates: BY_GRANT,
+  },
+  // What people share with each other goes through functions only.
+  SharingChoice: NOTHING,
+  SharingIncluded: NOTHING,
+  SharingItem: NOTHING,
+  // Only functions write these, and only they read an invite. See teen-accounts.test.ts.
+  GuardianLink: NOTHING_BUT_READ,
+  GuardianInvite: NOTHING,
+  GuardianNotice: NOTHING_BUT_READ,
+  // It ends, and stays to say what was shown and when it was opened.
+  DoctorShare: { deletesAll: BY_GRANT, deletes: BY_GRANT },
+  // Only a function adds one, and only what the person did with it can change.
+  DoctorNote: {
+    updatesAll: BY_GRANT,
+    takesAll: BY_GRANT,
+    givesAway: BY_GRANT,
+    updates: BY_GRANT,
+    creates: BY_GRANT,
   },
 };
 
@@ -995,6 +1091,18 @@ const recordToCheck = async (u: TestUser) => {
   const data = { source: "fhir_import_pending", fhirOriginal: {} };
   const { updatedAt } = await owner.allergy.update({ where: { id }, data });
   return { params: { kind: "allergies", id }, body: { ifUpdatedAt: updatedAt.toISOString() } };
+};
+
+/** The person confirmed the account of a teen. */
+const myTeen = async (u: TestUser) => confirmTeen(owner, (await newUser()).userId, u.userId);
+
+/** A record that a doctor wrote and its person accepted. */
+const doctorNoteOnRecord = async (u: TestUser): Promise<string> => {
+  const where = { id: await F.DoctorNote(u) };
+  const recordId = await F.Condition(u);
+  const data = { state: "added", content: Prisma.DbNull, recordId };
+  await owner.doctorNote.update({ where, data });
+  return recordId;
 };
 
 /** For every route that takes a record's ID: creates such a record for `owner`. */
@@ -1160,8 +1268,24 @@ const RECORD_ROUTES: Record<string, (owner: TestUser) => Promise<Target>> = {
   "DELETE /connections/:id": F.HealthConnection,
   "POST /connections/:id/person": F.HealthConnection,
   "POST /connections/:id/import": connectionToRead,
+  "DELETE /guardians/:id": myTeen,
+  "GET /guardians/:id/emergency-card": myTeen,
   "GET /connections/to-check/:kind/:id": recordToCheck,
   "POST /connections/to-check/:kind/:id": recordToCheck,
+  "PATCH /reminders/:id": async (u) => ({
+    params: { id: await F.Reminder(u) },
+    body: { isOn: false },
+  }),
+  "DELETE /reminders/:id": F.Reminder,
+  "POST /doctor-shares/:id/show": async (u) => {
+    // The link and the code can be shown only if the API made them.
+    const { body } = await as(u, "post", "/doctor-shares").send({ sections: ["notes"] });
+    return (body as { share: { id: string } }).share.id;
+  },
+  "DELETE /doctor-shares/:id": F.DoctorShare,
+  "GET /doctor-shares/records/:id": doctorNoteOnRecord,
+  "POST /doctor-shares/notes/:id/accept": F.DoctorNote,
+  "DELETE /doctor-shares/notes/:id": F.DoctorNote,
 };
 
 const NO_ID = "takes no ID of a record or a person";
@@ -1293,6 +1417,8 @@ const QUERY_AND_BODY_ROUTES: Record<
   "POST /vault/documents": NO_ID,
   "GET /wearables/summary": NO_ID,
   "POST /wearables/samples": NO_ID,
+  "POST /wearables/measurements": NO_ID, // an ID of the health app, and never looked up
+  "DELETE /wearables/imported": NO_ID,
   "PATCH /cycle/settings": NO_ID,
   "POST /cycle/days": NO_ID,
   "DELETE /cycle/days": NO_ID,
@@ -1302,6 +1428,30 @@ const QUERY_AND_BODY_ROUTES: Record<
   "PATCH /health/measurements/:id": NO_ID, // likewise
   "GET /medication-day": NO_ID,
   "GET /medication-day/history": NO_ID,
+  "GET /medication-day/coming": NO_ID,
+  "POST /medication-day/actions": async (a, b) => {
+    const medicationId = await F.Medication(b);
+    const at = "2026-03-01T08:00";
+    // The ID of B's action too: it is A's own from here on, and says nothing about B's.
+    const id = await F.LateAction(b);
+    const action = { id, at, timeZone: "UTC", medicationIds: [medicationId], state: "taken" };
+    const res = await as(a, "post", "/medication-day/actions").send(action).expect(200);
+    expect(res.body).toEqual({ doses: [{ medicationId, went: "gone", state: null }] });
+    expect(await owner.doseMark.count({ where: { medicationId } })).toBe(0);
+    return res;
+  },
+  "POST /medication-day/actions/undo": async (a, b) => {
+    const id = await F.LateAction(b);
+    const markId = await F.DoseMark(b);
+    await owner.doseMark.update({ where: { id: markId }, data: { actionId: id } });
+    const res = await as(a, "post", "/medication-day/actions/undo").send({ id }).expect(200);
+    // As for an ID that never existed.
+    expect(res.body).toEqual({ removed: false, changed: false });
+    expect(await owner.doseMark.count({ where: { id: markId } })).toBe(1);
+    const where = { userId_id: { userId: b.userId, id } };
+    expect((await owner.lateAction.findUniqueOrThrow({ where })).undoneAt).toBeNull();
+    return res;
+  },
   "POST /medication-day/marks": async (a, b) => {
     const medicationId = await F.Medication(b);
     const mark = { medicationId, draftId: randomUUID() };
@@ -1383,6 +1533,55 @@ const QUERY_AND_BODY_ROUTES: Record<
     return res;
   },
   "POST /connections/to-check/:kind/:id": NO_ID, // in the body; the path is tested above
+  "GET /reminders": NO_ID,
+  "GET /reminders/plan": NO_ID,
+  "POST /reminders": NO_ID,
+  "PATCH /reminders/automatic": NO_ID,
+  "PATCH /reminders/settings": NO_ID,
+  "PATCH /reminders/:id": NO_ID, // the path is tested above
+  // More about these four in family-sharing.test.ts.
+  "PUT /sharing/family": async (a, b) => {
+    const familyId = await openFamily(b);
+    const body = { familyId, kinds: ["visits"], notes: true, people: [b.userId] };
+    const res = await as(a, "put", "/sharing/family").send(body).expect(404);
+    expect(await owner.sharingChoice.count({ where: { userId: a.userId } })).toBe(0);
+    return res;
+  },
+  "PUT /sharing/person": async (a, b) => {
+    const setting = { kinds: ["visits"], notes: true, items: [] };
+    const body = { userId: b.userId, setting };
+    const res = await as(a, "put", "/sharing/person").send(body).expect(404);
+    expect(await owner.sharingChoice.count({ where: { userId: a.userId } })).toBe(0);
+    return res;
+  },
+  "POST /sharing/preview": async (a, b) => {
+    await F.Condition(b);
+    const body = { userId: b.userId, kind: "conditions" };
+    return as(a, "post", "/sharing/preview").send(body).expect(404);
+  },
+  "POST /sharing/read": async (a, b) => {
+    await F.Condition(b);
+    const body = { userId: b.userId, kind: "conditions" };
+    return as(a, "post", "/sharing/read").send(body).expect(404);
+  },
+  // The token is the secret of a teen's link. See teen-accounts.test.ts.
+  "POST /guardians/preview": NO_ID,
+  "POST /guardians/confirm": NO_ID,
+  "POST /doctor-shares": async (a, b) => {
+    const chosen = [{ kind: "allergy", id: await F.Allergy(b) }];
+    const sent = { sections: ["allergies"], includeSensitive: chosen };
+    // As for an ID that never existed.
+    const res = await as(a, "post", "/doctor-shares").send(sent).expect(409);
+    expect(await owner.doctorShare.count({ where: { userId: a.userId } })).toBe(0);
+    return res;
+  },
+  // The token and the code are the secret of a share. See doctor-access.test.ts.
+  "POST /doctor-shares/open": NO_ID,
+  "POST /doctor-shares/notes": NO_ID, // likewise
+  "POST /doctor-shares/notes/:id/accept": NO_ID, // in the body; the path is tested above
+  // The token of someone else's code is refused. See wallet-cards.test.ts.
+  "POST /emergency/wallet/google": NO_ID,
+  "POST /emergency/wallet/apple": NO_ID,
 };
 
 const emergencyChoice = (allergyId: string) => ({

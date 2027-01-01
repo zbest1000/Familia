@@ -440,9 +440,13 @@ describe("an anonymous alert, from when there were some", () => {
       "FamilyLink",
       "FamilyMember",
       "FirstBlock",
+      "GuardianInvite",
       "RecoveryCode",
       "Session",
       "TotpCredential",
+      "SharingChoice",
+      "SharingIncluded",
+      "SharingItem",
     ];
     const read = <T>(fn: (tx: Prisma.TransactionClient) => Promise<T>) =>
       app.get(UserDbService).run(spouse.userId, fn);

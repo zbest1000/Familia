@@ -2,6 +2,7 @@
 // UserDbService refuses to save.
 
 import { currentConsents, type VERSIONS } from "@familia/copy";
+import { ageGroup } from "@familia/domain";
 import { ForbiddenException } from "@nestjs/common";
 
 import type { AccountConsent, AccountState } from "@familia/domain";
@@ -10,9 +11,11 @@ import type { Prisma } from "@prisma/client";
 /** What the state depends on, to read together with a user. */
 export const ACCOUNT_STATE_FIELDS = {
   dateOfBirth: true,
+  timezone: true,
   country: true,
   restrictedReason: true,
   consentRecords: { select: { kind: true, version: true, withdrawnAt: true } },
+  guardians: { where: { state: "active" }, select: { id: true } },
 } satisfies Prisma.UserSelect;
 
 type StateFields = Prisma.UserGetPayload<{ select: typeof ACCOUNT_STATE_FIELDS }>;
@@ -26,6 +29,8 @@ type StateFields = Prisma.UserGetPayload<{ select: typeof ACCOUNT_STATE_FIELDS }
 export function stateOf(user: StateFields, versions?: typeof VERSIONS): AccountState {
   if (user.restrictedReason) return "restricted";
   if (!user.dateOfBirth || !user.country) return "needs_details";
+  const age = ageGroup(user.dateOfBirth.toISOString().slice(0, 10), user.timezone);
+  if (age === "too_young") return "restricted";
 
   const accepted = user.consentRecords
     .filter(({ withdrawnAt }) => withdrawnAt === null)
@@ -36,7 +41,9 @@ export function stateOf(user: StateFields, versions?: typeof VERSIONS): AccountS
     return "consent_withdrawn";
   }
   const { terms, health_data } = currentConsents(accepted, versions);
-  return terms === "current" && health_data === "current" ? "ready" : "needs_consent";
+  if (terms !== "current" || health_data !== "current") return "needs_consent";
+  // The birthday itself changes it. A teen's account is paused whenever nobody confirms it.
+  return age === "teen" && user.guardians.length === 0 ? "needs_guardian" : "ready";
 }
 
 /** For a person, in a transaction of their own, or for anyone on the sign-in connection. */

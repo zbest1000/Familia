@@ -92,7 +92,10 @@ function FromBefore() {
     } catch (err) {
       const problem = await accountProblem(err);
       const isOver =
-        problem === "adults_only" || problem === "country_closed" || problem === "already_set_up";
+        problem === "adults_only" ||
+        problem === "too_young" ||
+        problem === "country_closed" ||
+        problem === "already_set_up";
       if (!isOver) throw err;
     }
     goOn();

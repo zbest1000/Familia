@@ -1,4 +1,11 @@
-import { RelationshipAnswer, TEXT_LIMITS, Uuid } from "@familia/domain";
+import {
+  FamilySharingInput,
+  PersonSharingInput,
+  RelationshipAnswer,
+  SharedKindOf,
+  TEXT_LIMITS,
+  Uuid,
+} from "@familia/domain";
 import { z } from "zod";
 
 import { nameText, visibleText } from "../common/visible-text";
@@ -63,3 +70,8 @@ export const CreateAlertDto = z.object({
   draftId: Uuid.optional(),
 });
 export type CreateAlertDto = z.infer<typeof CreateAlertDto>;
+
+/** What I share, and one kind of it. Strict: nobody may think that a misspelled choice counts. */
+export const FamilySharingDto = FamilySharingInput;
+export const PersonSharingDto = PersonSharingInput;
+export const SharedKindOfDto = SharedKindOf;

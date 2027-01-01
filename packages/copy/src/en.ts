@@ -7,15 +7,36 @@ import { careTeam } from "./features/care-team.js";
 import { checkups } from "./features/checkups.js";
 import { connect } from "./features/connect.js";
 import { cycle } from "./features/cycle.js";
+import { doctorAccess } from "./features/doctor-access.js";
 import { emergency } from "./features/emergency.js";
+import { familySharing } from "./features/family-sharing.js";
 import { familyTreeTexts } from "./features/family-tree.js";
+import { glance } from "./features/glance.js";
 import { insurance } from "./features/insurance.js";
 import { journal } from "./features/journal.js";
 import { labResults } from "./features/lab-results.js";
 import { measurements } from "./features/measurements.js";
 import { medicationDay } from "./features/medication-day.js";
+import { mobileCycle } from "./features/mobile-cycle.js";
+import { mobileDaily } from "./features/mobile-daily.js";
+import { mobileHealth } from "./features/mobile-health.js";
+import { mobileMe } from "./features/mobile-me.js";
+import { mobileRecords } from "./features/mobile-records.js";
+import { mobileReminders } from "./features/mobile-reminders.js";
+import { mobileShell } from "./features/mobile-shell.js";
+import { phoneAcct } from "./features/phone-acct.js";
+import { phoneBody } from "./features/phone-body.js";
+import { phoneCare } from "./features/phone-care.js";
+import { phoneDay } from "./features/phone-day.js";
+import { phoneHelp } from "./features/phone-help.js";
+import { phoneNum } from "./features/phone-num.js";
+import { phoneRec } from "./features/phone-rec.js";
+import { phoneUi } from "./features/phone-ui.js";
 import { pregnancy } from "./features/pregnancy.js";
+import { reminders } from "./features/reminders.js";
+import { teenAccounts } from "./features/teen-accounts.js";
 import { timeline } from "./features/timeline.js";
+import { walletCards } from "./features/wallet-cards.js";
 
 export const en = {
   // Generic
@@ -43,7 +64,8 @@ export const en = {
   "landing.intro": "One place for your health.",
   "landing.about":
     "Keep your conditions, medications, allergies and visits together, and bring a summary to your doctor.",
-  "landing.family": "You can also connect with your family. That shares no health records.",
+  "landing.family":
+    "You can also connect with your family. That shares no health records unless you choose to.",
   "landing.signUp": "Create an account",
   "landing.signIn": "Sign in",
 
@@ -73,7 +95,11 @@ export const en = {
   "nav.family": "Family",
   "nav.inbox": "Inbox",
   "home.hello": "Hello, {name}",
-  "home.intro": "Nobody else in the app can see your health records.",
+  // Without families there is nobody to share with, but a doctor can still be shown something.
+  "home.intro":
+    "Nobody else in the app can see your health records unless you choose to share them. A doctor sees only what you show them, through a link that you make.",
+  "home.intro.noFamily":
+    "Nobody else in the app can see your health records. A doctor sees only what you show them, through a link that you make.",
   "home.loadFailed": "We couldn't load your data. Try again in a moment.",
   "home.myHealth": "My health",
   "home.checkIn": "How are you today?",
@@ -200,7 +226,7 @@ export const en = {
     "For your height and weight, when you fill them in. Changing this never changes what you've saved.",
   "profile.optionalTitle": "Only if you want to say",
   "profile.optionalUse":
-    "In your health questions, we use your sex at birth to suggest which organs to tick. We don't use your gender for anything yet.",
+    "In your health questions, we use your sex at birth to suggest which organs to choose. We don't use your gender for anything yet.",
   "profile.sexAtBirth": "Sex at birth",
   "profile.sexAtBirth.female": "Female",
   "profile.sexAtBirth.male": "Male",
@@ -247,7 +273,7 @@ export const en = {
   "permission.camera": `${APP_NAME} uses your camera to scan medical documents like lab reports.`,
   "permission.faceId": `${APP_NAME} uses Face ID to unlock the app and protect your health data.`,
   "permission.photos": `${APP_NAME} uses your photo library to upload medical document images.`,
-  "permission.healthRead": `${APP_NAME} reads health data from Apple Health to give you a complete picture of your health.`,
+  "permission.healthRead": `${APP_NAME} reads the kinds you turn on, such as steps, sleep and weight, to show them to you. It changes nothing in Apple Health.`,
   "permission.healthWrite": `${APP_NAME} does not write to Apple Health.`,
 
   // Signing in
@@ -257,7 +283,7 @@ export const en = {
   "auth.signedOut": "You've been signed out. If you typed something and didn't save it, it's gone.",
   "auth.signOutFailed": "We couldn't sign you out. You're still signed in. Try again.",
   "auth.signedOutHereOnly":
-    "You're signed out on this phone, but we couldn't reach our server. This phone stays in \"Signed-in devices\" on our website. You can remove it there from another device.",
+    "We couldn't reach our server, so this phone may still be in your list of devices. To remove it, sign in on any device and open Devices.",
   "auth.signin.title": "Sign-in",
   "auth.secondStep.label": "Code from your authenticator app",
   "auth.secondStep.hint":
@@ -397,8 +423,9 @@ export const en = {
     "You can agree again on our website, and then come back to this app. Or write to support and ask us to delete your data.",
   "phone.openWebsite": "Open the website",
   "phone.checkAgain": "Check again",
-  "phone.stillNotReady": "This account isn't ready yet.",
   "phone.checkFailed": "We couldn't check your account. Try again in a moment.",
+  "phone.checkNoAnswer":
+    "We couldn't reach our server. Check your internet connection, and try again.",
   "phone.stillFailed": "We tried again, and it didn't work.",
   "phone.signingOut": "Signing out…",
   "phone.notOpened": "That didn't open",
@@ -453,7 +480,7 @@ export const en = {
   "secondStep.keyNotCopied": "We couldn't copy the key. Select it and copy it yourself.",
   "secondStep.saveTitle": "2. Save your recovery codes",
   "secondStep.codeTitle": "3. Enter the code your app shows",
-  "secondStep.saveFirst": "Save your recovery codes and tick the box above first.",
+  "secondStep.saveFirst": "Save your recovery codes and check the box above first.",
   "secondStep.codeLabel": "Six-digit code",
   "secondStep.turnOn": "Turn on",
   "secondStep.problem.setup_ended": `This setup has ended, and the second step is still off. The recovery codes from it won't work, even if you saved them. Start again, save the new codes, and use the newest ${APP_NAME} entry in your app.`,
@@ -676,7 +703,7 @@ export const en = {
   "family.alreadyEnded":
     "You've already created this family, but it's closed or you've left it. Start again to create a new one.",
   "family.agree": "I agree that this family sees my name and age",
-  "family.agree.missing": "Tick this box if you agree. Without it, you can't go on.",
+  "family.agree.missing": "Check this box if you agree. Without it, you can't go on.",
 
   // What is new, on Home and the Family page
   "nav.new": "{count} new",
@@ -798,7 +825,7 @@ export const en = {
   "family.one.back": "Go to Family",
   "family.one.youManage": "You manage this family.",
   "family.one.whatTheySee":
-    "People here see your name and age. Nobody here sees your health records.",
+    "People here see your name and age, and nothing of your health records unless you choose it.",
   "family.people": "People",
   "family.people.none": "Nobody else is here yet.",
   "family.person.age": "{age} years old",
@@ -930,7 +957,7 @@ export const en = {
   "block.openFor": "Block {name}",
   "block.title": "Block {name}?",
   "block.does":
-    "You no longer see each other in a family, or get alerts from each other. We don't tell {name}.",
+    "You no longer see each other in a family, or get alerts from each other. Anything you chose to share with each other ends. We don't tell {name}.",
   "block.limit.gone": "{name} may notice that you're gone from their list.",
   "block.limit.manager": "If one of you manages a family, you still see each other's name there.",
   "block.limit.others":
@@ -948,7 +975,7 @@ export const en = {
   "blocked.undo": "Undo the block",
   "blocked.undo.title": "Undo this block?",
   "blocked.undo.does":
-    "You then see each other again in the families you share. The other person may notice that there was a block. If it ended an old choice about sharing between you, that stays ended.",
+    "You then see each other again in the families you share. The other person may notice that there was a block. If it ended an old choice about sharing between you, or anything you shared since, that stays ended.",
   "blocked.keep": "Keep the block",
   "blocked.undo.done": "The block is undone.",
   "blocked.undo.failed": "We couldn't undo it. Try again.",
@@ -1180,7 +1207,7 @@ export const en = {
   "activity.inviteAccepted": "An invite was accepted.",
   "activity.inviteDeclined": "An invite was declined.",
   "activity.inviteExpired": "An invite expired.",
-  "activity.inviteCancelled": "An invite was cancelled.",
+  "activity.inviteCancelled": "An invite was canceled.",
   "activity.accessGiven": "A choice about sharing was saved.",
   "activity.accessChanged": "A choice about sharing was changed.",
   "activity.accessPaused": "A choice about sharing was paused.",
@@ -1579,7 +1606,7 @@ export const en = {
   "record.change": "Change",
   "record.remove": "Remove",
   "record.removeTitle": "Remove this record?",
-  "record.removeAbout": "It's deleted for good. This can't be undone.",
+  "record.removeAbout": "It's deleted for good. You can't undo this.",
   "record.removeYes": "Remove it for good",
   "record.removeNo": "Keep it",
   "record.removeFailed": "We couldn't remove it. It's still here. Try again.",
@@ -1655,18 +1682,18 @@ export const en = {
 
   "health.basics": "The basics",
   "health.basics.why":
-    "Which check-ups matter for someone depends on their body, so doctors ask about this first.",
+    "Which checkups matter for someone depends on their body, so doctors ask about this first.",
   "health.sex.hint": "What was written down when you were born.",
   "health.organs": "Which of these do you have?",
   "health.organs.hint":
     "Whatever your gender. If you've had surgery, answer for your body as it is today.",
   "health.organs.suggested":
-    "We ticked what fits your sex at birth. It's only a suggestion and isn't saved yet, so change what isn't right for you.",
+    "We checked what fits your sex at birth. It's only a suggestion and isn't saved yet, so change what isn't right for you.",
   "health.organs.kept":
     "We left this as it was before you changed your answer above. Is it still right?",
   "health.organs.offer":
-    "Nothing is ticked yet. If you like, we can tick what usually fits your sex at birth, and you change what isn't right for you.",
-  "health.organs.fit": "Tick what usually fits",
+    "Nothing is chosen yet. If you like, we can choose what usually fits your sex at birth, and you change what isn't right for you.",
+  "health.organs.fit": "Choose what usually fits",
   "health.organs.useSaved": "Use my saved answer",
   "health.organ.cervix": "Cervix",
   "health.organ.uterus": "Uterus",
@@ -1691,7 +1718,7 @@ export const en = {
   "health.weight.lbValue": "{value} lb",
   "health.bmi": "Body mass index (BMI)",
   "health.bmi.about":
-    "Worked out from your height and weight. From age 20, 18.5 to 24.9 is called a healthy weight. That doesn't fit everyone, for example during pregnancy or with a lot of muscle.",
+    "Worked out from your height and weight. We don't say what it means. Your doctor can tell you that.",
   "health.measure.number": "Write a number, with at most two decimals.",
   "health.height.cmRange": "Write a height from {min} to {max} centimeters.",
   "health.height.inRange": "Write a height from {min} to {max}.",
@@ -1724,7 +1751,7 @@ export const en = {
 
   "health.smoking": "Smoking",
   "health.smoking.why":
-    "How much and how long someone has smoked changes which check-ups doctors suggest.",
+    "How much and how long someone has smoked changes which checkups doctors suggest.",
   "health.smoking.question": "Do you smoke, or did you?",
   "health.smoking.never": "Never",
   "health.smoking.former": "I used to",
@@ -1740,7 +1767,7 @@ export const en = {
 
   "health.cancer": "Cancer and genes",
   "health.cancer.why":
-    "Having had cancer, or some gene changes, can mean other check-ups, or earlier ones.",
+    "Having had cancer, or some gene changes, can mean other checkups, or earlier ones.",
   "health.cancer.question": "Have you ever had cancer?",
   "health.cancer.yes": "Yes, now or in the past",
   "health.cancer.no": "No",
@@ -1793,7 +1820,7 @@ export const en = {
   "health.relatives.remove": "Remove",
   "health.relatives.removeOne": "Remove {entry}",
   "health.relatives.changeOne": "Change {entry}",
-  "health.relatives.removeSure": "Remove this entry? This can't be undone.",
+  "health.relatives.removeSure": "Remove this entry? You can't undo this.",
   "health.relatives.gone":
     "This entry isn't here any more. It was removed in another tab or on another device.",
   "health.relatives.usedDraft":
@@ -1932,7 +1959,7 @@ export const en = {
   "field.visitStatus.finished": "Yes",
   "field.visitStatus.planned": "Not yet, it's planned",
   "field.visitStatus.in_progress": "It's going on now",
-  "field.visitStatus.cancelled": "No, it was cancelled",
+  "field.visitStatus.cancelled": "No, it was canceled",
   "field.visitStatus.arrived": "I've arrived",
   "field.visitStatus.triaged": "I've been seen first, and I'm waiting",
   "field.visitStatus.on_leave": "I'm away from the hospital for a while",
@@ -1962,6 +1989,8 @@ export const en = {
   "date.dontKnow": "I don't know",
   "date.yearNeeded": "Add the year, or leave the date empty.",
   "date.yearWrong": "Write the year with four digits, such as 2019.",
+  // Four digits, and still no year of anyone's life.
+  "date.yearCantBe": "This year can't be right. Check it.",
   "date.monthNeeded": "Add the month, or take out the day.",
   "date.dayNeeded": "Add the day, or take out the time.",
   "date.noSuchDay": "That day doesn't exist. Check the day and the month.",
@@ -1979,7 +2008,7 @@ export const en = {
 
   // The switch in every form for a record or a document. Say only what it does today.
   "sensitive.label": "Sensitive",
-  "sensitive.about": "Lists don't show its name until you open it.",
+  "sensitive.about": "Lists don't show its name. You see it only on its own page.",
   "sensitive.suggested": "We turned this on because of what you wrote. You can turn it off.",
   "sensitive.always": "Documents about mental health are always sensitive.",
   // Above every page, once. It is on the screen for anyone who looks, so it names nothing.
@@ -1991,6 +2020,8 @@ export const en = {
   "record.reportedByPatient": "reported by patient",
   // The same mark on the person's own screens.
   "record.reportedByYou": "added by you",
+  // A doctor wrote it through a visit share. Never "confirmed": we don't know who they are.
+  "record.fromClinician": "written by a clinician, not verified",
   "record.notChecked": "read from a document, not checked",
   "record.provisional": "provisional diagnosis",
   "record.differential": "one of several possible diagnoses",
@@ -2018,7 +2049,7 @@ export const en = {
   "record.status.triaged": "waiting to be seen",
   "record.status.in_progress": "going on now",
   "record.status.on_leave": "away for a while",
-  "record.status.cancelled": "cancelled",
+  "record.status.cancelled": "canceled",
   "record.status.not_done": "not given",
 
   // Above every page while TESTERS_ONLY is set
@@ -2044,4 +2075,25 @@ export const en = {
   ...familyTreeTexts,
   ...timeline,
   ...connect,
+  ...mobileShell,
+  ...reminders,
+  ...familySharing,
+  ...teenAccounts,
+  ...doctorAccess,
+  ...walletCards,
+  ...mobileRecords,
+  ...mobileDaily,
+  ...mobileCycle,
+  ...mobileMe,
+  ...mobileHealth,
+  ...mobileReminders,
+  ...phoneUi,
+  ...phoneRec,
+  ...phoneDay,
+  ...phoneNum,
+  ...phoneBody,
+  ...phoneHelp,
+  ...phoneCare,
+  ...phoneAcct,
+  ...glance,
 } as const;

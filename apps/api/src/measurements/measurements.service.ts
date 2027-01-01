@@ -112,7 +112,12 @@ export class MeasurementsService {
       const updated = await tx.measurement.update({
         where: { id },
         select: MEASUREMENT_SELECT,
-        data: { ...data, updatedAt: nextVersion(existing) },
+        data: {
+          ...{ ...data, updatedAt: nextVersion(existing) },
+          // Or it would go on as what a clinician wrote.
+          ...(existing.source !== "manual" &&
+            changedKeys.length > 0 && { changedByUserAt: new Date() }),
+        },
       });
       const record = { kind: "measurement", id, changedKeys } as const;
       await writeRecordEntry(this.audit, tx, "updated", record, meta);

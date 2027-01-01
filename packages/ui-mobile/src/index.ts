@@ -1,5 +1,7 @@
-// React Native components for FAMILIA. Built against @familia/tokens.
-// Sprint-0 placeholder â€” full inventory in docs/12_COMPONENT_INVENTORY.md.
+// The parts of the phone app that know nothing about it: its letters and its cards. Everything else
+// that a screen is built from is in apps/mobile/src/ui.
 
-export { Card } from "./Card";
+export { useBoldText } from "./bold-text";
+export { Card, InCard } from "./Card";
+export { bolder, FONTS, fontOfWeight, LETTERS, type Variant } from "./letters";
 export { Text } from "./Text";

@@ -265,3 +265,139 @@ jobs:
           MIGRATION_DATABASE_URL: postgres://familia:familia@localhost:5432/familia_test
           REDIS_URL: redis://localhost:6379
         run: pnpm --filter @familia/web exec playwright test --trace off --shard=${{ matrix.part }}/5
+
+  android-app:
+    name: Android app
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      EXPO_PUBLIC_ENV: development
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Use Node ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the packages that the app uses
+        run: pnpm --filter "@familia/mobile^..." build
+
+      - name: Bundle the app for Android
+        # Fails if anything that the app imports does not exist for Android. Started without pnpm,
+        # as a real build does: pnpm would also find packages that package.json does not name.
+        working-directory: apps/mobile
+        run: node ../../tools/no-reports.mjs node node_modules/expo/bin/cli export --platform android --dump-sourcemap --output-dir "$RUNNER_TEMP/android-bundle"
+
+      - name: Look which files the bundle has
+        # Fails if Android would get a file that is meant for the other phones: then its widgets
+        # would keep showing what was turned off.
+        run: node tools/split-files.mjs android "$RUNNER_TEMP/android-bundle"
+
+      - name: Make the Android project
+        # Fails if app.json, app.config.js, a plugin or a picture is wrong.
+        run: pnpm --filter @familia/mobile expo prebuild --platform android --no-install
+
+  swift-rules:
+    name: Rules in Swift
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Test the rules for widgets, watch and Siri
+        # They have to say the same as the ones in TypeScript. Swift is on this machine already.
+        run: swift test --package-path apps/mobile
+
+  android-build:
+    name: Android build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    env:
+      EXPO_PUBLIC_ENV: development
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Look if anything of the app has changed
+        # Building takes long, and nothing else can break it. If nobody can tell, it is built.
+        id: changed
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git fetch --quiet --depth=1 origin "$BEFORE" &&
+            git diff --quiet "$BEFORE" HEAD -- apps/mobile packages package.json pnpm-lock.yaml \
+              tools/android-permissions.mjs tools/no-reports.mjs .github/workflows/ci.yml; then
+            echo "app=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install pnpm
+        if: steps.changed.outputs.app == 'yes'
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Use Node ${{ env.NODE_VERSION }}
+        if: steps.changed.outputs.app == 'yes'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Use Java 17
+        if: steps.changed.outputs.app == 'yes'
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Keep what Gradle downloads
+        if: steps.changed.outputs.app == 'yes'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: gradle-
+
+      - name: Install dependencies
+        if: steps.changed.outputs.app == 'yes'
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the packages that the app uses
+        if: steps.changed.outputs.app == 'yes'
+        run: pnpm --filter "@familia/mobile^..." build
+
+      - name: Make the Android project
+        if: steps.changed.outputs.app == 'yes'
+        run: pnpm --filter @familia/mobile expo prebuild --platform android --no-install
+
+      - name: Build the app
+        # Compiles the Kotlin and Java of the app and of its libraries, for one kind of phone. It is
+        # signed with a key that everybody has, so it is only for trying things out.
+        if: steps.changed.outputs.app == 'yes'
+        working-directory: apps/mobile/android
+        env:
+          EXPO_NO_TELEMETRY: "1"
+          NODE_ENV: production
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+
+      - name: Look at what the finished app may do on a phone
+        if: steps.changed.outputs.app == 'yes'
+        run: node tools/android-permissions.mjs apps/mobile/android/app/build/outputs/apk/release/app-release.apk

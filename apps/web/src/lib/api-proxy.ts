@@ -69,9 +69,11 @@ const ALLOWED = [
   "checkups",
   "connections",
   "cycle",
+  "doctor-shares", // with doctor-shares/open and /notes, for a doctor with a link and its code
   "emergency", // with emergency/open, for whoever scans the code of a card
   "exports",
   "family-history",
+  "guardians", // teen accounts, also without family features
   "health-profile",
   "health/allergies",
   "health/care-team",
@@ -89,6 +91,7 @@ const ALLOWED = [
   "wearables",
   "web/auth",
   "weeks",
+  "reminders",
 ];
 
 /** Only while family features are on. Otherwise these are unknown routes too. */
@@ -123,6 +126,15 @@ const FAMILY_ROUTES = new Set([
   "blocks/:id",
   "notices",
   "notices/:id/seen",
+  "sharing",
+  "sharing/family",
+  "sharing/person",
+  "sharing/preview",
+  "sharing/read",
+  "sharing/sensitive",
+  "sharing/stop",
+  "sharing/views",
+  "sharing/with-me",
 ]);
 const ID = /(?<=\/)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?=\/|$)/g;
 
@@ -138,9 +150,14 @@ export function apiPath(pathname: string): string | null {
   return routes.some((allowed) => `${path}/`.startsWith(`/${allowed}/`)) ? path : null;
 }
 
-/** What someone says about another person is replaced as a whole. No other route takes a PUT. */
+const SHARING_CHOICES = ["/sharing/family", "/sharing/person"];
+
+/**
+ * What someone says about another person, or shares with them, is replaced as a whole. No other
+ * route takes a PUT.
+ */
 export const takesPut = (path: string) =>
-  /^\/families\/people\/[^/]+\/(relationship|mute)$/.test(path);
+  SHARING_CHOICES.includes(path) || /^\/families\/people\/[^/]+\/(relationship|mute)$/.test(path);
 
 /** Whether this is where files are uploaded. */
 export const isUpload = (method: string, path: string) =>

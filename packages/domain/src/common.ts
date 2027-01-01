@@ -41,6 +41,8 @@ export const RecordSource = z.enum([
   "system_generated",
   // From a connected hospital or laboratory. Confirmed by the person, it is "fhir_import".
   "fhir_import_pending",
+  // Written by a doctor for a visit share, and accepted by the person. Nobody checked who it was.
+  "clinician_reported",
 ]);
 export type RecordSource = z.infer<typeof RecordSource>;
 

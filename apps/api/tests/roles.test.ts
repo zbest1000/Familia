@@ -12,6 +12,7 @@ import { createTestDb, createUser, runPrismaCli, type TestDb } from "./support/d
 const ACCESS: Record<string, { app: string; system: string; worker: string }> = {
   // Also UPDATE of some columns, see medication-day.test.ts.
   DoseMark: { app: "SID", system: "", worker: "" },
+  LateAction: { app: "SID", system: "", worker: "" },
   MedicationRefill: { app: "SID", system: "", worker: "" },
   MedicationSchedule: { app: "SID", system: "", worker: "" },
   Alert: { app: "SIUD", system: "", worker: "" },
@@ -60,7 +61,13 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   Profile: { app: "SIUD", system: "SIU", worker: "" },
   ProfileCoManager: { app: "SIUD", system: "", worker: "" },
   RecoveryCode: { app: "", system: "SIUD", worker: "" },
+  Reminder: { app: "SIUD", system: "", worker: "" },
+  ReminderSettings: { app: "SIUD", system: "", worker: "" },
   Session: { app: "", system: "SIU", worker: "" },
+  // Only functions read and write what someone shares. See family-sharing.test.ts.
+  SharingChoice: { app: "", system: "", worker: "" },
+  SharingIncluded: { app: "", system: "", worker: "" },
+  SharingItem: { app: "", system: "", worker: "" },
   StagedExtraction: { app: "SIUD", system: "", worker: "SIU" },
   TotpCredential: { app: "", system: "SIUD", worker: "" },
   User: { app: "SI", system: "SIU", worker: "" }, // and UPDATE, but not of every column
@@ -71,6 +78,13 @@ const ACCESS: Record<string, { app: string; system: string; worker: string }> = 
   CycleSettings: { app: "SI", system: "", worker: "" },
   Pregnancy: { app: "SIUD", system: "", worker: "" },
   PregnancyCheckIn: { app: "SIUD", system: "", worker: "" },
+  // The sign-in connection reads three columns, for the state of an account.
+  GuardianLink: { app: "S", system: "", worker: "" },
+  GuardianInvite: { app: "", system: "", worker: "" },
+  GuardianNotice: { app: "S", system: "", worker: "" },
+  DoctorShare: { app: "SIU", system: "", worker: "" },
+  // Also UPDATE of its state. Only a function adds one. See doctor-access.test.ts.
+  DoctorNote: { app: "SD", system: "", worker: "" },
   _prisma_migrations: { app: "", system: "", worker: "" },
 };
 
@@ -260,6 +274,7 @@ it("gives the sign-in role policies only for the actions it uses", async () => {
     "AuthChallenge SELECT",
     "AuthChallenge UPDATE",
     "ConsentRecord SELECT",
+    "GuardianLink SELECT",
     "Profile INSERT",
     "RecoveryCode ALL",
     "Session INSERT",

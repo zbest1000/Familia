@@ -166,6 +166,7 @@ model User {
   medicationSchedules MedicationSchedule[]
   medicationRefills   MedicationRefill[]
   doseMarks           DoseMark[]
+  lateActions         LateAction[]
   careTeam            CareTeamMember[]
   insurancePlans      InsurancePlan[]
   labResults          LabResult[]
@@ -178,6 +179,19 @@ model User {
   healthConnections   HealthConnection[]
   connectionAttempts  ConnectionAttempt[]
   importedItems       ImportedItem[]
+  reminders           Reminder[]
+  reminderSettings    ReminderSettings?
+  sharingChoices      SharingChoice[]      @relation("SharingOwner")
+  sharedWithMe        SharingChoice[]      @relation("SharingReader")
+  includedInSharing   SharingIncluded[]
+  /// Whose guardian confirmed them, and whom they confirmed.
+  guardians           GuardianLink[]       @relation("GuardianLinkTeen")
+  teens               GuardianLink[]       @relation("GuardianLinkGuardian")
+  guardianInvite      GuardianInvite?
+  guardianNotices     GuardianNotice[]     @relation("GuardianNoticeFor")
+  guardianNoticesAbout GuardianNotice[]    @relation("GuardianNoticeAbout")
+  doctorShares        DoctorShare[]
+  doctorNotes         DoctorNote[]
 
   @@index([email])
   @@index([phone])
@@ -344,6 +358,7 @@ model Family {
   requests  FamilyJoinRequest[]
   handovers FamilyHandover[]
   notices   Notice[]
+  sharing   SharingChoice[]
 
   @@index([creatorUserId])
 }
@@ -880,7 +895,11 @@ model WearableSample {
   unit        String?
   capturedAt  DateTime
   recordedAt  DateTime @default(now())
+  /// The person's day, if this is one number for all of it. Sent again, it takes the place of
+  /// the one before.
+  day         DateTime? @db.Date
 
+  @@unique([userId, source, metric, day])
   @@index([userId, metric, capturedAt])
   @@index([userId, capturedAt])
 }
@@ -1020,6 +1039,8 @@ model Measurement {
   source      String
   /// From the form, as in CheckIn. Only the API reads it, to find what was sent before.
   draftId     String?  @db.Uuid
+  /// When the person changed one that somebody else wrote.
+  changedByUserAt DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -1085,10 +1106,27 @@ model DoseMark {
   markedAt     DateTime
   /// For one taken as needed: from the page, so that sending it again does not add another.
   draftId      String?    @db.Uuid
+  /// The late action that made it. Null as soon as someone changes the mark.
+  actionId     String?    @db.Uuid
 
   @@unique([medicationId, dueAt])
   @@unique([userId, draftId])
   @@index([userId, at])
+  @@index([userId, actionId])
+}
+
+/// The ID of a mark or a check-in from a watch or Siri, so that a second copy does nothing. Never
+/// what it was about. Kept for 30 days: the sweep deletes older ones.
+model LateAction {
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id         String    @db.Uuid
+  receivedAt DateTime
+  /// The same as `receivedAt` if the undo came first.
+  undoneAt   DateTime?
+
+  @@id([userId, id])
+  @@index([receivedAt])
 }
 
 // ─── Care team ─────────────────────────────────────────────────────────────
@@ -1396,4 +1434,208 @@ model ImportedItem {
   createdAt DateTime @default(now())
 
   @@unique([userId, itemHash])
+}
+
+// ─── Reminders ─────────────────────────────────────────────────────────────
+
+/// To walk, to drink water, or of a dose. The person alone sees them.
+model Reminder {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// ReminderKind in @familia/domain
+  kind      String
+  /// What the person wrote, for `own` only. It can be about their health. Never email or log it.
+  text      String?
+  /// ReminderSchedule in @familia/domain. Null for an automatic one, which has at most one row.
+  schedule  Json?
+  isOn      Boolean
+  byEmail   Boolean  @default(false)
+  /// From the form, as in CheckIn.
+  draftId   String?  @db.Uuid
+  createdAt DateTime @default(now())
+  /// Nothing that was due before this is sent: it was another reminder then, or none.
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, draftId])
+}
+
+/// How far the reminders of a person have been emailed. There is none before the first reminder.
+model ReminderSettings {
+  userId      String    @id
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Where the person is, such as "America/New_York".
+  timeZone    String
+  /// What was due until then has been sent, or was too late.
+  lookedUntil DateTime
+  /// When to look again. Null if nothing is to be emailed.
+  lookAt      DateTime?
+  /// DueReminders in @familia/domain: which checkups are due, and the day each is reminded of.
+  /// It says which checkups they are. Never email or log it.
+  checkupDays Json      @default("{}")
+
+  @@index([lookAt])
+}
+
+/// What someone lets a family, or one member, see of their records. Without a row: nothing.
+/// Nobody may read or write the rows of these three: see the migration "family_sharing".
+model SharingChoice {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation("SharingOwner", fields: [userId], references: [id], onDelete: Cascade)
+  /// Either a family or a reader. What is chosen for a reader counts instead of a family's.
+  familyId  String?
+  family    Family?  @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  readerId  String?
+  reader    User?    @relation("SharingReader", fields: [readerId], references: [id], onDelete: Cascade)
+  kinds     String[] // SharedKind in @familia/domain
+  /// Also the notes, and the reasons that the person wrote.
+  notes     Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  included SharingIncluded[]
+  items    SharingItem[]
+
+  @@unique([userId, familyId])
+  @@unique([userId, readerId])
+  @@index([familyId])
+  @@index([readerId])
+}
+
+/// The members that a choice for a family is for. Someone who joins later is not.
+model SharingIncluded {
+  choiceId  String
+  choice    SharingChoice @relation(fields: [choiceId], references: [id], onDelete: Cascade)
+  readerId  String
+  reader    User          @relation(fields: [readerId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@id([choiceId, readerId])
+  @@index([readerId])
+}
+
+/// A sensitive record that was chosen by itself, for one member.
+model SharingItem {
+  choiceId  String
+  choice    SharingChoice @relation(fields: [choiceId], references: [id], onDelete: Cascade)
+  kind      String
+  recordId  String
+  createdAt DateTime      @default(now())
+
+  @@id([choiceId, kind, recordId])
+  @@index([recordId])
+}
+
+// ─── Teen accounts ─────────────────────────────────────────────────────────
+
+/// That a grown-up confirmed the account of someone from 13 to 17. At most one is active for a
+/// teen, which an index in the migration makes sure of. Only functions in the database write.
+model GuardianLink {
+  id             String    @id @default(uuid())
+  teenUserId     String
+  teen           User      @relation("GuardianLinkTeen", fields: [teenUserId], references: [id], onDelete: Cascade)
+  guardianUserId String
+  guardian       User      @relation("GuardianLinkGuardian", fields: [guardianUserId], references: [id], onDelete: Cascade)
+  /// What the guardian is to the teen: GuardianRelationship in @familia/domain.
+  relationship   String
+  /// active | ended | grown_up
+  state          String    @default("active")
+  /// The version of what the guardian said: GUARDIAN_STATEMENT in @familia/domain.
+  statement      String
+  /// In UTC whatever the time zone of the connection: the functions that add one leave it out.
+  confirmedAt    DateTime  @default(dbgenerated("timezone('UTC'::text, now())"))
+  endedAt        DateTime?
+  /// When the guardian last opened the emergency card.
+  cardOpenedAt   DateTime?
+  /// The teen turned 18 while family features were off, so the sweep has yet to relate the two.
+  familyDue      Boolean   @default(false)
+
+  @@index([teenUserId])
+  @@index([guardianUserId])
+}
+
+/// The link that a teen gives to a guardian. It works once, for 7 days.
+model GuardianInvite {
+  id             String   @id @default(uuid())
+  teenUserId     String   @unique
+  teen           User     @relation(fields: [teenUserId], references: [id], onDelete: Cascade)
+  tokenHash      String   @unique
+  tokenEncrypted String
+  expiresAt      DateTime
+}
+
+model GuardianNotice {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation("GuardianNoticeFor", fields: [userId], references: [id], onDelete: Cascade)
+  /// GuardianNoticeKind in @familia/domain
+  kind        String
+  otherUserId String?
+  other       User?     @relation("GuardianNoticeAbout", fields: [otherUserId], references: [id], onDelete: SetNull)
+  /// Their first name at the time. It goes when their account goes.
+  otherName   String?
+  /// As `GuardianLink.confirmedAt`. app.finish_grown_up_links() compares it with the time in UTC.
+  createdAt   DateTime  @default(dbgenerated("timezone('UTC'::text, now())"))
+  seenAt      DateTime?
+  /// That a family of the two was proposed as well.
+  familyProposed Boolean @default(false)
+  /// The sweep has yet to send the email about it.
+  emailDue    Boolean   @default(false)
+
+  @@index([userId, seenAt])
+  @@index([otherUserId])
+}
+
+// ─── Visit shares, for a doctor without an account ─────────────────────────
+// See "Doctors" in the README, and doctor-access.ts in @familia/domain.
+
+/// What a person lets a doctor see until it ends. app.open_doctor_share() opens it.
+model DoctorShare {
+  id           String    @id @default(uuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The parts, and the IDs of the sensitive ones. Never log it.
+  choice       Json
+  tokenHash    String    @unique
+  /// SHA-256 of the token and the code together.
+  codeHash     String
+  /// Both, encrypted, to show them to the person again. Null once it can't be opened any more.
+  secretEnc    String?
+  wrongCodes   Int       @default(0)
+  openings     Int       @default(0)
+  lastOpenedAt DateTime?
+  /// How many notes came, and the IDs that the doctor's page gave to what it sent.
+  received     Int       @default(0)
+  drafts       String[]  @default([]) @db.Uuid
+  expiresAt    DateTime
+  endedAt      DateTime?
+  createdAt    DateTime  @default(now())
+
+  notes DoctorNote[]
+
+  @@unique([id, userId])
+  @@index([userId])
+}
+
+/// What a doctor left for the person. Only app.leave_doctor_notes() adds one.
+model DoctorNote {
+  id         String      @id @default(uuid())
+  userId     String
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shareId    String
+  share      DoctorShare @relation(fields: [shareId, userId], references: [id, userId], onDelete: Cascade)
+  draftId    String      @db.Uuid
+  place      Int
+  /// As they typed it. Nobody checked it.
+  doctorName String
+  kind       String // DoctorNoteKind in @familia/domain
+  /// DoctorNoteContent. Null once it is a record. Never log it.
+  content    Json?
+  state      String      @default("waiting") // waiting | kept | added
+  recordId   String?
+  createdAt  DateTime    @default(now())
+
+  @@unique([shareId, draftId, place])
+  @@index([userId])
 }

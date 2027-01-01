@@ -341,14 +341,14 @@ test("a check-in that was changed or deleted elsewhere", async ({ page }) => {
   const { id } = await send<CheckIn>(page, "POST", "health/check-ins", old);
   const path = `health/check-ins/${id}`;
   await page.goto(`/records/check-ins/${id}/edit`);
-  await expect(answer(page, "Physical", 4)).toBeChecked();
+  await expect(answer(page, "Body", 4)).toBeChecked();
   await tap(page, "Pain", 2);
   await button(page, "from elsewhere").click();
   await send(page, "PATCH", path, { pain: 9 });
   await button(page, "Save").click();
 
   await expect(page.getByText(/^This check-in was changed somewhere else/)).toBeFocused();
-  await expect(page.getByText("Pain 9 of 10 · Physical 4 of 10")).toBeVisible();
+  await expect(page.getByText("Pain 9 of 10 · Body 4 of 10")).toBeVisible();
   await expect(answer(page, "Pain", 2)).toBeChecked();
   expect(await send<CheckIn>(page, "GET", path)).toMatchObject({ pain: 9 });
   await settled(page);
@@ -360,7 +360,7 @@ test("a check-in that was changed or deleted elsewhere", async ({ page }) => {
   // It can't be emptied, and what they entered stays if it is gone.
   await link(page, "Correct").click();
   await clear(page, "Pain");
-  await clear(page, "Physical");
+  await clear(page, "Body");
   await button(page, "Save").click();
   await expect(page.getByText(/^Leave at least one answer or a note/)).toBeVisible();
   await page.getByLabel("Anything else (optional)").fill("Kept");

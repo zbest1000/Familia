@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { en } from "@familia/copy";
 import { addDays, calendarDay } from "@familia/domain";
 import { expect, type Page } from "@playwright/test";
 
@@ -33,6 +34,7 @@ import {
   turnOn,
 } from "./people";
 import { addRecords } from "./records";
+import { confirm, fill, makeLink, press, signUpAsTeen } from "./teens";
 
 /** What sticks out, so that a failure says where to look. */
 const tooWide = (page: Page) =>
@@ -86,14 +88,58 @@ for (const width of [375, 320]) {
   });
 }
 
+for (const width of [375, 320]) {
+  test(`at ${width} px, the pages of a teen and their guardian fit`, async ({ page, browser }) => {
+    test.setTimeout(120_000);
+    const viewport = { width, height: 800 };
+    await page.setViewportSize(viewport);
+    const bad: Record<string, string[]> = {};
+    const check = async (on: Page, name: string) => {
+      const found = await tooWide(on);
+      if (found.length > 0) bad[name] = found;
+    };
+    const teen = "Wolfeschlegelsteinhausen";
+    await signUpAsTeen(page, `teen.large.${width}@example.com`, teen);
+    const link = await makeLink(page);
+    await press(page, en["teen.link.end"]);
+    await expect(page.getByText(en["teen.link.stops"])).toBeVisible();
+    await check(page, "waiting, with a link and a question");
+    const other = await browser.newPage({ baseURL: WEB, viewport });
+    await other.goto(link);
+    await expect(other.getByText(en["teen.confirm.signedOut"])).toBeVisible();
+    await check(other, "the link, signed out");
+    await signUp(other, `guardian.large.${width}@example.com`, "Maximiliana-Alexandra");
+    await other.goto(link);
+    await press(other, en["teen.confirm.yes"]);
+    await expect(other.getByText(en["teen.confirm.relationship.missing"])).toBeVisible();
+    await check(other, "confirming, with a mistake");
+    await confirm(other, teen);
+    await check(other, "confirmed");
+    await other.goto("/me/guardian");
+    await press(other, fill(en["teen.mine.end.of"], { name: teen }));
+    await expect(other.getByText(en["teen.mine.end.does"])).toBeVisible();
+    await check(other, "the teen, with a question");
+    await page.goto("/me/guardian");
+    await expect(page.getByText(en["teen.mine.guardian.sees"])).toBeVisible();
+    await check(page, "the guardian");
+    await press(other, en["teen.mine.end"]);
+    await expect(other.getByText(fill(en["teen.mine.end.done"], { name: teen }))).toBeVisible();
+    await check(other, "the teen, after it has ended");
+    expect(bad).toEqual({});
+    await other.close();
+  });
+}
+
 /** Every form and dialog in the source. The test below opens each of them. */
 const FORMS = {
   "app/(app)/checkin/page.tsx": 1,
+  "app/(app)/me/doctor/new/page.tsx": 1,
   "app/(app)/me/security/page.tsx": 1,
   "app/(app)/me/profile/page.tsx": 1,
   "app/(app)/packet/page.tsx": 1,
   "app/(auth)/signin/page.tsx": 2,
   "app/(auth)/signup/page.tsx": 2,
+  "app/d/page.tsx": 1,
   "lib/account-closed.tsx": 1,
   "lib/alert-form.tsx": 1,
   "lib/agree-form.tsx": 1,
@@ -104,6 +150,7 @@ const FORMS = {
   "lib/create-family.tsx": 1,
   "lib/details-form.tsx": 1,
   "lib/document-list.tsx": 1,
+  "lib/doctor/write.tsx": 1,
   "lib/doses/set-page.tsx": 2,
   "lib/emergency/edit-card.tsx": 1,
   "lib/family-link.tsx": 1,
@@ -119,8 +166,11 @@ const FORMS = {
   "lib/pregnancy/date-form.tsx": 1,
   "lib/records/record-form.tsx": 1,
   "lib/records/record-page.tsx": 1,
+  "lib/reminders/reminder-form.tsx": 1,
   "lib/scan-code.tsx": 1,
   "lib/session.tsx": 1,
+  "lib/sharing/kinds-form.tsx": 1, // for a family and for one person
+  "lib/teen/confirm.tsx": 1, // opened in the test of teen accounts
 };
 
 test("a new form or dialog is added to the test below", () => {
@@ -404,6 +454,22 @@ for (const width of [375, 320]) {
     await button("Save").click();
     await expect(alert).toBeVisible();
     await check("a relative, with a mistake");
+    // Reminders: one of their own, and before it is deleted.
+    await page.goto("/me/reminders");
+    await button("Add a reminder").click();
+    await page.getByLabel("Something else").check();
+    await page.getByLabel("Your text").fill("Wolfeschlegelsteinhausenbergerdorff".repeat(2));
+    await button("Add another time").click();
+    await button("Save").click();
+    await expect(alert).toBeVisible();
+    await check("a reminder, with a mistake");
+    await page.getByLabel("Again and again between two times").check();
+    await page.getByLabel("Email me this reminder").check();
+    await button("Save").click();
+    await expect(button("Stop all reminder emails")).toBeVisible();
+    await check("the reminders");
+    await button(/^Delete: Wolfe/).click();
+    await check("before a reminder is deleted");
     // Checkups: a date, what the doctor said, and one of their own.
     await page.goto("/me/checkups");
     await button("I had this done: Eye exam").click();
@@ -494,6 +560,37 @@ for (const width of [375, 320]) {
     await button("Turn the code on").click();
     await expect(button("Save as a picture")).toBeVisible();
     await check("the code of the emergency card");
+    // What a doctor sees, and writes.
+    await page.goto("/me/doctor/new");
+    await button("Make the link").click();
+    await expect(alert).toBeVisible();
+    await check("something for a doctor, with nothing chosen");
+    await page.getByLabel("Conditions", { exact: true }).check();
+    await button("Make the link").click();
+    await expect(page.getByTestId("doctor-code")).toBeVisible();
+    await check("the link and the code for a doctor");
+    const doctor = await browser.newPage({ viewport: { width, height: 800 } });
+    await doctor.goto(await page.getByLabel("The same as a link").inputValue());
+    await button("Open", doctor).click();
+    await expect(doctor.getByRole("main").getByRole("alert")).toBeVisible();
+    await check("the doctor's page, with a mistake in the code", doctor);
+    await doctor
+      .getByLabel("Code", { exact: true })
+      .fill((await page.getByTestId("doctor-code").textContent()) ?? "");
+    await button("Open", doctor).click();
+    await expect(doctor.getByTestId("doctor-view")).toBeVisible();
+    await button("Send to the patient", doctor).click();
+    await expect(doctor.getByRole("main").getByRole("alert").first()).toBeVisible();
+    await check("the doctor's page, with a mistake in a note", doctor);
+    await doctor.getByLabel("Your name").fill("Wolfeschlegelsteinhausen".repeat(4));
+    await doctor.getByLabel("Your note").fill("Levothyroxinesodiummonohydrate".repeat(4));
+    await button("Send to the patient", doctor).click();
+    await expect(doctor.getByText(/^Sent\./)).toBeVisible();
+    await check("the doctor's page, after a note", doctor);
+    await doctor.close();
+    await page.goto("/me/doctor/notes");
+    await expect(button("Dismiss")).toBeVisible();
+    await check("what a doctor wrote");
     await page.goto("/me/profile");
     await page.getByLabel("Date of birth").fill("2019-03-04");
     await button("Save").click();
@@ -576,6 +673,19 @@ for (const width of [375, 320]) {
     await button(/^Block /).click();
     await page.getByText("What a block can't hide").click();
     await check("the question before blocking");
+    await page.goto("/family/sharing");
+    await button(/^Choose for /)
+      .first()
+      .click();
+    await check("what to share with a family");
+    await button("Cancel").click();
+    await button(/^Choose for /)
+      .last()
+      .click();
+    await button("Show my sensitive records").click();
+    await expect(button("Hide them")).toBeVisible();
+    await expect(page.getByText("Loading…")).toHaveCount(0);
+    await check("what to share with one person");
     await other.goto(family.url);
     await settled(other);
     await button("Ask to join", other).click();

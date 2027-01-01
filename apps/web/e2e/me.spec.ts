@@ -286,7 +286,7 @@ test("sex at birth and gender: an answer, rather not say, and not answered", asy
   await signUp(page, email);
   await openProfile(page);
   await expect(
-    page.getByText("we use your sex at birth to suggest which organs to tick"),
+    page.getByText("we use your sex at birth to suggest which organs to choose"),
   ).toBeVisible();
   const sex = page.getByLabel("Sex at birth");
   const gender = page.getByLabel("Gender", { exact: true });

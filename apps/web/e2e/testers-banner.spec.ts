@@ -22,6 +22,10 @@ const problems = (page: Page) =>
       (el) => el.childElementCount === 0 && el.textContent === text && !el.closest("[hidden]"),
     );
     if (!box) return ["it is not there"];
+    // A form that takes the focus when it opens can scroll the page a little, sooner or later.
+    // Where the banner is in the page is what counts, so look from the top, in the same step
+    // as the measuring: nothing can scroll in between.
+    window.scrollTo(0, 0);
     const { left, right, top, bottom } = box.getBoundingClientRect();
     const covered = [...root.querySelectorAll("*")].filter((el) => {
       const other = el.getBoundingClientRect();

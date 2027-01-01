@@ -19,7 +19,7 @@ import {
   valueOf,
   visitTimeOf,
 } from "@/lib/records/kinds";
-import { marksOf } from "@/lib/records/marks";
+import { marksOf, marksOfMeasurement } from "@/lib/records/marks";
 import { nameOf, rowsOf, summaryOf } from "@/lib/records/show";
 import { momentHere, source, type TimelineKind, type When } from "@/lib/timeline/source";
 
@@ -124,11 +124,11 @@ export const TIMELINE: TimelineKind[] = [
     sensitive: "measurements.add.short",
     list: async () => (await api.listMeasurements()).map(neverSensitive),
     hrefOf: measurementPage,
-    show: ({ reading, measuredOn, notes }, { locale }) => ({
+    show: ({ reading, measuredOn, notes, ...from }, { locale }) => ({
       name: valueInWords(reading),
       when: [{ at: measuredOn, words: dayInWords(locale, measuredOn) }],
       more: [t("en", `measurements.kind.${reading.kind}`)],
-      marks: [],
+      marks: marksOfMeasurement(from),
       details: notes ? [{ label: t("en", "journal.note"), text: notes }] : [],
     }),
   }),

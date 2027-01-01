@@ -17,7 +17,7 @@ export const checkups = {
     "Our suggestions come from the United States, and your country is another one. So we don't show what is due. Ask your doctor which checkups you need. You can still keep your own list here.",
   "checkups.noSuggestions":
     "We have no suggestions yet, because a doctor has to check them first. You can keep your own list here.",
-  "checkups.answersLink": "Your health answers",
+  "checkups.answersLink": "Your health questions",
   "checkups.answersHint": "Our suggestions come from your health answers.",
 
   "checkups.group.due": "Due now",

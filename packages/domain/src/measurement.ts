@@ -73,6 +73,8 @@ export const Measurement = z.object({
   measuredOn: z.string(),
   notes: z.string().max(TEXT_LIMITS.recordNote).nullable(),
   source: RecordSource,
+  /** The person changed it after it came from somebody else. */
+  changedByUser: z.boolean(),
   createdAt: Iso8601,
   updatedAt: Iso8601,
 });

@@ -10,7 +10,7 @@ export const timeline = {
   "timeline.search": "Search",
   "timeline.search.hint": "A name, a place or a year, for example",
   "timeline.sensitiveHint":
-    "A sensitive record is on the day you added it. Its name shows when you open it. The search doesn't look at its name.",
+    "A sensitive record is on the day you added it. Its name doesn't show here, only on its own page. The search doesn't look at its name.",
   "timeline.none": "Nothing here yet. What you add shows up here.",
   "timeline.add": "Add something",
   // Of one kind, which stands in the field above it

@@ -15,6 +15,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { AuditService } from "../src/audit/audit.service";
 import { SystemDbService } from "../src/common/system-db.service";
+import { EmailService } from "../src/email/email.service";
 import { OCR_QUEUE_TOKEN } from "../src/notifier/notifier.tokens";
 import { StorageService } from "../src/storage/storage.service";
 import { DocumentSweepService } from "../src/sweep/document-sweep.service";
@@ -162,7 +163,13 @@ describe("a document that waits to be read", () => {
     const ids = await Promise.all(Array.from({ length: 5 }, () => withoutJob(30 * 24 * HOUR)));
     const servers = Array.from(
       { length: 4 },
-      () => new DocumentSweepService(app.get(SystemDbService), app.get(StorageService), queue),
+      () =>
+        new DocumentSweepService(
+          app.get(SystemDbService),
+          app.get(StorageService),
+          queue,
+          app.get(EmailService),
+        ),
     );
     const counts = await Promise.all(servers.map((server) => server.run()));
     expect(counts.reduce((sum, { requeued }) => sum + requeued, 0)).toBe(5);
@@ -347,6 +354,7 @@ describe("a document that waits to be read", () => {
       app.get(SystemDbService),
       app.get(StorageService),
       down,
+      app.get(EmailService),
     );
     const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
     expect(await server.run()).toEqual(NOTHING);
@@ -452,6 +460,7 @@ it("sweeps a minute after the start, then 10 minutes after each one ends", async
       app.get(SystemDbService),
       app.get(StorageService),
       queue,
+      app.get(EmailService),
     );
     let end = (_: typeof NOTHING) => {};
     const run = vi

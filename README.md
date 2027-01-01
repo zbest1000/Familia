@@ -41,7 +41,7 @@ Family features are on: people in one family can send each other alerts, which a
 - Opening an uploaded document again without S3 storage. The website asks the API for a link to it, and with local storage there is none.
 - Choosing what to share with relatives. Older sharing choices are kept in the database and give no access.
 - Push notifications and family emails. The notifier only writes a log line. Sign-in codes are sent, by the API.
-- Importing from Apple Health, Health Connect or wearables. The API takes wearable samples, but no app sends any, and `services/ingest` is a skeleton.
+- Importing in the background, and from wearables whose data is not in Apple Health or Health Connect. The phone app brings in numbers from those two when it opens, and `services/ingest` is a skeleton.
 - Reminders that are sent, such as for a dose, a refill or a checkup. The website only shows what is due when someone opens it.
 - Insights. The website counts and draws what someone entered, and never says what it means.
 - Languages other than English.

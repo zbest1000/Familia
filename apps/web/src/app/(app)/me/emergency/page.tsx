@@ -2,6 +2,7 @@
 
 import { t } from "@familia/copy";
 import { addedSince, onlyWithCandidates } from "@familia/domain";
+import { isTeen } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -12,6 +13,7 @@ import { CallNumber } from "@/lib/emergency/call-number";
 import { CardView } from "@/lib/emergency/card-view";
 import { OnThisDevice } from "@/lib/emergency/on-device";
 import { ToCheck } from "@/lib/emergency/to-check";
+import { WalletCards } from "@/lib/emergency/wallet-cards";
 import { LinkList } from "@/lib/link-list";
 import { LoadFailed } from "@/lib/load-failed";
 import { useSession } from "@/lib/session";
@@ -37,6 +39,7 @@ export default function EmergencyPage() {
     <main className="mx-auto max-w-2xl px-4 py-8">
       <Heading level={1}>{t("en", "emergency.title")}</Heading>
       <Text className="mt-2">{t("en", "emergency.intro")}</Text>
+      {isTeen(user) ? <Text className="mt-2">{t("en", "teen.emergency.guardianSees")}</Text> : null}
       <div className="mt-6">
         <CallNumber country={user.country} />
       </div>
@@ -103,6 +106,7 @@ function Saved({ data: { card, choice, savedAt, candidates } }: { data: Emergenc
         ]}
       />
       <OnThisDevice />
+      <WalletCards />
     </>
   );
 }

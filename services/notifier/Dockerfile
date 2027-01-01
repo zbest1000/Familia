@@ -15,6 +15,8 @@ COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
 COPY apps/mobile/package.json ./apps/mobile/
 COPY packages ./packages
+# What we changed in packages of others. The lockfile needs it.
+COPY patches ./patches
 COPY services ./services
 COPY tools ./tools
 

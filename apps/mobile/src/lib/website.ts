@@ -2,19 +2,40 @@
 
 import { t } from "@familia/copy";
 import Constants from "expo-constants";
-import { Alert, Linking } from "react-native";
+import { Linking } from "react-native";
+
+import { reachable } from "./address";
+import { notice } from "./notice";
+
+import type { RecordKind } from "@familia/domain";
 
 const extra = Constants.expoConfig?.extra as
   | { webBaseUrl?: string; supportEmail?: string }
   | undefined;
 
-const WEBSITE = (extra?.webBaseUrl ?? "http://localhost:3001").replace(/\/$/, "");
+const WEBSITE = reachable((extra?.webBaseUrl ?? "http://localhost:3001").replace(/\/$/, ""));
 export const SUPPORT_EMAIL = extra?.supportEmail ?? "";
 
-type Page = "/signup" | "/setup/account" | "/home" | "/family";
+/**
+ * The pages that the app opens. A list and not any text, so that nothing about a person, such as
+ * the ID of a record, gets into an address.
+ */
+export type WebsitePage =
+  | "/signup"
+  | "/setup/account"
+  | "/setup/guardian"
+  | "/home"
+  | "/family"
+  | "/checkin"
+  | "/cycle"
+  | "/packet"
+  | "/audit"
+  | `/me/${"profile" | "health" | "checkups" | "weeks" | "emergency" | "reminders" | "doctor" | "guardian" | "privacy" | "security" | "sessions"}`
+  | `/records/${RecordKind | "documents" | "measurements" | "check-ins" | "care-team" | "insurance" | "timeline" | "doses" | "connect"}`
+  | `/records/${RecordKind | "measurements" | "insurance"}/new`;
 
 /** Opens a page in the browser. Nothing about the person goes into the address. */
-export function openWebsite(page: Page): Promise<void> {
+export function openWebsite(page: WebsitePage): Promise<void> {
   const address = `${WEBSITE}${page}`;
   return open(address, t("en", "phone.noBrowser", { address }));
 }
@@ -28,6 +49,6 @@ async function open(address: string, otherwise: string): Promise<void> {
   try {
     await Linking.openURL(address);
   } catch {
-    Alert.alert(t("en", "phone.notOpened"), otherwise);
+    notice.show(t("en", "phone.notOpened"), otherwise);
   }
 }

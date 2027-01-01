@@ -18,7 +18,7 @@ import { afterAccount } from "@/lib/after-sign-up";
 import { api, whoIsSignedIn } from "@/lib/api";
 import { MAIN_LINK } from "@/lib/buttons";
 import { FocusedTitle } from "@/lib/focused-title";
-import { forgetJoinToken } from "@/lib/join-link";
+import { forgetLinkTokens } from "@/lib/link-token";
 import { LoadFailed } from "@/lib/load-failed";
 import { Progress } from "@/lib/progress";
 import { useRefocus } from "@/lib/refocus";
@@ -36,7 +36,7 @@ import type { AllDetails, Details } from "@/lib/details-form";
 
 /** Why a sign-up can't go on. */
 export type Ended =
-  | { why: "over" | "exists" | "adults_only" | "country_closed" }
+  | { why: "over" | "exists" | "adults_only" | "too_young" | "country_closed" }
   /** There is no sign-up any more, but they are signed in: perhaps it has just worked. */
   | { why: "signedIn"; email: string | null }
   /** All tabs share one sign-up, and another one confirmed another address. */
@@ -207,7 +207,7 @@ function WhoseSignUp({ email }: { email: string }) {
     try {
       await api.forgetSignup();
       // The link was for whoever opened it.
-      forgetJoinToken();
+      forgetLinkTokens();
       // A new page, so that nothing of this one is left in memory.
       window.location.replace(withNext("/signup", next));
     } catch (err) {
@@ -313,7 +313,9 @@ function CannotGoOn({ ended }: { ended: Ended }) {
   const [title, text] =
     ended.why === "adults_only"
       ? (["signup.adultsOnly.title", "signup.adultsOnly"] as const)
-      : (["signup.countryClosed.title", "signup.countryClosed"] as const);
+      : ended.why === "too_young"
+        ? (["signup.tooYoung.title", "signup.tooYoung"] as const)
+        : (["signup.countryClosed.title", "signup.countryClosed"] as const);
   return page(
     t("en", title),
     [t("en", text), t("en", "signup.notSaved"), t("en", "signup.orStartOver")],

@@ -60,7 +60,7 @@ test("from Me to a checkup that is due, and its date", async ({ page }) => {
   await expect(eyes.getByRole("alert")).toHaveText(en["checkups.done.dateNeeded"]);
   await eyes.getByLabel("Year").fill("2999");
   await button(page, "Save").click();
-  await expect(eyes.getByRole("alert")).toHaveText(en["date.yearWrong"]);
+  await expect(eyes.getByRole("alert")).toHaveText(en["date.yearCantBe"]);
   const year = new Date().getFullYear();
   await eyes.getByLabel("Year").fill(String(year));
   await button(page, "Save").click();

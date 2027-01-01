@@ -35,7 +35,7 @@ test.describe("the sex at birth, changed twice", () => {
     await at(page, 2);
     await open(page, 1);
     await page.getByLabel("Male", { exact: true }).check();
-    await button(page, "Tick what usually fits").click();
+    await button(page, "Choose what usually fits").click();
     await page.getByLabel("Female", { exact: true }).check();
   };
 
@@ -46,7 +46,7 @@ test.describe("the sex at birth, changed twice", () => {
     await change(page, email);
     const organs = organsOf(page);
     await expect(organs.getByRole("status")).toHaveText(en["health.organs.kept"]);
-    await expect(button(organs, "Tick what usually fits")).toHaveCount(0);
+    await expect(button(organs, "Choose what usually fits")).toHaveCount(0);
     await button(organs, "Use my saved answer").click();
     expect(await ticked(organs)).toEqual(["Cervix", "Ovaries", "Breasts"]);
     await expect(organs.getByRole("status")).toBeEmpty();

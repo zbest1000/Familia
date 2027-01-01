@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "turn": "5f0c1c9e-7a53-4c0e-9d0b-0d6a3f1b2c11",
+  "writtenAt": "2027-01-04T06:30:00.000Z",
+  "freshUntil": "2027-01-05T06:30:00.000Z",
+  "timeZone": "Europe/Madrid",
+  "nextDose": {
+    "hasTimes": true,
+    "times": [
+      { "at": "2027-01-04T08:00", "all": 2, "open": 2 },
+      { "at": "2027-01-04T20:00", "all": 1, "open": 1 },
+      { "at": "2027-01-05T08:00", "all": 2, "open": 2 }
+    ]
+  },
+  "checkIn": { "savedAt": "2027-01-04T07:10" },
+  "allergies": {
+    "names": ["Example allergy A", "Example allergy B"],
+    "count": 2,
+    "updatedInWords": "28 December 2026",
+    "updatedShort": "28 Dec 2026",
+    "until": "2027-02-03T06:30:00.000Z"
+  }
+}

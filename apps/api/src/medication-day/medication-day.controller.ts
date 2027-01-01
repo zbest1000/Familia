@@ -15,7 +15,17 @@ import {
 import { AuthGuard, CurrentUser } from "../auth/auth.guard";
 import { requestMeta } from "../common/request-meta";
 
-import { DayQuery, DoseTimesDto, HistoryQuery, MarkDto, RefillDto } from "./dto";
+import {
+  ComingQuery,
+  DayQuery,
+  DoseTimesDto,
+  HistoryQuery,
+  LateMarkDto,
+  LateUndoDto,
+  MarkDto,
+  RefillDto,
+} from "./dto";
+import { LateActionsService } from "./late-actions";
 import { MedicationDayService } from "./medication-day.service";
 
 import type { RequestUser } from "../auth/auth.types";
@@ -30,7 +40,10 @@ const metaOf = ({ userId }: RequestUser, req: Request) => ({
 @UseGuards(AuthGuard)
 @Controller("medication-day")
 export class MedicationDayController {
-  constructor(private readonly days: MedicationDayService) {}
+  constructor(
+    private readonly days: MedicationDayService,
+    private readonly late: LateActionsService,
+  ) {}
 
   @Get()
   today(@CurrentUser() me: RequestUser, @Query() query: unknown, @Req() req: Request) {
@@ -40,6 +53,27 @@ export class MedicationDayController {
   @Get("history")
   history(@CurrentUser() me: RequestUser, @Query() query: unknown, @Req() req: Request) {
     return this.days.history(HistoryQuery.parse(query), metaOf(me, req));
+  }
+
+  /**
+   * For a phone that keeps the next dose times for its widgets and its watch. It asks again and
+   * again by itself, so the activity log leaves it out.
+   */
+  @Get("coming")
+  coming(@CurrentUser() me: RequestUser, @Query() query: unknown) {
+    return this.days.coming(ComingQuery.parse(query), me.userId);
+  }
+
+  @Post("actions")
+  @HttpCode(200)
+  markLate(@CurrentUser() me: RequestUser, @Body() body: unknown, @Req() req: Request) {
+    return this.late.mark(LateMarkDto.parse(body), metaOf(me, req));
+  }
+
+  @Post("actions/undo")
+  @HttpCode(200)
+  undoLate(@CurrentUser() me: RequestUser, @Body() body: unknown, @Req() req: Request) {
+    return this.late.undo(LateUndoDto.parse(body).id, metaOf(me, req));
   }
 
   @Post("marks")

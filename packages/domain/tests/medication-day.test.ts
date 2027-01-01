@@ -10,6 +10,7 @@ import {
   DoseTime,
   estimateRefill,
   EVERY_WEEKDAY,
+  firstOpenDoseDay,
   needsRefillSoon,
   RefillInput,
   type SavedMark,
@@ -317,6 +318,12 @@ it("a refill is due soon from 7 days on, and also once the day is over", () => {
   // Nobody knows the day, it is not taken now, or there is no refill.
   expect([soon(null), soon(0, false)]).toEqual([false, false]);
   expect(needsRefillSoon({ isCurrent: true, refill: null })).toBe(false);
+});
+
+it("keeps yesterday open for late marks until 4:00 AM", () => {
+  const first = (clock: string) => firstOpenDoseDay(`2027-01-01T${clock}`);
+  expect(["00:00", "03:59"].map(first)).toEqual(["2026-12-31", "2026-12-31"]);
+  expect(["04:00", "23:59"].map(first)).toEqual(["2027-01-01", "2027-01-01"]);
 });
 
 it("reads typed amounts, and none that could mean two numbers", () => {

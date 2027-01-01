@@ -105,9 +105,9 @@ export const KINDS: Kind[] = [
     now: { option: "Yes", value: "final", heading: "Your results" },
     unsaid: "Your results",
     over: {
-      option: "The test was cancelled",
+      option: "The test was canceled",
       value: "cancelled",
-      heading: "Cancelled, or entered by mistake",
+      heading: "Canceled, or entered by mistake",
     },
     mark: "not known if it's final",
     apiPath: "health/lab-results",

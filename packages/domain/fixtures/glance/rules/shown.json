@@ -1,0 +1,246 @@
+[
+  {
+    "says": "the next one today",
+    "now": "2027-01-04T10:00",
+    "times": [
+      { "at": "2027-01-04T08:00", "all": 2, "open": 0 },
+      { "at": "2027-01-04T13:00", "all": 2, "open": 2 }
+    ],
+    "waiting": [],
+    "expect": {
+      "still": 0,
+      "waiting": 0,
+      "is": "next",
+      "time": { "at": "2027-01-04T13:00", "all": 2, "open": 2, "isWaiting": false },
+      "today": { "all": 4, "marked": 2 }
+    }
+  },
+  {
+    "says": "now, from its first minute",
+    "now": "2027-01-04T13:00",
+    "times": [
+      { "at": "2027-01-04T13:00", "all": 2, "open": 2 },
+      { "at": "2027-01-04T21:00", "all": 1, "open": 1 }
+    ],
+    "waiting": [],
+    "expect": {
+      "still": 0,
+      "waiting": 0,
+      "is": "now",
+      "time": { "at": "2027-01-04T13:00", "all": 2, "open": 2, "isWaiting": false },
+      "today": { "all": 3, "marked": 0 }
+    }
+  },
+  {
+    "says": "still now after 59 minutes",
+    "now": "2027-01-04T13:59",
+    "times": [
+      { "at": "2027-01-04T13:00", "all": 2, "open": 1 },
+      { "at": "2027-01-04T21:00", "all": 1, "open": 1 }
+    ],
+    "waiting": [],
+    "expect": {
+      "still": 0,
+      "waiting": 0,
+      "is": "now",
+      "time": { "at": "2027-01-04T13:00", "all": 2, "open": 1, "isWaiting": false },
+      "today": { "all": 3, "marked": 1 }
+    }
+  },
+  {
+    "says": "after 60 minutes it goes on, and what is open stays as a count",
+    "now": "2027-01-04T14:00",
+    "times": [
+      { "at": "2027-01-04T13:00", "all": 2, "open": 2 },
+      { "at": "2027-01-04T21:00", "all": 1, "open": 1 }
+    ],
+    "waiting": [],
+    "expect": {
+      "still": 2,
+      "waiting": 0,
+      "is": "next",
+      "time": { "at": "2027-01-04T21:00", "all": 1, "open": 1, "isWaiting": false },
+      "today": { "all": 3, "marked": 0 }
+    }
+  },
+  {
+    "says": "of two that are now, the earlier one, and the other one is counted",
+    "now": "2027-01-04T13:30",
+    "times": [
+      { "at": "2027-01-04T13:00", "all": 1, "open": 1 },
+      { "at": "2027-01-04T13:20", "all": 1, "open": 1 }
+    ],
+    "waiting": [],
+    "expect": {
+      "still": 1,
+      "waiting": 0,
+      "is": "now",
+      "time": { "at": "2027-01-04T13:00", "all": 1, "open": 1, "isWaiting": false },
+      "today": { "all": 2, "marked": 0 }
+    }
+  },
+  {
+    "says": "one that is marked before its time is not the next one",
+    "now": "2027-01-04T10:00",
+    "times": [
+      { "at": "2027-01-04T13:00", "all": 1, "open": 0 },
+      { "at": "2027-01-04T21:00", "all": 1, "open": 1 }
+    ],
+    "waiting": [],
+    "expect": {
+      "still": 0,
+      "waiting": 0,
+      "is": "next",
+      "time": { "at": "2027-01-04T21:00", "all": 1, "open": 1, "isWaiting": false },
+      "today": { "all": 2, "marked": 1 }
+    }
+  },
+  {
+    "says": "done for today",
+    "now": "2027-01-04T22:00",
+    "times": [
+      { "at": "2027-01-04T21:00", "all": 1, "open": 0 },
+      { "at": "2027-01-05T08:00", "all": 2, "open": 2 }
+    ],
+    "waiting": [],
+    "expect": {
+      "still": 0,
+      "waiting": 0,
+      "is": "tomorrow",
+      "time": { "at": "2027-01-05T08:00", "all": 2, "open": 2, "isWaiting": false },
+      "today": { "all": 1, "marked": 1 }
+    }
+  },
+  {
+    "says": "only tomorrow left, with one still open",
+    "now": "2027-01-04T23:00",
+    "times": [
+      { "at": "2027-01-04T21:00", "all": 1, "open": 1 },
+      { "at": "2027-01-05T08:00", "all": 2, "open": 2 }
+    ],
+    "waiting": [],
+    "expect": {
+      "still": 1,
+      "waiting": 0,
+      "is": "tomorrow",
+      "time": { "at": "2027-01-05T08:00", "all": 2, "open": 2, "isWaiting": false },
+      "today": { "all": 1, "marked": 0 }
+    }
+  },
+  {
+    "says": "just after midnight one of yesterday is now",
+    "now": "2027-01-05T00:10",
+    "times": [
+      { "at": "2027-01-04T23:30", "all": 1, "open": 1 },
+      { "at": "2027-01-05T08:00", "all": 2, "open": 2 }
+    ],
+    "waiting": [],
+    "expect": {
+      "still": 0,
+      "waiting": 0,
+      "is": "now",
+      "time": { "at": "2027-01-04T23:30", "all": 1, "open": 1, "isWaiting": false },
+      "today": { "all": 2, "marked": 0 }
+    }
+  },
+  {
+    "says": "an hour later it isn't, and yesterday is not counted",
+    "now": "2027-01-05T00:30",
+    "times": [
+      { "at": "2027-01-04T23:30", "all": 1, "open": 1 },
+      { "at": "2027-01-05T08:00", "all": 2, "open": 2 }
+    ],
+    "waiting": [],
+    "expect": {
+      "still": 0,
+      "waiting": 0,
+      "is": "next",
+      "time": { "at": "2027-01-05T08:00", "all": 2, "open": 2, "isWaiting": false },
+      "today": { "all": 2, "marked": 0 }
+    }
+  },
+  {
+    "says": "nothing today or tomorrow, only the day after",
+    "now": "2027-01-04T10:00",
+    "times": [{ "at": "2027-01-06T08:00", "all": 1, "open": 1 }],
+    "waiting": [],
+    "expect": {
+      "still": 0,
+      "waiting": 0,
+      "is": "nothing",
+      "time": null,
+      "today": { "all": 0, "marked": 0 }
+    }
+  },
+  {
+    "says": "no times at all",
+    "now": "2027-01-04T10:00",
+    "times": [],
+    "waiting": [],
+    "expect": {
+      "still": 0,
+      "waiting": 0,
+      "is": "nothing",
+      "time": null,
+      "today": { "all": 0, "marked": 0 }
+    }
+  },
+  {
+    "says": "all done, and none tomorrow: not the same as no times today",
+    "now": "2027-01-04T10:00",
+    "times": [{ "at": "2027-01-04T08:00", "all": 1, "open": 0 }],
+    "waiting": [],
+    "expect": {
+      "still": 0,
+      "waiting": 0,
+      "is": "nothing",
+      "time": null,
+      "today": { "all": 1, "marked": 1 }
+    }
+  },
+  {
+    "says": "the shown one waits",
+    "now": "2027-01-04T13:10",
+    "times": [
+      { "at": "2027-01-04T13:00", "all": 2, "open": 2 },
+      { "at": "2027-01-04T21:00", "all": 1, "open": 1 }
+    ],
+    "waiting": ["2027-01-04T13:00"],
+    "expect": {
+      "still": 0,
+      "waiting": 0,
+      "is": "now",
+      "time": { "at": "2027-01-04T13:00", "all": 2, "open": 2, "isWaiting": true },
+      "today": { "all": 3, "marked": 0 }
+    }
+  },
+  {
+    "says": "another one waits: it is neither open nor marked",
+    "now": "2027-01-04T15:00",
+    "times": [
+      { "at": "2027-01-04T13:00", "all": 2, "open": 2 },
+      { "at": "2027-01-04T21:00", "all": 1, "open": 1 }
+    ],
+    "waiting": ["2027-01-04T13:00"],
+    "expect": {
+      "still": 0,
+      "waiting": 1,
+      "is": "next",
+      "time": { "at": "2027-01-04T21:00", "all": 1, "open": 1, "isWaiting": false },
+      "today": { "all": 3, "marked": 0 }
+    }
+  },
+  {
+    "says": "across the end of a month",
+    "now": "2027-01-31T23:00",
+    "times": [{ "at": "2027-02-01T08:00", "all": 1, "open": 1 }],
+    "waiting": [],
+    "expect": {
+      "still": 0,
+      "waiting": 0,
+      "is": "tomorrow",
+      "time": { "at": "2027-02-01T08:00", "all": 1, "open": 1, "isWaiting": false },
+      "today": { "all": 0, "marked": 0 }
+    }
+  }
+]

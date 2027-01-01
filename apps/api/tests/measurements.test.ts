@@ -64,6 +64,7 @@ describe("adding", () => {
       measuredOn: "2026-05-14",
       notes: NOTE,
       source: "manual",
+      changedByUser: false,
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
     });
