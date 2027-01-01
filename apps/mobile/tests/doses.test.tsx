@@ -23,6 +23,8 @@ import {
   setPhone,
   show,
   words,
+  lookOf,
+  partAround,
 } from "./helpers";
 import { alone } from "./navigation";
 
@@ -451,8 +453,8 @@ describe("today's doses", () => {
   it("wrap below each other with large text on a narrow phone", async () => {
     await show(<TodayScreen />);
     await setPhone({ width: 360, fontScale: 2 });
-    const row = button("I took it: Metformin, 08:00").parent?.parent;
-    expect(StyleSheet.flatten(row?.props.style)).toMatchObject({ flexWrap: "wrap" });
+    const row = partAround(partAround(button("I took it: Metformin, 08:00")));
+    expect(lookOf(row)).toMatchObject({ flexWrap: "wrap" });
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
     // Undo goes below the name, so that it leaves all of the line to it.
     api.getMedicationDay.mockResolvedValue(

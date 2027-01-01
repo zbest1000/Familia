@@ -69,6 +69,7 @@ import {
   turnOn,
   type,
   words,
+  around,
 } from "./helpers";
 
 import type { ReactTestInstance } from "react-test-renderer";
@@ -295,8 +296,10 @@ describe("what can be pressed", () => {
         <Button look="call" label="Call 999" onPress={nothing} />
       </>,
     );
-    expect(styleOf(button("Save"))).toMatchObject({ alignSelf: "stretch", minHeight: 52 });
-    expect(styleOf(button("Mark"))).toMatchObject({ alignSelf: "flex-start", minHeight: 48 });
+    expect(around(button("Save")).alignSelf).toBe("stretch");
+    expect(styleOf(button("Save")).minHeight).toBe(52);
+    expect(around(button("Mark")).alignSelf).toBe("flex-start");
+    expect(styleOf(button("Mark")).minHeight).toBe(48);
     expect(styleOf(button("Call 999"))).toMatchObject({
       ...{ minHeight: 64, backgroundColor: colors.alarm },
     });
@@ -491,7 +494,8 @@ describe("a fold and a sheet", () => {
       </Buttons>,
     );
     for (const label of ["Delete it", "Keep it"]) {
-      expect(styleOf(button(label))).toMatchObject({ alignSelf: "stretch", minHeight: 52 });
+      expect(around(button(label)).alignSelf).toBe("stretch");
+      expect(styleOf(button(label)).minHeight).toBe(52);
     }
   });
 

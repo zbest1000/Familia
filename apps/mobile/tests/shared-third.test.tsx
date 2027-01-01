@@ -51,6 +51,7 @@ import {
   setPhone,
   show,
   words,
+  around,
 } from "./helpers";
 import { sayTyping } from "./react-native";
 
@@ -273,7 +274,8 @@ it("a question that may be answered already doesn't say any more what will happe
   await show(ask(true));
   expect(words()).toContain("deleted for good");
   // All of its buttons are as wide as each other.
-  expect(styleOf(button("Not now"))).toMatchObject({ alignSelf: "stretch", minHeight: 52 });
+  expect(around(button("Not now")).alignSelf).toBe("stretch");
+  expect(styleOf(button("Not now")).minHeight).toBe(52);
 });
 
 it("facts that are alike have one layout", async () => {

@@ -3,7 +3,7 @@
 import { t } from "@familia/copy";
 import { RECORD_KINDS } from "@familia/domain";
 import { space } from "@familia/tokens";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { entryAt, groupsOf, type EntryGroup, type Entry } from "../features";
 import { EntryRows } from "../features/EntryRows";
@@ -26,6 +26,7 @@ import {
   looks,
   MaybeOld,
   Part,
+  Press,
   Row,
   Rows,
   Screen,
@@ -132,7 +133,7 @@ function CheckIn({ entry }: { entry: Entry }) {
   const go = useGo();
   const about = entry.about && t("en", entry.about);
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={[t("en", entry.title), about].filter(Boolean).join(", ")}
       onPress={() => go.open(entry)}
@@ -151,7 +152,7 @@ function CheckIn({ entry }: { entry: Entry }) {
         ) : null}
       </View>
       <Icon lines={ICONS.goOn} color={colors.onAct} size={20} />
-    </Pressable>
+    </Press>
   );
 }
 
@@ -228,7 +229,6 @@ const styles = StyleSheet.create({
     padding: space.s4,
     borderRadius: corners.card,
     backgroundColor: colors.act,
-    overflow: "hidden",
   },
   pressed: { backgroundColor: colors.actPressed },
   words: { flex: 1 },

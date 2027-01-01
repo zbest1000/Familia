@@ -1,7 +1,7 @@
 // How a test shows a screen, reads it and uses it, without a phone. A test file still mocks
 // "../src/lib/api" itself: `vi.mock("../src/lib/api", () => ({ api, signOut: vi.fn() }))`.
 
-import { AppState } from "react-native";
+import { AppState, StyleSheet } from "react-native";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import { vi } from "vitest";
 
@@ -176,6 +176,20 @@ export const field = (label: string): ReactTestInstance =>
 
 export const type = (label: string, text: string) =>
   act(async () => field(label).props.onChangeText(text));
+
+const flat = (style: unknown) =>
+  StyleSheet.flatten(
+    (typeof style === "function" ? style({ pressed: false }) : style) as never,
+  ) as Record<string, unknown>;
+/** How it looks while nobody presses it. */
+export const lookOf = ({ props }: ReactTestInstance) => flat(props.style);
+/** The part of a phone that it stands in. */
+export function partAround({ parent }: ReactTestInstance): ReactTestInstance {
+  if (!parent) throw new Error("nothing is around it");
+  return typeof parent.type === "string" ? parent : partAround(parent);
+}
+/** How that looks: it says where a button stands, and cuts off its ripple. */
+export const around = (node: ReactTestInstance) => lookOf(partAround(node));
 
 /** Several fields report what is in them before the app draws again. */
 export const typeAtOnce = (...all: [label: string, text: string][]) =>

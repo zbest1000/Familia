@@ -1,7 +1,7 @@
 // Insurance.
 
 import { t } from "@familia/copy";
-import { Image, StyleSheet } from "react-native";
+import { Image } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -27,6 +27,8 @@ import {
   show,
   type,
   words,
+  around,
+  lookOf,
 } from "./helpers";
 import { DETAILS, offline, refuse } from "./me";
 import { at, haveNothing, MADE, on } from "./me-records";
@@ -78,10 +80,8 @@ describe("insurance", () => {
   it("can be changed with the button that a record has", async () => {
     on("getInsurancePlan").mockResolvedValue(PLAN);
     await show(<InsuranceCardScreen {...at("i")} />, DETAILS);
-    const { style } = button("Change").props;
-    expect(StyleSheet.flatten(style({ pressed: false }))).toMatchObject({
-      ...{ alignSelf: "flex-start", backgroundColor: colors.act },
-    });
+    expect(around(button("Change")).alignSelf).toBe("flex-start");
+    expect(lookOf(button("Change")).backgroundColor).toBe(colors.act);
   });
 
   it("stays covered if they leave the app while the number loads", async () => {

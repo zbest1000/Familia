@@ -23,6 +23,7 @@ import {
   setPhone,
   show,
   words,
+  around,
 } from "./helpers";
 import { alone } from "./navigation";
 
@@ -133,7 +134,7 @@ describe("the home screen", () => {
               ? { backgroundColor: colors.overPicture }
               : { backgroundColor: colors.act, borderColor: colors.page },
           );
-          expect(look.width).toBe(48);
+          expect(around(help).width).toBe(48);
         }
       }
       await press("Emergency card");

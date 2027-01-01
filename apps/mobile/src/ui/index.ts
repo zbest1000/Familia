@@ -49,6 +49,7 @@ export {
 export { Notices } from "./Notices";
 export { InRows, LEAST_WORDS, Row, Rows } from "./Row";
 export { SaveButton, SavedAlready, SaveFoot, SaysInFoot, useSave } from "./SaveFoot";
+export { Press } from "./Press";
 export { Scale } from "./Scale";
 export { Foot, Screen } from "./Screen";
 export { AskSheet, Sheet } from "./Sheet";
