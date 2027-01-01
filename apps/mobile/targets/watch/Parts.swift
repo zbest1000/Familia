@@ -125,7 +125,7 @@ struct RowButton: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .padding(.horizontal, Look.inset)
-      .padding(.vertical, 8)
+      .padding(.vertical, 6)
       .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
       .background {
         RoundedRectangle(cornerRadius: 16).fill(Look.ink900)
