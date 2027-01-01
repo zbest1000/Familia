@@ -336,7 +336,9 @@ describe("the parts in Swift that can't see each other", () => {
     expect(names.length).toBeGreaterThan(10);
     const module = swift("modules/glance/ios/GlanceModule.swift");
     for (const name of names.filter((one) => one !== "addListener")) {
-      expect(module).toContain(`AsyncFunction("${name}")`);
+      // `zone` answers at once, and all others with a promise.
+      const kind = name === "zone" ? " Function" : "AsyncFunction";
+      expect(module, name).toContain(`${kind}("${name}")`);
     }
     const [, union] = swift("modules/glance/index.ts").split("export type GlanceEvent =");
     const events = [...union.split(";")[0].matchAll(/"(\w+)"/g)].map(([, name]) => name);

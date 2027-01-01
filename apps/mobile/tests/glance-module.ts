@@ -10,6 +10,8 @@ const fresh = () => ({
   actions: new Map<string, Omit<KeptAction, "id">>(),
   /** What each call fails with, by its name, or by its name and file: "write glance". */
   fails: new Map<string, Why>(),
+  /** What each call waits for. */
+  waits: new Map<string, Promise<void>>(),
   /** What was called, in order. */
   calls: [] as string[],
   isUnlocked: true,
@@ -18,7 +20,9 @@ const fresh = () => ({
   /** How many jobs have asked for time and have not said that they are done. */
   open: 0,
   /** What iOS says of the watch. Without its app, nothing can be sent. */
-  watch: { isPaired: false, hasApp: false },
+  watch: { isPaired: false, hasApp: false, id: null as string | null },
+  /** What iOS calls the time zone. Null: this build can't tell. */
+  zone: null as string | null,
   /** Every state and every card that was sent, in order. A null for each time that a card was stopped. */
   states: [] as string[],
   cards: [] as (string | null)[],
@@ -40,6 +44,7 @@ export const say = (event: GlanceEvent, json: string | null = null): void =>
 async function call(name: string, what = ""): Promise<void> {
   const all = `${name} ${what}`.trim();
   phone.calls.push(all);
+  await phone.waits.get(name);
   const code = phone.fails.get(all) ?? phone.fails.get(name);
   if (code) throw Object.assign(new Error(code), { code });
 }
@@ -64,6 +69,7 @@ const native: Native = {
   beginTime: async () => (await call("beginTime"), ++phone.open),
   endTime: async () => (await call("endTime"), void phone.open--),
   watch: async () => (await call("watch"), { ...phone.watch }),
+  zone: () => phone.zone,
   sendToWatch: async (state) => {
     await call("sendToWatch");
     if (!phone.watch.hasApp) throw Object.assign(new Error("noWatch"), { code: "noWatch" });

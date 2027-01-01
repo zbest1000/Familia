@@ -39,12 +39,14 @@ import {
 import {
   cardFailed,
   empty,
+  emptyAgain,
   hasWatchApp,
   leftBehind,
   sendCard,
   sendState,
   startCard,
   stateNow,
+  stateWithout,
   takeSaid,
   watchNow,
   type OnWatch,
@@ -63,6 +65,8 @@ const ON_IPHONE: InParts = {
   remove: () => phone.remove("glance"),
 };
 const file = phone.canKeep ? ON_IPHONE : forWidgets;
+/** As the widgets, the watch and Siri call it, or they would take a file for one of another place. */
+const zoneOutside = (): string => phone.zone() ?? zoneHere();
 const readGlance = async () => readGlanceFile(Glance, await file.read());
 
 /**
@@ -179,7 +183,6 @@ async function wipe(why: WhyOver, shown?: ReadonlySet<WidgetSwitch>): Promise<vo
     () => phone.remove("whose"),
     () => phone.remove("doses"),
     () => phone.remove("waiting"),
-    () => empty(why),
     // If the session only ended, the same person may come back for what waits, and for what became
     // of the rest. But not for longer than if they were here.
     ...(why === "signedOut"
@@ -197,6 +200,8 @@ async function wipe(why: WhyOver, shown?: ReadonlySet<WidgetSwitch>): Promise<vo
       }
       isDrawnEmpty = true;
     },
+    // The widgets don't wait for the watch: iOS can take a while to say if there is one.
+    ...(phone.canKeep ? [() => empty(why)] : []),
     removeSwitches,
     removeWhose,
   ]);
@@ -238,18 +243,22 @@ export function rest(): Promise<void> {
     if (!hasWidgets()) return;
     // Nothing is sent now, but nothing stays for longer because of that.
     // The card stays on the watch, as the copy stays on this phone.
-    const onIPhone = [() => phone.remove("doses"), dropOld, emptyDosesOnWatch];
+    const onIPhone = [() => phone.remove("doses"), () => phone.remove("waiting"), dropOld];
     const there = [file.remove, ...(phone.canKeep ? onIPhone : [])];
-    await all(there).finally(() => drawAgain());
+    await all([
+      ...(phone.canKeep ? [emptyDosesOnWatch] : []),
+      () => all(there).finally(() => drawAgain()),
+    ]);
   });
 }
 
 /** The times go from the watch and its face. Without anyone here, `empty` has done it. */
 async function emptyDosesOnWatch(): Promise<void> {
   const whose = await readWhose();
-  const before = whose && (await stateNow(whose.turn));
-  if (!before) return;
-  await sendState({ ...before, doses: null, face: null });
+  if (!whose) return;
+  const on = await readSwitches(whose.turn);
+  const state = await stateWithout(whose, new Set([...on].filter((one) => one === "watchCard")));
+  if (state) await sendState(state);
 }
 
 // ---- Writing ----
@@ -266,14 +275,17 @@ const partsOf = (glance: Glance): WidgetSwitch[] =>
   WIDGETS.filter((name) => glance[name] !== undefined);
 
 /** Takes out what is not turned on. It needs no connection. Fails if it may still be there. */
-async function takeOut(who: Mine, turn: string, on: ReadonlySet<SwitchName>): Promise<void> {
+async function takeOut(who: Mine, whose: GlanceWhose, on: ReadonlySet<SwitchName>): Promise<void> {
   check(who);
+  const { turn } = whose;
   if (phone.canKeep && !on.has("siri")) await phone.remove("doses");
-  if (phone.canKeep) await takeOutOfWatch(turn, on);
+  // Before the widgets are drawn anew below.
+  if (phone.canKeep && !on.has("nextDose")) await phone.remove("waiting");
+  if (phone.canKeep) await takeOutOfWatch(whose, on);
   const before = await readGlance();
   const isTheirs = before?.turn === turn;
   if (isTheirs && partsOf(before).every((name) => on.has(name))) return;
-  const zone = zoneHere();
+  const zone = zoneOutside();
   const { nextDose, checkIn, allergies, ...head } = isTheirs
     ? before
     : { ...headOf({ turn, at: new Date(), timeZone: zone }) };
@@ -294,15 +306,9 @@ async function takeOut(who: Mine, turn: string, on: ReadonlySet<SwitchName>): Pr
 }
 
 /** The same for what goes to the watch. Once it is off here, only the watch can say that it is gone. */
-async function takeOutOfWatch(turn: string, on: ReadonlySet<SwitchName>): Promise<void> {
-  const before = await stateNow(turn);
-  if (!before) return;
-  const { face, doses, card } = before;
-  const isOut =
-    (!face || on.has("watchFace")) &&
-    (!doses || on.has("watchDoses")) &&
-    (card.is !== "keep" || on.has("watchCard"));
-  if (!isOut) await sendState(makeState({ v: 1, turn, owner: before.owner ?? "" }, on, before));
+async function takeOutOfWatch(whose: GlanceWhose, on: ReadonlySet<SwitchName>): Promise<void> {
+  const state = await stateWithout(whose, on);
+  if (state) await sendState(state);
 }
 
 /** Who it is for, and what is on. Makes a new turn for someone who has just signed in. */
@@ -326,7 +332,7 @@ async function begin(who: Mine): Promise<{ whose: GlanceWhose; on: Set<SwitchNam
     if ((await phone.read("whose")) !== json) await phone.write("whose", json);
   }
   const on = await readSwitches(whose.turn);
-  await takeOut(who, whose.turn, on);
+  await takeOut(who, whose, on);
   return { whose, on };
 }
 
@@ -410,7 +416,7 @@ async function bringUpToDate(who: Mine): Promise<void> {
   const isOn = (here: readonly SwitchName[], there: readonly SwitchName[]) =>
     here.some((name) => on.has(name)) || (hasWatch && there.some((name) => on.has(name)));
   if (on.size > 0) {
-    const asked: Asked = { turn, at: new Date(), timeZone: zoneHere() };
+    const asked: Asked = { turn, at: new Date(), timeZone: zoneOutside() };
     const savesBefore = saves;
     const [doses, checkIn, card] = await Promise.allSettled([
       askFor(isOn(["nextDose", "siri"], ["watchFace", "watchDoses"]), () =>
@@ -552,7 +558,7 @@ export async function turnSwitch(name: SwitchName, isOn: boolean): Promise<void>
     if (name === "watchCard") startCard();
     await writeSwitches(whose.turn, on);
     try {
-      if (!isOn) await takeOut(who, whose.turn, on);
+      if (!isOn) await takeOut(who, whose, on);
     } finally {
       await see(who, whose.turn);
     }
@@ -572,14 +578,12 @@ async function dropCard(who: Mine): Promise<void> {
   if (withoutCard(on)) {
     check(who);
     await writeSwitches(whose.turn, on);
-    await takeOut(who, whose.turn, on);
+    await takeOut(who, whose, on);
   }
   check(who);
   cardAt = null;
-  const before = phone.canKeep ? await stateNow(whose.turn) : null;
-  if (before && before.card.is !== "none") {
-    await sendState(makeState(whose, on, before, { cardAt }));
-  }
+  const state = phone.canKeep ? await stateWithout(whose, on, null) : null;
+  if (state) await sendState(state);
   await see(who, whose.turn);
 }
 
@@ -625,7 +629,7 @@ async function hear(): Promise<void> {
   const on = await readSwitches(whose.turn);
   if (!on.delete("watchCard")) return;
   await writeSwitches(whose.turn, on);
-  await takeOutOfWatch(whose.turn, on);
+  await takeOutOfWatch(whose, on);
 }
 
 /** The watch tells what it has, also while nobody is signed in here. It never fails. */
@@ -633,6 +637,14 @@ export async function heardOfWatch(json: string | null): Promise<void> {
   unheard = readGlanceFile(FromWatch, json) ?? unheard;
   await inTurn(hear).catch(() => undefined);
   await lookAgain();
+}
+/**
+ * They use another watch now. Once someone is here, `refresh` sends it all of theirs. Until then, and
+ * while their account can't be used, it still has to hear what goes. It never fails.
+ */
+export async function heardOfOtherWatch(): Promise<void> {
+  if (getUserId() && !isResting) return;
+  await inTurn(isResting ? emptyDosesOnWatch : emptyAgain).catch(() => undefined);
 }
 /** iOS could not bring the card there. It never fails. */
 export async function heardOfFailedCard(): Promise<void> {

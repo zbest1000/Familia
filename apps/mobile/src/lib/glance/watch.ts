@@ -11,13 +11,14 @@ import {
   readGlanceFile,
   type EmergencyView,
   type FromWatch,
+  type GlanceWhose,
 } from "@familia/domain";
 import * as SecureStore from "expo-secure-store";
 
 import * as phone from "../../../modules/glance";
 import { onlyHere } from "../in-parts";
 
-import { makeWatchCard, NOBODY, resultsFor, type WatchState } from "./for-watch";
+import { makeState, makeWatchCard, NOBODY, resultsFor, type WatchState } from "./for-watch";
 
 import type { SwitchName } from "./switches";
 import type { WhyOver } from "../at-sign-out";
@@ -50,14 +51,22 @@ type Note = {
   toldUntil: string | null;
   /** The first state after "Sign out", until the watch has it: its actions go then. */
   drop: number | null;
-  /** That a watch may still have something of an earlier sign-in, until it has state `n`. */
-  left: { owner: string; hasCard: boolean; n: number } | null;
+  /** The watches that may have the card of this sign-in, each until it has said that it is gone. */
+  cards: string[];
+  /** Which watch `said` is of. Somebody can have several, and uses one at a time. */
+  saidBy: string;
+  /**
+   * That a watch may still have something of an earlier sign-in, until it has state `n`. `cards`: and
+   * until each of these has said so.
+   */
+  left: { owner: string; hasCard: boolean; n: number; cards: string[] } | null;
   /** The state that ended the earlier sign-in. What a watch says of one before it is not of this one. */
   since: number;
 };
 const NEW: Note = {
   ...{ n: 0, at: null, isSent: false, turn: null, owner: null, keepsCard: false },
   ...{ mayHave: NO_PARTS, said: null, toldUntil: null, drop: null, left: null, since: 0 },
+  ...{ cards: [], saidBy: "" },
 };
 
 /** Only this app writes it, so what can't be made out is as good as none. */
@@ -78,7 +87,7 @@ const after = (n: number) => Math.max(n + 1, Math.floor(Date.now() / 1000));
 // ---- Only until the app ends ----
 
 /** The card that iOS has last, to send it again without asking the API. */
-let lastCard: { updatedAt: string; json: string } | null = null;
+let lastCard: { updatedAt: string; json: string; to: string } | null = null;
 let hasFailed = false;
 /** The watch has said that the card is gone, since the page said that it goes. */
 let isGone = false;
@@ -89,6 +98,9 @@ let againCard = 0;
 export const hasWatchApp = async (): Promise<boolean> =>
   phone.canKeep && (await phone.watch()).hasApp;
 
+const idHere = async (): Promise<string> => (await phone.watch()).id ?? "";
+const withId = (all: string[], id: string): string[] => [...new Set([...all, id])];
+
 /** The newest state, as far as it is of this sign-in. */
 export async function stateNow(turn: string): Promise<WatchState | null> {
   const state = readGlanceFile(ForWatch, await phone.read("forWatch"));
@@ -96,7 +108,9 @@ export async function stateNow(turn: string): Promise<WatchState | null> {
 }
 
 async function make(state: WatchState, note: Note): Promise<string> {
-  const file = readGlanceFile(GlanceSettled, await phone.read("settled"));
+  // For nobody there are none, and a file that can't be read must not stop the wipe.
+  const json = state.owner === null ? null : await phone.read("settled");
+  const file = readGlanceFile(GlanceSettled, json);
   const theirs = file !== null && file.owner === state.owner ? file : null;
   const { turn, owner, doses, face, card } = state;
   const all: ForWatch = {
@@ -129,6 +143,41 @@ export async function sendState(state: WatchState): Promise<void> {
   await phone.sendToWatch(json).catch(() => undefined);
 }
 
+/**
+ * The state from before, without what is not turned on any more. Null if there is nothing to take out.
+ * Without our own file of it, for example after one that could not be written, the watch may still
+ * have all of it. `cardAt`: the same as in `makeState`.
+ */
+export async function stateWithout(
+  whose: GlanceWhose,
+  on: ReadonlySet<SwitchName>,
+  cardAt?: null,
+): Promise<WatchState | null> {
+  const before = await stateNow(whose.turn);
+  const { turn, mayHave, said } = await readNote();
+  const there: Parts = before
+    ? { face: !!before.face, doses: !!before.doses, card: before.card.is === "keep" }
+    : turn === whose.turn
+      ? mayHave
+      : NO_PARTS;
+  const isOut =
+    (there.face && !on.has("watchFace")) ||
+    (there.doses && !on.has("watchDoses")) ||
+    (there.card && !on.has("watchCard")) ||
+    (cardAt === null && before?.card.is !== "none" && (before !== null || there.card));
+  if (!isOut) return null;
+  // The card that they want there stays, if nobody knows more of it than what the watch said.
+  return makeState(whose, on, before, {
+    cardAt: cardAt === null ? null : cardOf(before, on, said),
+  });
+}
+const cardOf = (
+  before: WatchState | null,
+  on: ReadonlySet<SwitchName>,
+  said: FromWatch | null,
+): string | undefined =>
+  !before && on.has("watchCard") ? (said?.cardUpdatedAt ?? undefined) : undefined;
+
 /** One that is on its way must not come after it was taken back. */
 async function stopCard(): Promise<void> {
   lastCard = null;
@@ -138,14 +187,17 @@ async function stopCard(): Promise<void> {
 
 /** Only if the watch doesn't have this one, and has a passcode as far as anyone knows. */
 export async function sendCard(turn: string, card: EmergencyView): Promise<void> {
-  const { said } = await readNote();
+  const note = await readNote();
+  const to = await idHere();
+  const said = note.saidBy === to ? note.said : null;
   if (said?.cardUpdatedAt === card.updatedAt) return;
   if (said?.hasCode === false && said.cardUpdatedAt === null) return;
-  if (lastCard?.updatedAt === card.updatedAt && !hasFailed) return;
+  if (lastCard?.updatedAt === card.updatedAt && lastCard.to === to && !hasFailed) return;
   try {
     const json = JSON.stringify({ v: 1, turn, card: makeWatchCard(card) });
+    await writeNote({ ...note, cards: withId(note.cards, to) });
     await phone.sendCard(json);
-    lastCard = { updatedAt: card.updatedAt, json };
+    lastCard = { updatedAt: card.updatedAt, json, to };
     hasFailed = false;
   } catch {
     hasFailed = true;
@@ -164,27 +216,36 @@ export function startCard(): void {
 
 /**
  * Nobody is signed in any more. It can't be told if the watch hears of it, so one mark stays:
- * `leftBehind`. Fails if something may still be on the phone or on its way.
+ * `leftBehind`. Each step is done also if one before it fails, and the watch is told in any case. Fails
+ * if something may still be on the phone or on its way.
  */
 export async function empty(why: WhyOver): Promise<void> {
-  await phone.remove("forWatch");
   isGone = false;
-  await stopCard();
+  const done = await Promise.allSettled([phone.remove("forWatch"), stopCard()]);
+  await tellNobody(why);
+  for (const one of done) if (one.status === "rejected") throw one.reason;
+}
+
+async function tellNobody(why: WhyOver): Promise<void> {
   const before = await readNote();
   const dropsNow = why === "signedOut" && before.drop === null;
   // A start without anyone wipes again. What iOS has already needn't go twice.
   if (before.turn === null && before.isSent && !dropsNow) return;
-  const hasApp = await hasWatchApp();
+  // If iOS doesn't say, there may be one.
+  const hasApp = await hasWatchApp().catch(() => true);
   // There never was a watch.
   if (before.n === 0 && !hasApp) return;
   const n = after(before.n);
-  const { owner, mayHave } = before;
-  const hasMore = owner !== null && Object.values(mayHave).some(Boolean);
+  const { owner, mayHave, cards, left } = before;
+  const hasCard = mayHave.card || cards.length > 0;
+  const hasMore = owner !== null && (hasCard || mayHave.face || mayHave.doses);
   const note: Note = {
     ...NEW,
     ...{ n, since: n, at: new Date().toISOString() },
     drop: dropsNow ? n : before.drop,
-    left: hasMore ? { owner, hasCard: mayHave.card, n } : before.left,
+    left: hasMore
+      ? { owner, hasCard, n, cards: [...new Set([...cards, ...(left?.cards ?? [])])] }
+      : left,
   };
   await writeNote(note);
   if (!hasApp) return;
@@ -196,6 +257,13 @@ export async function empty(why: WhyOver): Promise<void> {
     return;
   }
   await writeNote({ ...note, isSent: true });
+}
+
+/** They use another watch now, and nobody is signed in: that one has to hear of it too. */
+export async function emptyAgain(): Promise<void> {
+  const note = await readNote();
+  if (note.turn !== null || note.n === 0 || !(await hasWatchApp())) return;
+  await phone.sendToWatch(await make(NOBODY, note));
 }
 
 /** What may still be on a watch of an earlier sign-in, for the words at the next one. */
@@ -222,12 +290,28 @@ export async function takeSaid(all: FromWatch): Promise<{ refusesCard: boolean }
   const said = isOfNow ? all : { ...all, hasFace: false, hasDoses: false, cardUpdatedAt: null };
   const isNewest = said.n >= before.n;
   const { left, drop, turn, keepsCard } = before;
+  const id = await idHere().catch(() => before.saidBy);
+  const isEmpty = said.cardUpdatedAt === null;
+  // Another watch says nothing of this one.
+  const without = (some: string[]) => some.filter((one) => one !== id);
+  const leftCards = without(left?.cards ?? []);
   const note: Note = {
     ...before,
     n: Math.max(before.n, said.n),
-    said,
-    left: left && said.n >= left.n ? null : left,
-    drop: drop !== null && said.n >= drop ? null : drop,
+    ...{ said, saidBy: id },
+    left:
+      left && said.n >= left.n
+        ? leftCards.length > 0
+          ? { ...left, cards: leftCards }
+          : null
+        : left,
+    // While nobody is signed in, another watch may still have to hear it.
+    drop: drop !== null && turn !== null && said.n >= drop ? null : drop,
+    cards: !isEmpty
+      ? withId(before.cards, id)
+      : isNewest && !keepsCard
+        ? without(before.cards)
+        : before.cards,
     ...(isNewest && {
       toldUntil: before.at,
       mayHave: {
@@ -237,11 +321,13 @@ export async function takeSaid(all: FromWatch): Promise<{ refusesCard: boolean }
     }),
   };
   await writeNote(note);
-  if (before.mayHave.card && !note.mayHave.card) isGone = true;
+  if (mayHaveCard(before) && !mayHaveCard(note)) isGone = true;
   const refusesCard = isNewest && keepsCard && said.hasCode === false && !said.cardUpdatedAt;
   await sendAgain(said, note, turn).catch(() => undefined);
   return { refusesCard };
 }
+
+const mayHaveCard = ({ mayHave, cards }: Note): boolean => mayHave.card || cards.length > 0;
 
 /** Our app is new on that watch, or what was sent didn't arrive. */
 async function sendAgain(said: FromWatch, note: Note, turn: string | null): Promise<void> {
@@ -276,9 +362,11 @@ export type OnWatch = {
 
 /** Null without a watch. */
 export async function watchNow(turn: string, on: ReadonlySet<SwitchName>): Promise<OnWatch | null> {
-  const { isPaired, hasApp } = await phone.watch();
+  const { isPaired, hasApp, id } = await phone.watch();
   if (!isPaired) return null;
-  const { said, mayHave } = await readNote();
+  const note = await readNote();
+  const { mayHave } = note;
+  const said = note.saidBy === (id ?? "") ? note.said : null;
   const state = await stateNow(turn);
   const partOf = (isOn: boolean, isSent: boolean, isThere: boolean, mayBe: boolean) =>
     isOn ? (isSent && !isThere ? "coming" : null) : mayBe ? "still" : null;
@@ -287,7 +375,7 @@ export async function watchNow(turn: string, on: ReadonlySet<SwitchName>): Promi
       if (said?.cardUpdatedAt) return { is: "kept", updatedAt: said.cardUpdatedAt };
       return { is: hasFailed || state?.card.is !== "keep" ? "failed" : "coming" };
     }
-    return { is: mayHave.card ? "removing" : isGone ? "gone" : "none" };
+    return { is: mayHaveCard(note) ? "removing" : isGone ? "gone" : "none" };
   };
   return {
     hasApp,

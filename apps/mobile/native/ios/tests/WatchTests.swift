@@ -185,6 +185,17 @@ final class WhatTheWatchTakes: WithAWatch {
     XCTAssertEqual(store.says(hasCode: true).open, [])
   }
 
+  /// The iPhone says it until it knows that the watch has heard it.
+  func testSigningOutTakesNothingThatWasPressedAfterSigningInAgain() throws {
+    try store.take(state: state(1))
+    _ = try press(.checkIn(pain: 1, mental: nil, energy: nil), "10:00")
+    try store.take(state: state(3, turn: other, drop: true))
+    XCTAssertEqual(store.says(hasCode: true).open.count, 0)
+    _ = try press(.checkIn(pain: 2, mental: nil, energy: nil), "10:05")
+    try store.take(state: state(4, turn: other, drop: true))
+    XCTAssertEqual(store.says(hasCode: true).open.count, 1)
+  }
+
   func testWhatGoesGoesAlsoIfSomethingElseFails() throws {
     let signedOut = state(2, turn: nil, owner: nil, drop: true)
     let health: Set = ["doses.json", "card.json", "answers.json", "face.json"]

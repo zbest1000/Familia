@@ -15,12 +15,16 @@ public enum GlanceStore {
 
   /// Keeps an action and tells JavaScript about it. The same for the watch and for Siri. It throws if
   /// the action can't be kept.
-  public static func take(_ action: Data) throws -> Taken {
+  public static func take(_ action: Data) throws -> Taken { try take(action, ifNew: {}) }
+
+  /// `ifNew` comes before JavaScript hears of it.
+  static func take(_ action: Data, ifNew: () -> Void) throws -> Taken {
     switch try use({ try $0.take(action) }) {
     case .known(let went): return .known(went)
     case .notTheirs: return .notTheirs
     case .kept(let isNew):
       if isNew {
+        ifNew()
         WidgetCenter.shared.reloadAllTimelines()
         GlanceEvents.send(.action, String(decoding: action, as: UTF8.self))
       }
@@ -91,6 +95,7 @@ public enum GlanceStore {
 
   /// What JavaScript says of an action. A result of `settled` comes at the same time.
   static func tell(_ id: String, _ went: String) {
+    TimeToFinish.end(for: id)
     guard let id = UUID(uuidString: id) else { return }
     lock.lock()
     defer { lock.unlock() }

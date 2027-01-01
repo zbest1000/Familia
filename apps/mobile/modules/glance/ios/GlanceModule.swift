@@ -54,15 +54,23 @@ public final class GlanceModule: Module {
 
     AsyncFunction("reloadWidgets") { () in WidgetCenter.shared.reloadAllTimelines() }
 
+    Function("zone") { () -> String in TimeZone.current.identifier }
+
     AsyncFunction("isUnlocked") { () async -> Bool in
       await MainActor.run { UIApplication.shared.isProtectedDataAvailable }
     }
     AsyncFunction("beginTime") { () async -> Int in await TimeToFinish.begin() }
     AsyncFunction("endTime") { (id: Int) async in await TimeToFinish.end(id) }
 
-    AsyncFunction("watch") { () async -> [String: Bool] in
-      let (isPaired, hasApp) = await WatchLink.shared.watch()
-      return ["isPaired": isPaired, "hasApp": hasApp]
+    AsyncFunction("watch") { () async throws -> Watch in
+      try await coded {
+        let (isPaired, hasApp, id) = try await WatchLink.shared.watch()
+        let watch = Watch()
+        watch.isPaired = isPaired
+        watch.hasApp = hasApp
+        watch.id = id
+        return watch
+      }
     }
     AsyncFunction("sendToWatch") { (state: String) async throws in
       try await coded { try await WatchLink.shared.send(state: Data(state.utf8)) }
@@ -73,6 +81,12 @@ public final class GlanceModule: Module {
     // Only Android needs to be told when to draw.
     AsyncFunction("drawAgainAt") { (_: Double?) in }
   }
+}
+
+private final class Watch: Record {
+  @Field var isPaired = false
+  @Field var hasApp = false
+  @Field var id: String?
 }
 
 private func kept(_ what: String) throws -> KeptFile {
@@ -88,9 +102,9 @@ private func files<Result>(_ job: (GlanceFiles) throws -> Result) throws -> Resu
   }
 }
 
-private func coded(_ job: () async throws -> Void) async throws {
+private func coded<Result>(_ job: () async throws -> Result) async throws -> Result {
   do {
-    try await job()
+    return try await job()
   } catch {
     throw withCode(error)
   }
@@ -100,26 +114,4 @@ private func coded(_ job: () async throws -> Void) async throws {
 private func withCode(_ error: Error) -> Exception {
   let code = GlanceTrouble(error).rawValue
   return Exception(name: "GlanceTrouble", description: "glance: \(code)", code: code)
-}
-
-/// Time to finish something after the app has gone to the back.
-@MainActor
-private enum TimeToFinish {
-  private static var last = 0
-  private static var open: [Int: UIBackgroundTaskIdentifier] = [:]
-
-  static func begin() -> Int {
-    last += 1
-    let id = last
-    // iOS ends the app if nobody says that it is done, also when the time is over.
-    open[id] = UIApplication.shared.beginBackgroundTask(withName: "glance") {
-      MainActor.assumeIsolated { end(id) }
-    }
-    return id
-  }
-
-  static func end(_ id: Int) {
-    guard let task = open.removeValue(forKey: id), task != .invalid else { return }
-    UIApplication.shared.endBackgroundTask(task)
-  }
 }

@@ -321,7 +321,9 @@ final class WatchStore {
       if state.card.is != .keep { gone.append(.card) }
       var tries = Tries()
       for name in gone { tries.now { try drop(name) } }
-      if state.dropActions {
+      // The iPhone asks for it until it knows that we have heard it. In the same sign-in we had it
+      // already, and what was pressed since is theirs.
+      if state.dropActions && !(isSame && state.turn != nil) {
         tries.now { try remove(.actions) }
       } else if let owner = state.owner {
         tries.now { try dropActions(butOf: owner) }

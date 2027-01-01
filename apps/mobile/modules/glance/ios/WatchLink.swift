@@ -17,7 +17,9 @@ final class WatchLink: NSObject, WCSessionDelegate {
   private let lock = NSLock()
   private var isAsked = false
   private var hasAnswered = false
-  private var waiting: [CheckedContinuation<Void, Never>] = []
+  private var waiting: [UUID: CheckedContinuation<Bool, Never>] = [:]
+  /// iOS answers in a moment, or something is wrong. Nobody who signs out should wait for that.
+  private static let longest: UInt64 = 5_000_000_000
 
   func start() {
     lock.lock()
@@ -29,29 +31,63 @@ final class WatchLink: NSObject, WCSessionDelegate {
     session.activate()
   }
 
-  /// Until iOS has said what there is, `isPaired` is false for everyone.
-  private func ready() async -> WCSession? {
+  /// Until iOS has said what there is, `isPaired` is false for everyone. It throws if iOS says nothing.
+  private func ready() async throws -> WCSession? {
     guard let session else { return nil }
     start()
-    await withCheckedContinuation { (one: CheckedContinuation<Void, Never>) in
+    let id = UUID()
+    let limit = Task { [weak self] in
+      try await Task.sleep(nanoseconds: Self.longest)
+      self?.stopWaiting(id)
+    }
+    defer { limit.cancel() }
+    let isThere = await withCheckedContinuation { (one: CheckedContinuation<Bool, Never>) in
       lock.lock()
       let isThere = hasAnswered
-      if !isThere { waiting.append(one) }
+      if !isThere { waiting[id] = one }
       lock.unlock()
-      if isThere { one.resume() }
+      if isThere { one.resume(returning: true) }
     }
+    guard isThere else { throw GlanceTrouble.failed }
     return session
   }
+  private func stopWaiting(_ id: UUID) {
+    lock.lock()
+    let one = waiting.removeValue(forKey: id)
+    lock.unlock()
+    one?.resume(returning: false)
+  }
 
-  func watch() async -> (isPaired: Bool, hasApp: Bool) {
-    guard let session = await ready() else { return (false, false) }
-    return (session.isPaired, session.isPaired && session.isWatchAppInstalled)
+  func watch() async throws -> (isPaired: Bool, hasApp: Bool, id: String?) {
+    guard let session = try await ready() else { return (false, false, nil) }
+    let hasApp = session.isPaired && session.isWatchAppInstalled
+    return (session.isPaired, hasApp, hasApp ? name(of: session) : nil)
+  }
+  /// iOS has a folder for each watch, and deletes it with our app there. Our name for the watch is in
+  /// it: a random one, which says nothing of the watch.
+  private func name(of session: WCSession) -> String? {
+    guard let folder = session.watchDirectoryURL else { return nil }
+    let file = folder.appendingPathComponent("glance-watch")
+    lock.lock()
+    defer { lock.unlock() }
+    if let there = try? Data(contentsOf: file) { return String(decoding: there, as: UTF8.self) }
+    // One that is there and can't be read now keeps its name.
+    guard !FileManager.default.fileExists(atPath: file.path) else { return nil }
+    let name = UUID().uuidString
+    do {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try Data(name.utf8).write(
+        to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+      return name
+    } catch {
+      return nil
+    }
   }
 
   /// On both ways, since a closed watch app is not surely woken. A newer state takes the place of one
   /// that is still on its way.
   func send(state: Data) async throws {
-    guard let session = await ready() else { throw GlanceTrouble.noWatch }
+    guard let session = try await ready() else { throw GlanceTrouble.noWatch }
     for one in session.outstandingUserInfoTransfers where one.userInfo["state"] != nil {
       one.cancel()
     }
@@ -63,7 +99,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
 
   /// Nil only cancels one that is on its way.
   func send(card: Data?) async throws {
-    guard let session = await ready() else {
+    guard let session = try await ready() else {
       if card == nil { return }
       throw GlanceTrouble.noWatch
     }
@@ -99,10 +135,10 @@ final class WatchLink: NSObject, WCSessionDelegate {
   ) {
     lock.lock()
     hasAnswered = true
-    let all = waiting
-    waiting = []
+    let all = waiting.values
+    waiting = [:]
     lock.unlock()
-    for one in all { one.resume() }
+    for one in all { one.resume(returning: true) }
   }
 
   /// Another watch, or our app was put on it or removed. JavaScript then sends all of it again.
@@ -134,13 +170,14 @@ final class WatchLink: NSObject, WCSessionDelegate {
   }
 
   /// Only what is in a file is said to be kept. What isn't named in the answer stays on the watch.
+  /// The watch starts a closed app only for a moment, so a new action first asks iOS for time to send it.
   private func take(_ sent: [String: Any]) -> [String: Any] {
     var kept: [String] = []
     var known: [String: String] = [:]
     for action in sent["actions"] as? [Data] ?? [] {
       let fields = (try? JSONSerialization.jsonObject(with: action)) as? [String: Any]
       guard let id = fields?["id"] as? String else { continue }
-      switch try? GlanceStore.take(action) {
+      switch try? GlanceStore.take(action, ifNew: { TimeToFinish.begin(for: id) }) {
       case .kept: kept.append(id)
       case .known(let went): known[id] = went
       case .notTheirs, nil: break

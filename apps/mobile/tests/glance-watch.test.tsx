@@ -98,7 +98,7 @@ beforeEach(async () => {
   kept.clear();
   notice.clear();
   vi.clearAllMocks();
-  phone.watch = { isPaired: true, hasApp: true };
+  phone.watch = { isPaired: true, hasApp: true, id: "one" };
   api.getComingDoses.mockResolvedValue({
     now: `${today()}T00:01`,
     hasTimes: true,
@@ -163,7 +163,7 @@ describe("what is sent", () => {
   });
 
   it("is nothing without a watch, and nothing is asked for it", async () => {
-    phone.watch = { isPaired: false, hasApp: false };
+    phone.watch = { isPaired: false, hasApp: false, id: null };
     await turnSwitch("watchDoses", true);
     expect(phone.states).toEqual([]);
     expect(phone.files.has("forWatch")).toBe(false);
@@ -345,9 +345,71 @@ describe("when it goes", () => {
     phone.fails.clear();
     await forget("signedOut");
     expect(last().turn).toBeNull();
-    phone.watch = { isPaired: false, hasApp: false };
+    phone.watch = { isPaired: false, hasApp: false, id: null };
     await refresh();
     await forget("signedOut");
+  });
+
+  it.each(["remove forWatch", "sendCard"])(
+    "the watch is told also if this fails first: %s",
+    async (what) => {
+      await both();
+      await turnSwitch("watchCard", true);
+      phone.fails.set(what, "failed");
+      await expect(forget("signedOut")).rejects.toThrow();
+      expect(last()).toMatchObject({ turn: null, dropActions: true });
+      expect(phone.files.has("glance")).toBe(false);
+    },
+  );
+
+  it("the watch is told also if no file can be read", async () => {
+    await both();
+    phone.fails.set("read", "locked");
+    await forget("signedOut").catch(() => undefined);
+    expect(last()).toMatchObject({ turn: null, dropActions: true });
+  });
+
+  it("the widgets are drawn anew without waiting for the watch", async () => {
+    await both();
+    phone.calls = [];
+    let stop = () => {};
+    phone.waits.set("sendCard", new Promise<void>((resolve) => (stop = resolve)));
+    const going = forget("signedOut");
+    await vi.waitFor(() => expect(phone.calls).toContain("reloadWidgets"));
+    stop();
+    await going;
+    expect(last().turn).toBeNull();
+  });
+
+  it("without our own file of the last state, the watch is told all the same", async () => {
+    await both();
+    await turnSwitch("watchCard", true);
+    await answer({ cardUpdatedAt: MADE });
+    phone.files.delete("forWatch");
+    await rest();
+    expect(last()).toMatchObject({ doses: null, face: null, card: { is: "keep" } });
+
+    for (const [name, gone] of [
+      ["watchDoses", { doses: null }],
+      ["watchFace", { face: null }],
+      ["watchCard", { card: { is: "remove" } }],
+    ] as const) {
+      await refresh();
+      phone.files.delete("forWatch");
+      phone.states = [];
+      await turnSwitch(name, false);
+      expect(last()).toMatchObject(gone);
+    }
+  });
+
+  it("nor does a card that they delete stay there", async () => {
+    await turnSwitch("watchCard", true);
+    await answer({ cardUpdatedAt: MADE });
+    phone.files.delete("forWatch");
+    phone.states = [];
+    noCard();
+    heardOfCard(null);
+    await vi.waitFor(() => expect(last().card.is).not.toBe("keep"));
   });
 
   it("doesn't send the same nothing at each start", async () => {
@@ -453,6 +515,50 @@ describe("what the watch says", () => {
   });
 });
 
+describe("with two watches", () => {
+  const Hears = () => (useWatchSays(), null);
+  const change = (id: string) => {
+    phone.watch = { isPaired: true, hasApp: true, id };
+  };
+
+  it("never calls the card gone while the other one may have it", async () => {
+    await turnSwitch("watchCard", true);
+    await answer({ cardUpdatedAt: MADE });
+    change("two");
+    await turnSwitch("watchCard", false);
+    await answer();
+    expect(glanceNow()?.watch?.card).toEqual({ is: "removing" });
+    change("one");
+    await answer();
+    expect(glanceNow()?.watch?.card).toEqual({ is: "gone" });
+  });
+
+  it("sends the empty state again when they change it while nobody is signed in", async () => {
+    await turnSwitch("watchCard", true);
+    await answer({ cardUpdatedAt: MADE });
+    change("two");
+    await refresh();
+    await forget("signedOut");
+    who.id = null;
+    await show(<Hears />);
+    const sent = phone.states.length;
+    change("one");
+    await act(async () => say("watchChanged"));
+    await vi.waitFor(() => expect(phone.states.length).toBe(sent + 1));
+    expect(last()).toMatchObject({ turn: null, card: { is: "remove" }, dropActions: true });
+  });
+
+  it("still says at the next sign-in that the other one may have something", async () => {
+    await turnSwitch("watchCard", true);
+    await answer({ cardUpdatedAt: MADE });
+    change("two");
+    await forget("signedOut");
+    await answer();
+    await refresh();
+    expect(notice.now()?.text).toBe(t("en", "phone.out.signIn.card"));
+  });
+});
+
 describe("the question when they sign out", () => {
   it("speaks of the watch until it has answered", async () => {
     await refresh();
@@ -488,13 +594,13 @@ describe("the page", () => {
   const isOn = (label: string) => button(label).props.accessibilityState.checked;
 
   it("has no words about a watch without one", async () => {
-    phone.watch = { isPaired: false, hasApp: false };
+    phone.watch = { isPaired: false, hasApp: false, id: null };
     await show(<GlanceScreen />);
     expect(has("phone.out.watch")).toBe(false);
   });
 
   it("only says how to put it there if the watch doesn't have the app", async () => {
-    phone.watch = { isPaired: true, hasApp: false };
+    phone.watch = { isPaired: true, hasApp: false, id: null };
     await show(<GlanceScreen />);
     expect(has("phone.out.watch.install")).toBe(true);
     expect(has("phone.out.watch.face")).toBe(false);

@@ -99,7 +99,7 @@ describe("what is written", () => {
   it.each(sets.map((on) => [on.join(", ") || "nothing", on] as const))(
     "is only what is on: %s",
     async (_, on) => {
-      phone.watch = { isPaired: true, hasApp: true };
+      phone.watch = { isPaired: true, hasApp: true, id: "one" };
       await refresh();
       for (const name of on) await turnSwitch(name, true);
       expect(parts()).toEqual(
@@ -419,6 +419,52 @@ describe("an action that this version can't read", () => {
   });
 });
 
+describe("the files that are left", () => {
+  const all = ["doses", "glance", "waiting", "whose"];
+  const left = () => [...phone.files.keys()].sort();
+  const fill = async () => {
+    await turnOnAll();
+    phone.files.set("waiting", "{}");
+    expect(left()).toEqual(all);
+  };
+  it.each(SWITCHES)("after %s is turned off", async (name) => {
+    await fill();
+    phone.calls = [];
+    await turnSwitch(name, false);
+    const gone = { nextDose: "waiting", siri: "doses" }[name as string];
+    expect(left()).toEqual(all.filter((one) => one !== gone));
+    if (name !== "nextDose") return;
+    expect(phone.calls.indexOf("remove waiting")).toBeLessThan(
+      phone.calls.lastIndexOf("reloadWidgets"),
+    );
+  });
+  it("while the account can't be used", async () => {
+    await fill();
+    await rest();
+    expect(left()).toEqual(["whose"]);
+    expect(phone.calls.at(-1)).toBe("reloadWidgets");
+  });
+});
+
+describe("the name of the time zone", () => {
+  it("is the one that iOS has, which the widgets compare it with", async () => {
+    phone.zone = "Asia/Kolkata";
+    vi.stubGlobal("Intl", {
+      ...Intl,
+      DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone: "Asia/Calcutta" }) }),
+    });
+    try {
+      await turnSwitch("nextDose", true);
+      await turnSwitch("siri", true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(glance()?.timeZone).toBe("Asia/Kolkata");
+    expect(doses()?.timeZone).toBe("Asia/Kolkata");
+    expect(api.getComingDoses).toHaveBeenLastCalledWith("Asia/Kolkata");
+  });
+});
+
 describe("when it goes", () => {
   it("signing out takes everything, also what waits to be sent", async () => {
     await turnOnAll();
@@ -427,7 +473,11 @@ describe("when it goes", () => {
     await forgetAll("ada-user-id", "signedOut");
     expect(phone.files.size).toBe(0);
     expect(phone.actions.size).toBe(0);
-    expect(phone.calls.at(-1)).toBe("reloadWidgets");
+    // Drawn anew once everything of theirs has gone from here.
+    const removed = Math.max(
+      ...["glance", "waiting", "doses"].map((one) => phone.calls.lastIndexOf(`remove ${one}`)),
+    );
+    expect(phone.calls.lastIndexOf("reloadWidgets")).toBeGreaterThan(removed);
     expect([...kept.keys()]).toEqual(["familia.glance.salt"]);
     expect(glanceNow()).toBeNull();
   });

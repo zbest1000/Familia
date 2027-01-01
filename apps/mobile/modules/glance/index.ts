@@ -33,6 +33,8 @@ export type Why = "locked" | "noRoom" | "noWatch" | "notHere" | "failed";
  */
 export type KeptAction = { id: string; json: string; triedAt: string | null };
 
+export type Watch = { isPaired: boolean; hasApp: boolean; id: string | null };
+
 /** The same by name in Swift and Kotlin. On Android only the last two functions are there. */
 export type Native = {
   read(what: Kept): Promise<string | null>;
@@ -43,11 +45,13 @@ export type Native = {
   removeAction(id: string): Promise<void>;
   tell(id: string, went: string): Promise<void>;
   reloadWidgets(): Promise<void>;
+  zone(): string | null;
   isUnlocked(): Promise<boolean>;
   /** Asks iOS for time, and gives what `endTime` needs to say that the job is done. */
   beginTime(): Promise<number>;
   endTime(id: number): Promise<void>;
-  watch(): Promise<{ isPaired: boolean; hasApp: boolean }>;
+  /** `id`: which watch it is, a name without a meaning. Null without our app on it. */
+  watch(): Promise<Watch>;
   sendToWatch(state: string): Promise<void>;
   sendCard(card: string | null): Promise<void>;
   /** In milliseconds. */
@@ -90,6 +94,12 @@ export const tell = async (id: string, went: string): Promise<void> =>
 export const reloadWidgets = async (): Promise<void> => (await here()).reloadWidgets();
 export const isUnlocked = async (): Promise<boolean> => (await here()).isUnlocked();
 
+/**
+ * What iOS calls the time zone here. The widgets, the watch and Siri compare it with the one in their
+ * file, and some places have two names, such as Asia/Kolkata and Asia/Calcutta. Null without the module.
+ */
+export const zone = (): string | null => iPhone?.zone() ?? null;
+
 /** Asks iOS for time to finish `job` if the app goes to the back. */
 export async function withTime<T>(job: () => Promise<T>): Promise<T> {
   const phone = await here();
@@ -102,8 +112,7 @@ export async function withTime<T>(job: () => Promise<T>): Promise<T> {
   }
 }
 
-export const watch = async (): Promise<{ isPaired: boolean; hasApp: boolean }> =>
-  (await here()).watch();
+export const watch = async (): Promise<Watch> => (await here()).watch();
 /** On both ways that iOS has, since a closed watch app is not surely woken. Fails without one. */
 export const sendToWatch = async (state: string): Promise<void> =>
   (await here()).sendToWatch(state);
