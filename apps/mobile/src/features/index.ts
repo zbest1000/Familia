@@ -31,8 +31,7 @@ function entryOf(feature: Feature, area?: Area): Entry {
     title,
     about: about ?? area?.about,
     kind: kind ?? area?.kind,
-    // One with words of its own says more than its area, such as that the PIN is there too.
-    explains: about ? true : area?.explains,
+    explains: area?.explains,
     opens: { route, params },
   };
 }

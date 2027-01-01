@@ -74,6 +74,7 @@ export function SignOutButton({ look: looksLike = "second" }: { look?: "second" 
         busyLabel={t("en", "phone.signingOut")}
         label={t("en", "action.signOut")}
         onPress={() => void onPress()}
+        {...(looksLike === "quiet" && { style: { alignSelf: "center" as const } })}
       />
       <AskSheet
         isOpen={lost !== null}

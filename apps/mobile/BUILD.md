@@ -394,6 +394,8 @@ air can't bring them, and the app would show the letters of the phone.
 - **Push notifications**: APNs key + EAS push token registration. Sprint 2.
 - **Privacy nutrition labels** (App Store): fill out in App Store Connect
   before first submission. Lift the data categories from `docs/08_TRUST_AND_SAFETY.md`.
+- **Face ID and fingerprint**, where a store asks what they are for: "To open the app. The
+  face or fingerprint stays with the phone, and the app never gets it."
 
 ## CI integration
 

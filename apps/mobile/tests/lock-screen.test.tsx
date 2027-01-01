@@ -9,6 +9,7 @@ import { useLock } from "../src/lib/lock/lock";
 import { notice } from "../src/lib/notice";
 import { LockGate } from "../src/navigation/LockGate";
 import { KeptCardOver } from "../src/screens/me/KeptCard";
+import { Sky } from "../src/ui";
 
 import * as crypto from "./crypto";
 import {
@@ -138,6 +139,18 @@ describe("enter your PIN", () => {
       (scrolls?.findAll((node) => node === button(label)) ?? []).length > 0;
     for (const digit of PIN) expect(isInScroll(digit)).toBe(false);
     expect(isInScroll(FORGOT)).toBe(true);
+    await enter(root());
+    expect(words()).toContain(INSIDE);
+  });
+
+  it("on a small phone the words get the room of the sky", async () => {
+    const hasSky = () => root().findAllByType(Sky).length > 0;
+    await setPhone({ width: 360, height: 640 });
+    await openApp();
+    expect(hasSky()).toBe(true);
+    await setPhone({ width: 360, height: 480 });
+    expect(hasSky()).toBe(false);
+    expect(words()).toContain(ASKS);
     await enter(root());
     expect(words()).toContain(INSIDE);
   });

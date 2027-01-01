@@ -49,9 +49,9 @@ export const phoneLock = {
   "phone.lock.changed.faceId":
     "Face ID changed on this phone, so enter your PIN. You can turn it on again in Me.",
   "phone.lock.changed.touchId":
-    "The fingerprints on this phone changed, so enter your PIN. You can turn Touch ID on again in Me.",
+    "Touch ID changed on this phone, so enter your PIN. You can turn it on again in Me.",
   "phone.lock.changed.android":
-    "The fingerprints or faces on this phone changed, so enter your PIN. You can turn this on again in Me.",
+    "Fingerprints or faces changed, so enter your PIN. You can turn this on again in Me.",
   "phone.lock.cantRead": "We can't check your PIN right now",
   "phone.lock.cantRead.about": `This phone didn't give ${APP_NAME} what it keeps. Try again in a moment.`,
   "phone.lock.cantCheck": "We couldn't check that. Try again.",

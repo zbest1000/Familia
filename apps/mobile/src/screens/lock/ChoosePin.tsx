@@ -113,6 +113,7 @@ export function ChoosePin({
             label={t("en", "phone.lock.startAgain")}
             disabled={step === "keeping"}
             onPress={() => startAgain()}
+            style={{ alignSelf: "center" }}
           />
         )
       }

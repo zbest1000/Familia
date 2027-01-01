@@ -3,7 +3,7 @@
 Date: 2027-01-01. For `apps/mobile` (Expo SDK 57, React Native 0.86), Android and iPhone from one code base.
 Looks follow the [phone design](2026-12-29-phone-design.md). Widgets, watch and Siri follow [their own design](2026-12-30-widgets-watch-siri-design.md). Where this text says something else about opening the app, this one counts.
 
-Marks: **[read]** was read in the code of the library that is installed here. **[measured]** was run here. **[check]** is an assumption that only a real phone can prove. Nothing of this design has been built yet.
+Marks: **[read]** was read in the code of the library that is installed here. **[measured]** was run here. **[check]** is an assumption that only a real phone can prove. This is built, in seven steps (section 10). What had to be different was changed here. What was never tried on a real phone is listed in section 15.
 
 ## 1. In short
 
@@ -474,7 +474,7 @@ Changed:
 | `src/lib/reminders/KeepReminders.tsx`                                                                                                                             | Split into `PlansReminders` and `OpensReminder`                                                               |
 | `src/screens/me/SecurityScreen.tsx`                                                                                                                               | `OpeningTheApp` at its top, and `useErrand` for setup and new codes                                           |
 | `src/features/me.ts`                                                                                                                                              | `security` gets `about: "phone.lock.me.about"`, and `more` gets `ChangePin` and `QuickOpen`                   |
-| `src/features/index.ts`                                                                                                                                           | A feature with an `about` of its own shows it on its row                                                      |
+| `src/features/areas.ts`                                                                                                                                           | `security` has its `about` on its row (`explains`)                                                            |
 | `src/lib/me/fresh-auth.tsx`                                                                                                                                       | `useErrand` while it asks                                                                                     |
 | `src/records/picked.ts`, `src/lib/reminders/phone.ts`, `src/lib/native-health.{ios,android}.ts`, `src/screens/me/EmergencyCodeScreen.tsx`                         | `errand(…)` around what opens something                                                                       |
 | `src/screens/SignOutButton.tsx`                                                                                                                                   | Its asking becomes `useSignOut()`, which "Forgot your PIN?" uses too                                          |
@@ -496,7 +496,7 @@ No file in `android/` or `ios/` of the app itself is ever committed.
 
 **The frame** (`LockFrame`, built on `Screen is="alone" head="none"`, as signing in):
 
-- On top the sky of this hour with the name of the app, as on the sign-in page. 200 dp, less if the page needs the room, at least 48. With large text (`useLargeText`, 130 % or more) there is no sky, the name of the app stands in `label`, and the ways on move from below the pad to the end of the words that scroll, so that the pad has the room.
+- On top the sky of this hour with the name of the app, as on the sign-in page. 200 dp, less if the page needs the room. Where less than 48 would be left there is none, and the name of the app stands in its place if there is room for that. With large text (`useLargeText`, 130 % or more) there is no sky, the name of the app stands in `label`, and the ways on move from below the pad to the end of the words that scroll, so that the pad has the room.
 - White below. Title in `h1` with the role `header`, in the middle. One line in `textSoft` below it. Then the dots, then the pad.
 - The line has the room of two lines from the start, so nothing jumps when it changes.
 - **Dots**: six, 14 dp, 16 apart, ring 1.5 dp in `edge`. Entered: filled with `text`. They don't move, and nothing shakes when it is wrong.
@@ -606,7 +606,7 @@ Only if `canQuick()` has a name.
 
 ### 5.7 The saved faces or fingerprints changed
 
-The line says: "Face ID changed on this phone, so enter your PIN. You can turn it on again in Me." Touch ID and Android: "The fingerprints on this phone changed, …", "The fingerprints or faces on this phone changed, …". It stays until they have unlocked. No sign on the pad.
+The line says: "Face ID changed on this phone, so enter your PIN. You can turn it on again in Me." Touch ID and Android: "Touch ID changed on this phone, …", "Fingerprints or faces changed, …". All three fit in two lines. It stays until they have unlocked. No sign on the pad.
 
 ### 5.8 The phone can't read or keep
 
@@ -719,8 +719,8 @@ New file `packages/copy/src/features/phone-lock.ts`, prefix `phone.lock.`. No ke
 | `phone.lock.wait.hour`       | Try again in 1 hour.                                                                                                                                               |
 | `phone.lock.wait.over`       | You can try again now.                                                                                                                                             |
 | `phone.lock.changed.faceId`  | Face ID changed on this phone, so enter your PIN. You can turn it on again in Me.                                                                                  |
-| `phone.lock.changed.touchId` | The fingerprints on this phone changed, so enter your PIN. You can turn Touch ID on again in Me.                                                                   |
-| `phone.lock.changed.android` | The fingerprints or faces on this phone changed, so enter your PIN. You can turn this on again in Me.                                                              |
+| `phone.lock.changed.touchId` | Touch ID changed on this phone, so enter your PIN. You can turn it on again in Me.                                                                                 |
+| `phone.lock.changed.android` | Fingerprints or faces changed, so enter your PIN. You can turn this on again in Me.                                                                                |
 | `phone.lock.cantRead`        | We can't check your PIN right now                                                                                                                                  |
 | `phone.lock.cantRead.about`  | This phone didn't give {app} what it keeps. Try again in a moment.                                                                                                 |
 | `phone.lock.cantCheck`       | We couldn't check that. Try again.                                                                                                                                 |
@@ -885,4 +885,4 @@ Nothing waits for an answer. Each goes on with the default.
 
 Read here, in the installed versions: `expo-secure-store` 57 (Swift and Kotlin), `expo-local-authentication` 57 (both), `expo-crypto` 57 (its interface and its Swift), how React Native 0.86 says "background" on Android and how its sheets take `FLAG_SECURE`, and `expo-screen-capture` 57.0.4 from a downloaded package that is not in the project. The times of 3.1 were measured on a server.
 
-Not done: nothing ran on a phone, in an emulator or in the Simulator. Apple's and Google's documents were not opened for this; what is said about their systems beyond that code is from knowledge and has a **[check]** where the design leans on it. No picture was drawn. No other person has reviewed this text.
+Not done: nothing ran on a phone, in an emulator or in the Simulator. Apple's and Google's documents were not opened for this; what is said about their systems beyond that code is from knowledge and has a **[check]** where the design leans on it. Pictures of most states were drawn in a browser with `react-native-web`, not on a phone: at 100 %, some at 130 and 200 %, some by night. Not every state has one in every size (section 8). No other person has reviewed this text.

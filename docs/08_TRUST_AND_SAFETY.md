@@ -69,7 +69,7 @@ A single screen accessible without unlocking the full app: "Leaving a difficult 
 
 #### 2.7 No "shared device" assumption
 
-The app never trusts that the device has only one user. Biometric/PIN required on every open by default. "Trusted device" is a per-device, per-account concept and can be revoked from any other device.
+The app never trusts that the device has only one user. A PIN of 6 digits, or the face or fingerprint that the person turned on, is required at each start of the phone app, and when it comes back after more than 1 minute. The person can change that to at once or 5 minutes, and can't turn it off. "Trusted device" is a per-device, per-account concept and can be revoked from any other device.
 
 ## 3. Account takeover defenses
 

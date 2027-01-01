@@ -16,7 +16,7 @@ Twelve end-to-end journeys that cover the MVP. Each flow specifies trigger, prec
 | 2   | S: Identity                 | U: enters phone or email + name + DOB. Sys: sends OTP.                                                                                                                                                        |
 | 3   | S: Verify                   | U: enters OTP. Sys: creates account.                                                                                                                                                                          |
 | 4   | S: Privacy promise          | C: "Three things we promise. 1. Your data is encrypted and only you decide who sees it. 2. We will never sell or share without your consent. 3. You can export or delete everything, anytime." [I understand] |
-| 5   | S: Set unlock               | U: enables Face ID / Touch ID / 6-digit PIN. Sys: stores.                                                                                                                                                     |
+| 5   | S: Set unlock               | U: makes a 6-digit PIN, which is needed, and enters it twice. Then Face ID / Touch ID / fingerprint is offered, and can wait. Sys: keeps only a slow hash of the PIN, on this phone.                          |
 | 6   | S: Quick health snapshot    | C: "Let's start with the basics. You can come back to anything." Optional fields: blood type, height, weight, known allergies (chips), current medications (autocomplete). [Skip / Save]                      |
 | 7   | S: Emergency profile        | C: "If you end up in an ER, what do they need to know?" Inputs: emergency contact, allergies (pre-filled), critical conditions (pre-filled). Lock-screen access toggle.                                       |
 | 8   | S: Family invite (optional) | C: "Health is rarely solo. Invite one person now — or later. You can always revoke." [Invite a relative] [Skip]                                                                                               |
@@ -26,7 +26,7 @@ Twelve end-to-end journeys that cover the MVP. Each flow specifies trigger, prec
 **Error states**
 
 - OTP expires → resend with 60s cooldown.
-- Biometric fails → fallback to PIN; 3 fails → 30s lockout.
+- Biometric fails → fallback to PIN. 3 wrong PINs → wait 30 seconds, then 1, 5, 15 and 30 minutes, and 1 hour. The 10th signs out on this phone and removes what the app kept there. The records are safe.
 - Skipped emergency profile → soft prompt the next 3 sessions, then drop.
 
 **Variations**

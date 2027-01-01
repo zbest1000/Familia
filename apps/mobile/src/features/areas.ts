@@ -129,7 +129,8 @@ export const AREAS: Record<Place, Group[]> = {
       title: "phone.home.group.account",
       areas: [
         area("profile", "profile.title", "me.profile.about", "/me/profile"),
-        area("security", "me.security", "secondStep.title", "/me/security"),
+        // Its name doesn't say that the PIN is there too.
+        { ...area("security", "me.security", "secondStep.title", "/me/security"), explains: true },
         area("devices", "me.devices", "me.devices.about", "/me/sessions"),
         area("privacy", "privacy.title", "me.privacy.about", "/me/privacy"),
         area("activity", "nav.activity", "me.activity.about", "/audit"),

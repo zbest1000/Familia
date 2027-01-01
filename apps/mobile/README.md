@@ -36,12 +36,12 @@ The phone app: React Native through Expo (SDK 57), TypeScript and React Navigati
 - Reminders are shown by the phone itself (`expo-notifications`, local ones only). The API says which come next (`getReminderPlan`), and `src/lib/reminders/keep.ts` plans them: when the app opens, after each request that saved something, and never more than 64, which is what an iPhone keeps. A notification never says what a reminder is about. `withoutPush` in `app.config.js` takes out what the package needs for messages from the servers of Google and Apple. All of them go when the person signs out.
 - An iPhone moves the reminders to another time zone by itself. On Android `native/ZoneChangedReceiver.kt` does so while the app is closed, and `followZone` when it is opened, also without a connection. The receiver uses classes of `expo-notifications` that are not documented, so build the app and look at it again when that package changes.
 - Checkups and visits are planned up to a year ahead, and the others 14 days. The last notification asks to open the app. If nothing comes again and again, one is added for that where the plan ends.
-- Whatever a feature keeps on the phone goes when the person signs out or the session ends, in one place: `src/lib/at-sign-out.ts`. It is told whether they signed out or the session only ended. Today that is the copy of the emergency card, the planned reminders, what widgets show, and what is turned on for health apps. A feature that keeps something new calls `atSignOut` beside the code that keeps it. If something can't be removed, the next start tries again before it shows anything.
+- Whatever a feature keeps on the phone goes when the person signs out or the session ends, in one place: `src/lib/at-sign-out.ts`. It is told whether they signed out or the session only ended. Today that is the lock (its PIN, its count of wrong tries and its quick way), the copy of the emergency card, the planned reminders, what widgets show, and what is turned on for health apps. A feature that keeps something new calls `atSignOut` beside the code that keeps it. If something can't be removed, the next start tries again before it shows anything.
 - Tokens for signing in are kept with `expo-secure-store`. If some of them can't be removed after signing out, the next start does not use them, and removes them before it shows anything.
 - An iPhone lets the app read and write `expo-secure-store` only while it is unlocked, but the app can run while it is locked. So `bootstrapSession` can say "cantRead", which is not the same as nobody: `RootNavigator` then removes nothing, and reads again when the app comes to the front or the phone is unlocked. A token is renewed only if a test value can be kept first. What could not be kept is kept at one of the same two moments by `storeAgain`.
 - Colors and spacing come from `@familia/tokens`.
 - The daily things are on the phone too: past check-ins with a summary, today's doses and past ones, and measurements with a chart (`src/features/daily.ts`). Dose times and refills are still set on the website.
-- The only health data that the app keeps is a copy of the emergency card, which opens without a connection. It is in `expo-secure-store` (`src/lib/me/card-copy.ts`), only after the person asks for it, and goes when they sign out or the session ends. `KeepsCardCopy` (`src/lib/me/follow-card.ts`) brings it up to date when the app starts and when it comes back to the front. The emergency card has one look, `CardView`: on its page, in the preview, beside its code and as the copy on the phone. `CallNumber` comes first on the page, and nothing but the title may stand above it.
+- The only health data that the app keeps is a copy of the emergency card, which opens without a connection, and also without the PIN. What the lock keeps (see [The lock](#the-lock)) is no health data. It is in `expo-secure-store` (`src/lib/me/card-copy.ts`), only after the person asks for it, and goes when they sign out or the session ends. `KeepsCardCopy` (`src/lib/me/follow-card.ts`) brings it up to date when the app starts and when it comes back to the front. The emergency card has one look, `CardView`: on its page, in the preview, beside its code and as the copy on the phone. `CallNumber` comes first on the page, and nothing but the title may stand above it.
 - What no doctor has reviewed, such as the emergency numbers, is only in builds with `EXPO_PUBLIC_ENV` set to `development` or `preview` (`src/lib/me/test-version.ts`). For the checkups the API decides.
 
 ## Local
@@ -54,6 +54,30 @@ pnpm android # or: pnpm ios
 That makes the app and installs it on the emulator or on a phone at the cable, which needs Android Studio, or Xcode on a Mac. After that `pnpm start` is enough, until a package with native code or `app.json` changes. **The app does not run in Expo Go**: it reads the health app of the phone, for which Expo Go has no code.
 
 To make an app that can be installed, see [BUILD.md](BUILD.md).
+
+## The lock
+
+Everyone who is signed in makes a PIN of 6 digits before they see a page with health data. The app asks for it at each start, and when it was away for a minute or longer. People can choose at once, 1 minute or 5 minutes, and turn on Face ID, Touch ID or the fingerprint or face of an Android phone. Nobody can turn the lock off. The design, with what it does not protect against: [2027-01-01-app-lock-design.md](../../docs/superpowers/specs/2027-01-01-app-lock-design.md).
+
+- **Where it sits.** `LockGate` (`src/navigation`) stands in place of the navigator. While the app is locked, the pages are not hidden below it: they are never made. The workers that bring widgets, the watch, Siri and the reminders up to date are in `Workers.tsx`, beside the gate, and go on. They show nothing.
+- **Only three functions can open it**: `tryPin`, `tryQuick` and `makePin` in `src/lib/lock/lock.ts`. Whatever goes wrong in there, it stays locked. Don't add a fourth, and never ask only the phone whether a face was right: what opens the app is a secret that the phone gives only after a face or finger that was saved when the person turned this on.
+- **What the phone keeps**, in `expo-secure-store`, and only through `src/lib/lock/kept.ts`. Only the first one can come along in a backup to another phone: that is how the app notices there that the PIN is gone.
+
+  | Key                  | What                                                                                    |
+  | -------------------- | --------------------------------------------------------------------------------------- |
+  | `familia.lock.has`   | Whose PIN there should be. So a PIN that is gone is noticed, and signs out              |
+  | `familia.lock.pin`   | A slow hash of the PIN (scrypt) with its salt, and the SHA-256 of the quick secret      |
+  | `familia.lock.tries` | How many wrong tries there were, and when the last one was, by the time since the start |
+  | `familia.lock.grace` | After how long it asks again                                                            |
+  | `familia.lock.quick` | The quick secret, behind a face or a finger                                             |
+
+- **Wrong tries.** From the third on people wait: 30 seconds, then longer, up to an hour. A try is counted before it is checked, and no wait gets shorter by setting the clock, closing the app or restarting the phone. The tenth signs out, and everything that the app keeps on the phone goes. "Forgot your PIN?" does the same, after asking.
+- **What is pressed outside**, such as a widget, a link, Siri or a reminder, waits and opens its page after unlocking. Only the kept copy of the emergency card opens without the PIN.
+- **A page that sends people away** for a moment, such as to the camera, a question of the phone or a share sheet, puts `errand(…)` of `src/lib/lock/away.ts` around that call. A page with something that is nowhere else, while people look up a code in another app, calls `useErrand(true)`. Then the app waits at least 5 minutes before it asks for the PIN.
+- **The list of recent apps** shows a cover and not the page: `modules/lock` (Swift and Kotlin) and `plugins/with-cover.js`. On Android 12 and older nobody can take a screenshot of the app, because those phones can't leave only that picture out.
+- **Notices.** `Notices` is inside of the gate, so none lies over the lock page. One that comes while the app is locked waits.
+- **In a test** that opens the whole app, call `keepPin(kept)` before it and `unlock(root())` after it, both from `tests/unlock.ts`.
+- **The iPhone Simulator** doesn't really ask for a face: Features, Face ID, Enrolled, and then Matching Face. Use a real phone to be sure. Neither was tried so far.
 
 ## Widgets, watch and Siri
 

@@ -29,6 +29,8 @@ type Props = {
   title: string;
   /** Keeps the room of two lines, so that nothing jumps when it changes. */
   line?: Line | null;
+  /** Only as high as its words, because `more` needs the room. */
+  isLineShort?: boolean;
   /** More to read below that line. */
   more?: ReactNode;
   pad?: Pad;
@@ -45,8 +47,10 @@ type Props = {
 };
 
 /** The title, two lines, the dots, the pad and all between them, with normal text. */
-const REST = 424;
+const REST = 456;
 const LOWEST_SKY = 48;
+/** The name of the app in a line of its own. */
+const NAME_HIGH = 24;
 
 /**
  * The frame of every page of the lock. The pad stays in sight however large the text is: what stands
@@ -54,25 +58,28 @@ const LOWEST_SKY = 48;
  */
 export function LockFrame(props: Props) {
   const isLarge = useLargeText();
+  const { height } = useWindowDimensions();
+  const { top, bottom } = useSafeAreaInsets();
   if (props.isInPages) return <Page {...props} isLarge={isLarge} />;
-  return isLarge ? <Alone {...props} /> : <WithSky {...props} />;
+  const room = height - top - bottom - REST - (props.waysHigh ?? 0);
+  if (isLarge || room < LOWEST_SKY) {
+    return <Alone {...props} isLarge={isLarge} hasName={isLarge || room >= NAME_HIGH} />;
+  }
+  return <WithSky {...props} high={Math.round(Math.min(SKY_HEIGHT, room))} />;
 }
 
-/** With large text the words need the room of the sky. */
-function Alone(props: Props) {
+/** With large text, or on a small phone, the words need the room of the sky. */
+function Alone(props: Props & { isLarge: boolean; hasName: boolean }) {
   return (
     <>
       <StatusBar style="dark" />
-      <Page {...props} isLarge />
+      <Page {...props} />
     </>
   );
 }
 
-function WithSky(props: Props) {
-  const { height } = useWindowDimensions();
-  const { top, bottom } = useSafeAreaInsets();
-  const room = height - top - bottom - REST - (props.waysHigh ?? 0);
-  const sky = useNamedSky(Math.round(Math.min(SKY_HEIGHT, Math.max(LOWEST_SKY, room))));
+function WithSky({ high, ...props }: Props & { high: number }) {
+  const sky = useNamedSky(high);
   return (
     <>
       <StatusBar style={sky.signs} />
@@ -92,7 +99,9 @@ function Page({
   foot,
   sky,
   isLarge,
-}: Props & { sky?: ReturnType<typeof useNamedSky>; isLarge: boolean }) {
+  isLineShort = false,
+  hasName = false,
+}: Props & { sky?: ReturnType<typeof useNamedSky>; isLarge: boolean; hasName?: boolean }) {
   const heading = useRef<RNText>(null);
   const before = useRef(isInPages ? step : null);
   useEffect(() => {
@@ -123,15 +132,15 @@ function Page({
       }
     >
       <View style={styles.words}>
-        {isInPages || sky ? null : (
+        {hasName ? (
           <Text variant="label" style={styles.middle}>
             {APP_NAME}
           </Text>
-        )}
+        ) : null}
         <Text ref={heading} variant="h1" accessibilityRole="header" style={styles.middle}>
           {title}
         </Text>
-        {line === undefined ? null : <Below line={line} />}
+        {line === undefined ? null : <Below line={line} isShort={isLineShort} />}
         {more}
       </View>
       {/* With large text the pad needs all the room at the lower edge. */}
@@ -140,8 +149,9 @@ function Page({
   );
 }
 
-function Below({ line }: { line: Line | null }) {
-  const minHeight = 2 * useGrown()(LETTERS.body.lineHeight);
+function Below({ line, isShort }: { line: Line | null; isShort: boolean }) {
+  const twoLines = 2 * useGrown()(LETTERS.body.lineHeight);
+  const minHeight = isShort ? 0 : twoLines;
   return (
     <View style={[styles.line, { minHeight }]}>
       {line?.is ? (

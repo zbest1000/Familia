@@ -14,6 +14,9 @@ import type { Pad, PadQuick } from "./PinPad";
 /** From this count on they hear how many are left. Before, it would only worry who mistyped. */
 const TELLS_FROM = 7;
 
+/** How much higher that is than the room that is kept for one line more. */
+const LEFT_HIGH = 32;
+
 const SECOND = 1000;
 const MINUTE = 60;
 
@@ -105,6 +108,7 @@ export function AskPin<Other extends { is: string } = never>({
   onAnswer?: (answer: PinAnswer | Other, pin: string) => string | undefined | void;
   quick?: PadQuick | undefined;
   ways?: ReactNode;
+  /** About how high `ways` are, for the height of the sky. */
   waysHigh?: number;
   isInPages?: boolean;
 }) {
@@ -158,7 +162,9 @@ export function AskPin<Other extends { is: string } = never>({
   return (
     <LockFrame
       {...around}
+      waysHigh={(around.waysHigh ?? 0) + (left ? LEFT_HIGH : 0)}
       title={title}
+      isLineShort={left !== null}
       line={line}
       more={left ? <Text style={{ alignSelf: "center", textAlign: "center" }}>{left}</Text> : null}
       pad={{ ...pad, quick, isOff, isBusy: busy }}

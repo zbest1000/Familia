@@ -21,6 +21,7 @@ export function ForgotPin() {
         busy={busy && text === null}
         label={t("en", "phone.lock.forgot")}
         onPress={() => void ask()}
+        style={{ alignSelf: "center" }}
       />
       <AskSheet
         isOpen={text !== null}
