@@ -38,6 +38,8 @@ struct WatchActions: GlanceFile {
   /// The `n` of the last one.
   var last: Int
   var all: [One]
+  /// Of those that are older than 7 days.
+  var old: [Old]
 
   struct One: Codable, Equatable {
     let action: GlanceAction
@@ -49,9 +51,17 @@ struct WatchActions: GlanceFile {
     /// They have read what became of it.
     var isSeen: Bool
   }
+  /// What became of it, until they have read it. No answers, no medicines and no dose time.
+  struct Old: Codable, Equatable {
+    let id: GlanceID
+    let owner: String
+    let tappedAt: Moment
+    let kind: GlanceAction.Kind
+    var went: Went
+  }
   var isRight: Bool { true }
 
-  static var nothing: WatchActions { WatchActions(v: VersionOne(), last: 0, all: []) }
+  static var nothing: WatchActions { WatchActions(v: VersionOne(), last: 0, all: [], old: []) }
 }
 
 /// answers.json: a check-in that isn't finished. Only until the end of the day.
@@ -86,9 +96,19 @@ struct WatchNow: Equatable {
   var card: Found<CardFile>
   var answers: WatchAnswers?
   var actions: [WatchActions.One]
+  var old: [WatchActions.Old] = []
 
   /// The files are there and can't be read now. Then a page shows only its title.
   var isLocked: Bool { doses == .unreadable || card == .unreadable }
+
+  /// While the app is not in front, nothing about health stays in its memory.
+  var outOfSight: WatchNow {
+    var left = self
+    left.doses = .nothing
+    left.card = .nothing
+    left.answers = nil
+    return left
+  }
 
   static var nothing: WatchNow {
     WatchNow(kept: .nothing, doses: .nothing, card: .nothing, answers: nil, actions: [])
@@ -96,7 +116,7 @@ struct WatchNow: Equatable {
 }
 
 final class WatchStore {
-  /// An action is never sent after so many days, here or on the phone.
+  /// An action is never sent after so many days, here or on the phone. What it says goes then too.
   static let days = 7.0
   /// For how long the state counts as new, as the dose times do.
   static let freshHours = 24.0
@@ -141,7 +161,7 @@ final class WatchStore {
     guard found == .unreadable, let folder = self.folder(of: name),
       (try? Data(contentsOf: folder.appendingPathComponent("\(name.rawValue).json"))) != nil
     else { return found }
-    if name == .card { try? removeCard() } else { try? remove(name) }
+    try? drop(name)
     return .nothing
   }
 
@@ -206,32 +226,70 @@ final class WatchStore {
   // ---- Before anything is drawn ----
 
   /// Deletes what belongs to another sign-in, for example of a watch that this one was set up from.
-  func clean() throws {
+  /// Says whether something went: then the watch face has to be drawn anew.
+  @discardableResult
+  func clean() throws -> Bool {
     try alone {
       let turn = try turns.read().flatMap { GlanceID($0) }
+      var gone: [Name] = []
       if case .file(let file) = find(.doses) as Found<GlanceDoses>, file.turn != turn {
-        try remove(.doses)
+        gone.append(.doses)
       }
       if case .file(let file) = find(.answers) as Found<WatchAnswers>, file.turn != turn {
-        try remove(.answers)
+        gone.append(.answers)
       }
       if case .file(let file) = find(.face) as Found<ForWatch.Face>, file.turn != turn {
-        try remove(.face)
+        gone.append(.face)
       }
       if case .file(let file) = find(.card) as Found<CardFile>, file.turn != turn {
-        try removeCard()
+        gone.append(.card)
       }
       // Without a turn nobody is signed in here, whatever is there.
-      guard turn == nil else { return }
-      for name in [Name.doses, .answers, .face] { try remove(name) }
-      try removeCard()
+      if turn == nil { gone = [.doses, .answers, .face, .card].filter { isThere($0) } }
+      var tries = Tries()
+      for name in gone { tries.now { try drop(name) } }
+      try tries.end()
+      guard turn == nil else { return !gone.isEmpty }
       var kept = self.kept()
-      guard kept.isSignedIn else { return }
+      guard kept.isSignedIn else { return !gone.isEmpty }
       kept.isSignedIn = false
       kept.hasDoses = false
       // So that the last state of the phone counts again.
       kept.n = -1
       try write(.state, kept)
+      return true
+    }
+  }
+
+  /// Several things of which each is tried, also if one before it failed.
+  private struct Tries {
+    private var first: Error?
+    mutating func now(_ job: () throws -> Void) {
+      do { try job() } catch { first = first ?? error }
+    }
+    func end() throws { if let first { throw first } }
+  }
+
+  private func drop(_ name: Name) throws {
+    if name == .card { try removeCard() } else { try remove(name) }
+  }
+
+  /// Only the actions of this person stay, and none of a broken file. If it can't be read now, such as
+  /// before the watch was first unlocked, this throws and is done again.
+  private func dropActions(butOf owner: String) throws {
+    guard isThere(.actions) else { return }
+    guard case .file(let before) = find(.actions) as Found<WatchActions> else {
+      _ = try Data(contentsOf: own.appendingPathComponent("\(Name.actions.rawValue).json"))
+      return try remove(.actions)
+    }
+    var after = before
+    after.all.removeAll { $0.action.owner != owner }
+    after.old.removeAll { $0.owner != owner }
+    guard after != before else { return }
+    guard !after.all.isEmpty || !after.old.isEmpty else { return try remove(.actions) }
+    do { try write(.actions, after) } catch {
+      try remove(.actions)
+      throw error
     }
   }
 
@@ -254,17 +312,22 @@ final class WatchStore {
       var kept = self.kept()
       guard state.n > kept.n else { return false }
 
-      let before = try turns.read().flatMap { GlanceID($0) }
-      let isOther = state.owner != nil && kept.owner != nil && state.owner != kept.owner
-      if state.dropActions || isOther { try change { $0.all = [] } }
-      if state.turn != before {
-        for name in [Name.doses, .answers, .face] { try remove(name) }
-        try removeCard()
-        try turns.write(state.turn?.text)
+      // A Keychain that can't be read says nothing, so it may be another sign-in.
+      let isSame = (try? turns.read()).map { $0.flatMap { GlanceID($0) } == state.turn } ?? false
+      var gone: [Name] = []
+      if state.turn == nil || !isSame { gone = [.doses, .answers, .face, .card] }
+      if state.doses == nil { gone.append(.doses) }
+      if state.face == nil { gone.append(.face) }
+      if state.card.is != .keep { gone.append(.card) }
+      var tries = Tries()
+      for name in gone { tries.now { try drop(name) } }
+      if state.dropActions {
+        tries.now { try remove(.actions) }
+      } else if let owner = state.owner {
+        tries.now { try dropActions(butOf: owner) }
       }
-      if state.turn == nil || state.doses == nil { try remove(.doses) }
-      if state.turn == nil || state.face == nil { try remove(.face) }
-      if state.turn == nil || state.card.is != .keep { try removeCard() }
+      if !isSame { tries.now { try turns.write(state.turn?.text) } }
+      try tries.end()
 
       if state.turn != nil {
         if let doses = state.doses { try write(.doses, doses) }
@@ -281,13 +344,23 @@ final class WatchStore {
           actions.all[at].went = result.went
           actions.all[at].canUndo = result.canUndo
         }
+        for result in state.settled {
+          for at in actions.old.indices where actions.old[at].id == result.id {
+            actions.old[at].went = result.went
+          }
+        }
+        actions.old.removeAll { $0.went == .saved }
       }
 
       kept = self.kept()
       kept.n = state.n
       kept.takenAt = Moment(now)
       kept.isSignedIn = state.turn != nil
-      if let owner = state.owner { kept.owner = owner } else if state.dropActions { kept.owner = nil }
+      if let owner = state.owner {
+        kept.owner = owner
+      } else if state.dropActions {
+        kept.owner = nil
+      }
       kept.hasDoses = state.turn != nil && state.doses != nil
       kept.card = state.turn == nil ? .remove : state.card.is
       kept.newestCard = state.turn == nil ? nil : state.card.updatedAt
@@ -392,6 +465,7 @@ final class WatchStore {
         for at in actions.all.indices where actions.all[at].action.id == id {
           actions.all[at].isSeen = true
         }
+        actions.old.removeAll { $0.id == id }
       }
     }
   }
@@ -413,8 +487,13 @@ final class WatchStore {
   func read(now: Date = Date(), zone: TimeZone = .current) -> WatchNow {
     alone {
       // If it can't be kept, for example without room, it is done again the next time.
-      try? change { Self.tidy(&$0, now: now, zone: zone) }
+      let _: Found<WatchActions> = findOrDrop(.actions)
       let kept = self.kept()
+      if kept.isSignedIn {
+        try? change { Self.tidy(&$0, now: now, zone: zone) }
+      } else {
+        dropOld(now)
+      }
       guard kept.isSignedIn else {
         var nothing = WatchNow.nothing
         nothing.kept = kept
@@ -431,19 +510,39 @@ final class WatchStore {
       let doses: Found<GlanceDoses> = findOrDrop(.doses)
       let card: Found<CardFile> = findOrDrop(.card)
       return WatchNow(
-        kept: kept, doses: doses, card: card, answers: answers, actions: self.actions().all)
+        kept: kept, doses: doses, card: card, answers: answers, actions: self.actions().all,
+        old: self.actions().old)
     }
+  }
+
+  private static func isOld(_ tapped: Moment, _ now: Date, after days: Double = days) -> Bool {
+    now.timeIntervalSince(tapped.date) > days * 86_400
+  }
+
+  /// Nobody is signed in. The actions wait for the same person, and what is too old goes.
+  private func dropOld(_ now: Date) {
+    guard isThere(.actions) else { return }
+    try? change { actions in
+      actions.all.removeAll { Self.isOld($0.action.tappedAt, now) }
+      actions.old = []
+    }
+    if actions().all.isEmpty { try? remove(.actions) }
   }
 
   /// What is too old is given up, and what nobody needs any more goes.
   static func tidy(_ actions: inout WatchActions, now: Date, zone: TimeZone) {
-    for at in actions.all.indices where actions.all[at].went == nil {
-      let one = actions.all[at]
-      guard now.timeIntervalSince(one.action.tappedAt.date) > days * 86_400 else { continue }
+    for one in actions.all where isOld(one.action.tappedAt, now) {
       // One that the phone never had was surely not saved.
-      actions.all[at].went = one.isConfirmed ? .unknown : .refused
-      actions.all[at].isSeen = false
+      let went = one.went ?? (one.isConfirmed ? .unknown : .refused)
+      guard went != .saved, one.went == nil || !one.isSeen else { continue }
+      actions.old.append(
+        WatchActions.Old(
+          id: one.action.id, owner: one.action.owner, tappedAt: one.action.tappedAt,
+          kind: one.action.what.kind, went: went))
     }
+    actions.all.removeAll { isOld($0.action.tappedAt, now) }
+    actions.old.removeAll { isOld($0.tappedAt, now, after: 2 * days) }
+
     let first = WallTime(now, in: zone).firstOpenDay
     let undone = Set(
       actions.all.compactMap { one -> GlanceID? in
@@ -457,16 +556,15 @@ final class WatchStore {
       })
     actions.all.removeAll { one in
       guard let went = one.went else { return false }
-      let isOver = now.timeIntervalSince(one.action.tappedAt.date) > 2 * days * 86_400
       switch one.action.what {
       case .mark(let at, _, _):
         if undone.contains(one.action.id) { return true }
         if waiting.contains(one.action.id) || at.day >= first { return false }
-        return went == .saved || one.isSeen || isOver
-      case .undo: return went == .saved || one.isSeen || isOver
+        return went == .saved || one.isSeen
+      case .undo: return went == .saved || one.isSeen
       case .checkIn:
         let day = WallTime(one.action.tappedAt.date, in: zone).day
-        return one.isSeen || isOver || (went == .saved && day < WallTime(now, in: zone).day)
+        return one.isSeen || (went == .saved && day < WallTime(now, in: zone).day)
       }
     }
   }

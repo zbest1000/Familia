@@ -53,6 +53,9 @@ struct DoseBlock: Equatable, Identifiable {
   let clock: ClockTime
   /// "Yesterday". Nil for today.
   let day: String?
+  /// Its time came within the last hour. It stands above the others, also after it was marked.
+  let isOfThisHour: Bool
+  /// And something of it can be marked. Then the sun stands beside it, and "Now" is said.
   let isNow: Bool
   /// Beside the time in a row: "2 doses", "Taken".
   let note: String
@@ -81,7 +84,7 @@ struct DoseBlock: Equatable, Identifiable {
     let text = self.clock.text
     day = time.at.day < now.day ? Words.phoneUiYesterday : nil
     name = time.at.day < now.day ? Words.watchDosesYesterday(time: text) : text
-    isNow = time.at <= now && now.minutes - time.at.minutes < GlanceLimits.nowMinutes
+    isOfThisHour = time.at <= now && now.minutes - time.at.minutes < GlanceLimits.nowMinutes
 
     // The list can be older than the press. Then what was pressed is not open any more, unless it
     // surely wasn't saved.
@@ -133,6 +136,7 @@ struct DoseBlock: Equatable, Identifiable {
       }
     }
     let isWaiting = pressed?.isWaiting ?? false
+    isNow = isOfThisHour && !open.isEmpty && !isWaiting
     if lines.isEmpty, open.isEmpty { lines = [Self.word(for: time) ?? Self.marked(time)] }
 
     self.lines = lines
@@ -226,12 +230,12 @@ struct DosesPage: Equatable {
     guard watch.kept.hasDoses else {
       self.init(
         lines: [Words.watchDosesOff, Words.watchDosesHow],
-        news: Self.news(of: watch.actions, shown: [], here.clock), brief: WatchBrief(Words.watchNotHere))
+        news: Self.news(of: watch, shown: [], here.clock), brief: WatchBrief(Words.watchNotHere))
       return
     }
     guard case .file(let doses) = watch.doses, doses.isUpToDate(here.now, in: here.zone) else {
       self.init(
-        lines: [Words.watchDosesOld], news: Self.news(of: watch.actions, shown: [], here.clock),
+        lines: [Words.watchDosesOld], news: Self.news(of: watch, shown: [], here.clock),
         brief: WatchBrief(Words.watchNotUpToDate))
       return
     }
@@ -242,7 +246,7 @@ struct DosesPage: Equatable {
         sending: sending, now: now, clock: here.clock)
     }
     // One that is open comes before one that was just marked.
-    let ofNow = blocks.filter(\.isNow)
+    let ofNow = blocks.filter(\.isOfThisHour)
     let top = ofNow.first { $0.open > 0 } ?? ofNow.last
     let waiting = blocks.filter(\.isWaiting).count
     let open = blocks.reduce(0) { $0 + $1.open }
@@ -256,7 +260,7 @@ struct DosesPage: Equatable {
       lines: lines, top: top, rows: blocks.filter { $0.at != top?.at },
       asOf: Words.watchDosesAsOf(
         time: here.clock.time(WallTime(doses.writtenAt.date, in: here.zone)).text),
-      news: Self.news(of: watch.actions, shown: Set(blocks.map(\.at)), here.clock),
+      news: Self.news(of: watch, shown: Set(blocks.map(\.at)), here.clock),
       brief: WatchBrief(blocks, now: now))
   }
 
@@ -277,32 +281,49 @@ struct DosesPage: Equatable {
   }
 
   private static func news(
-    of all: [WatchActions.One], shown: Set<WallTime>, _ clock: ClockWords
+    of watch: WatchNow, shown: Set<WallTime>, _ clock: ClockWords
   ) -> [WatchNews] {
+    let all = watch.actions
     var times: [GlanceID: WallTime] = [:]
     for one in all {
       if case .mark(let at, _, _) = one.action.what { times[one.action.id] = at }
     }
-    return all.compactMap { one in
-      guard let went = one.went, went != .saved, !one.isSeen else { return nil }
+    let old = watch.old.compactMap { one -> WatchNews? in
       let words: String
-      switch one.action.what {
+      switch one.kind {
       case .checkIn: return nil
-      case .mark(let at, _, _):
-        if shown.contains(at) { return nil }
-        switch went {
-        case .unknown: words = Words.watchDosesUnsure
+      case .undo: words = one.went == .unknown ? Words.watchUndoUnsure : Words.watchUndoChanged
+      case .mark:
+        switch one.went {
+        // Nobody knows any more here which time it was.
+        case .unknown, .partly: words = Words.watchDosesUnsure
         case .already: words = Words.watchDosesAlready
-        case .partly: words = Words.watchDosesPartly(time: clock.time(at).text)
-        // There is nothing left here to try again.
         case .refused, .saved: words = Words.watchDosesNotSent
         }
-      case .undo(let of):
-        if let at = times[of], shown.contains(at) { return nil }
-        words = went == .unknown ? Words.watchUndoUnsure : Words.watchUndoChanged
       }
-      return WatchNews(id: one.action.id, words: words)
+      return WatchNews(id: one.id, words: words)
     }
+    return old
+      + all.compactMap { one in
+        guard let went = one.went, went != .saved, !one.isSeen else { return nil }
+        let words: String
+        switch one.action.what {
+        case .checkIn: return nil
+        case .mark(let at, _, _):
+          if shown.contains(at) { return nil }
+          switch went {
+          case .unknown: words = Words.watchDosesUnsure
+          case .already: words = Words.watchDosesAlready
+          case .partly: words = Words.watchDosesPartly(time: clock.time(at).text)
+          // There is nothing left here to try again.
+          case .refused, .saved: words = Words.watchDosesNotSent
+          }
+        case .undo(let of):
+          if let at = times[of], shown.contains(at) { return nil }
+          words = went == .unknown ? Words.watchUndoUnsure : Words.watchUndoChanged
+        }
+        return WatchNews(id: one.action.id, words: words)
+      }
   }
 }
 
@@ -435,12 +456,26 @@ struct CheckInResult: Equatable {
   let again: GlanceAction.What?
 
   /// Nil: a new one can begin. One that waits, and that they have seen, stands in the way of nothing.
-  init?(_ all: [WatchActions.One], sending: Set<GlanceID> = []) {
+  /// Of one that is older than 7 days, the answers are gone.
+  init?(
+    _ all: [WatchActions.One], old: [WatchActions.Old] = [], sending: Set<GlanceID> = []
+  ) {
     let last = all.filter { one in
       if case .checkIn = one.action.what { return !one.isSeen }
       return false
     }.max { $0.action.n < $1.action.n }
-    guard let last else { return nil }
+    guard let last else {
+      guard let one = old.last(where: { $0.kind == .checkIn }) else { return nil }
+      id = one.id
+      isSaved = false
+      again = nil
+      switch one.went {
+      case .already: lines = [Words.watchCheckInAlready]
+      case .refused, .saved: lines = [Words.watchDosesNotSent]
+      case .partly, .unknown: lines = [Words.watchCheckInUnsure]
+      }
+      return
+    }
     id = last.action.id
     isSaved = last.went == .saved
     again = last.went == .refused ? last.action.what : nil

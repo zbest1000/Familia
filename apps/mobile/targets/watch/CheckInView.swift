@@ -90,7 +90,9 @@ private struct LastPage: View {
 
   var body: some View {
     WatchPage(title: Words.widgetCheckIn) {
-      if let result = CheckInResult(watch.now.actions, sending: watch.sending) {
+      if let result = CheckInResult(
+        watch.now.actions, old: watch.now.old, sending: watch.sending)
+      {
         became(result)
       } else if let answers = watch.answers {
         summary(answers)

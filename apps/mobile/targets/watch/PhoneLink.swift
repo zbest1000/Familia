@@ -69,8 +69,8 @@ final class PhoneLink: NSObject, WCSessionDelegate {
 
   /// Something is new in the files. Called from any thread.
   var changed: () -> Void = {}
-  /// The session has answered, so a state that waited is taken. Called from any thread.
-  var isReady: () -> Void = {}
+  /// The session has answered, or one of its calls is over. Called from any thread.
+  var isOver: () -> Void = {}
   /// These are not on their way any more. Called from any thread.
   var stopped: (Set<GlanceID>) -> Void = { _ in }
 
@@ -125,12 +125,10 @@ final class PhoneLink: NSObject, WCSessionDelegate {
   /// Gives those that are on their way this moment.
   @discardableResult
   func sendActions() -> Set<GlanceID> {
+    guard session.activationState == .activated else { return [] }
     let all = store.toSend()
-    guard !all.isEmpty, session.activationState == .activated else { return [] }
-    let queued = Set(
-      session.outstandingUserInfoTransfers
-        .flatMap { $0.userInfo["actions"] as? [Data] ?? [] }
-        .compactMap { GlanceAction.read($0)?.id })
+    let queued = cancelActions(butFor: Set(all.map(\.id)))
+    guard !all.isEmpty else { return [] }
     for action in all where !queued.contains(action.id) {
       guard let data = try? action.written() else { continue }
       session.transferUserInfo(["actions": [data]])
@@ -149,14 +147,30 @@ final class PhoneLink: NSObject, WCSessionDelegate {
     return ids
   }
 
+  /// The system keeps what it still has to bring to the phone, with the answers and the medicines in
+  /// it. So whatever needs no sending any more is taken back. Gives those that are still queued.
+  @discardableResult
+  private func cancelActions(butFor wanted: Set<GlanceID>) -> Set<GlanceID> {
+    var queued: Set<GlanceID> = []
+    for one in session.outstandingUserInfoTransfers {
+      guard let actions = one.userInfo["actions"] as? [Data] else { continue }
+      let ids = Set(actions.compactMap { GlanceAction.read($0)?.id })
+      if !ids.isEmpty && ids.isSubset(of: wanted) { queued.formUnion(ids) } else { one.cancel() }
+    }
+    return queued
+  }
+
   // ---- From the phone ----
 
   private func take(_ sent: [String: Any]) {
     guard let state = sent["state"] as? Data else { return }
     do {
       guard try store.take(state: state) else { return }
+      cancelActions(butFor: Set(store.toSend().map(\.id)))
     } catch {
-      // What had to go is gone. It is taken again when the watch is unlocked.
+      // What could go is gone. It is taken again at the next look.
+      let isEmptied = ForWatch.read(state)?.dropActions == true
+      cancelActions(butFor: isEmptied ? [] : Set(store.toSend().map(\.id)))
     }
     WidgetCenter.shared.reloadAllTimelines()
     say()
@@ -166,25 +180,27 @@ final class PhoneLink: NSObject, WCSessionDelegate {
   func session(
     _ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?
   ) {
-    if state == .activated {
-      take(session.receivedApplicationContext)
-      say()
-      sendActions()
-    }
-    isReady()
+    defer { isOver() }
+    guard state == .activated else { return }
+    take(session.receivedApplicationContext)
+    say()
+    sendActions()
   }
 
   func session(
     _ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]
   ) {
+    defer { isOver() }
     take(applicationContext)
   }
   func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+    defer { isOver() }
     take(userInfo)
   }
 
   /// The system deletes the file as soon as this is over.
   func session(_ session: WCSession, didReceive file: WCSessionFile) {
+    defer { isOver() }
     guard file.metadata?["card"] as? Bool == true, let data = try? Data(contentsOf: file.fileURL)
     else { return }
     _ = try? store.take(card: data, hasCode: hasPasscode())
@@ -192,7 +208,14 @@ final class PhoneLink: NSObject, WCSessionDelegate {
     changed()
   }
 
+  func session(
+    _ session: WCSession, didFinish userInfoTransfer: WCSessionUserInfoTransfer, error: Error?
+  ) {
+    isOver()
+  }
+
   func sessionReachabilityDidChange(_ session: WCSession) {
+    defer { isOver() }
     if session.isReachable { sendActions() }
   }
 }
@@ -207,6 +230,11 @@ final class WatchModel: ObservableObject {
   @Published private(set) var sending: Set<GlanceID> = []
   /// Until then only the title is drawn, so that an old card never flashes up.
   @Published private(set) var isReady = false
+  /// Something of the phone is still to be taken. It may say that the doses and the card have to go, so
+  /// neither is drawn.
+  @Published private(set) var isBehind = true
+  /// If not, only the title is drawn: the watch keeps a picture of the app for its list of open apps.
+  @Published private(set) var isInFront = false
   @Published var path: [Place] = []
 
   /// Of this sign-in.
@@ -214,10 +242,10 @@ final class WatchModel: ObservableObject {
 
   private let link = PhoneLink.shared
   private var tasks: [WKWatchConnectivityRefreshBackgroundTask] = []
-  /// What was pressed since the app was opened, and has no result yet.
-  private var mine: Set<GlanceID> = []
+  private var watching: [NSKeyValueObservation] = []
+  /// What was pressed since the app was opened, and has no result yet. With the time of its dose.
+  private var mine: [GlanceID: WallTime?] = [:]
   private var lastPress = Date.distantPast
-  private var isInFront = false
   private var wanted: URL?
 
   private init() {}
@@ -228,6 +256,8 @@ final class WatchModel: ObservableObject {
       self.now = now
       turn = GlanceID()
       isReady = true
+      isBehind = false
+      isInFront = true
     }
   #endif
 
@@ -236,17 +266,40 @@ final class WatchModel: ObservableObject {
     link.stopped = { ids in
       Task { @MainActor in WatchModel.shared.sending.subtract(ids) }
     }
-    link.isReady = { Task { @MainActor in WatchModel.shared.getReady() } }
+    link.isOver = { Task { @MainActor in WatchModel.shared.catchUp() } }
+    // Nobody calls once the last of it has come, so the session itself is watched.
+    let session = WCSession.default
+    let caughtUp = { Task { @MainActor in WatchModel.shared.catchUp() } }
+    watching = [
+      session.observe(\.activationState) { _, _ in _ = caughtUp() },
+      session.observe(\.hasContentPending) { _, _ in _ = caughtUp() },
+    ]
     link.start()
     Task {
-      // If the session never answers, what is here counts.
+      // If the rest doesn't come, the app opens without the doses and the card.
       try? await Task.sleep(nanoseconds: 3_000_000_000)
       getReady()
     }
   }
 
+  /// All that the phone sent was taken.
+  private var hasAll: Bool {
+    let session = WCSession.default
+    return session.activationState == .activated && !session.hasContentPending
+  }
+
+  private func catchUp() {
+    guard hasAll else { return }
+    if isBehind {
+      isBehind = false
+      if isReady { look() }
+    }
+    getReady()
+    finishTasks()
+  }
+
   private func getReady() {
-    guard !isReady else { return finishTasks() }
+    guard !isReady else { return }
     isReady = true
     look()
     if let wanted { open(wanted) }
@@ -261,15 +314,22 @@ final class WatchModel: ObservableObject {
 
   func show(_ isInFront: Bool) {
     self.isInFront = isInFront
-    guard isInFront else { return }
-    link.comeToFront()
+    if isInFront { link.comeToFront() }
+    // While the watch is locked, the files can't be read any more.
     look()
+    catchUp()
   }
 
   /// Reads all of it anew.
   func look() {
     // If nobody can tell for whom the files are, nothing of them is drawn.
-    now = (try? link.store.clean()) == nil ? .nothing : link.store.read()
+    if let hasCleaned = try? link.store.clean() {
+      if hasCleaned { WidgetCenter.shared.reloadAllTimelines() }
+      let all = link.store.read()
+      now = isInFront && !isBehind ? all : all.outOfSight
+    } else {
+      now = .nothing
+    }
     turn = now.kept.isSignedIn ? link.store.turn() : nil
     if !now.kept.isSignedIn, !path.isEmpty { path = [] }
     tellResults()
@@ -290,7 +350,7 @@ final class WatchModel: ObservableObject {
       return false
     }
     lastPress = now
-    mine.insert(action.id)
+    mine[action.id] = .some(time(of: what))
     let onTheWay = link.sendActions()
     sending.formUnion(onTheWay)
     look()
@@ -316,7 +376,7 @@ final class WatchModel: ObservableObject {
 
   /// With what they have answered already today.
   func openCheckIn() {
-    if CheckInResult(now.actions) != nil {
+    if CheckInResult(now.actions, old: now.old) != nil {
       path = [.checkIn(3)]
     } else {
       path = (0...(now.answers?.step ?? 0)).map { Place.checkIn($0) }
@@ -325,18 +385,33 @@ final class WatchModel: ObservableObject {
 
   // ---- What they feel and hear ----
 
+  private func time(of what: GlanceAction.What) -> WallTime? {
+    switch what {
+    case .mark(let at, _, _): return at
+    case .undo(let of):
+      for one in now.actions where one.action.id == of { return time(of: one.action.what) }
+      return nil
+    case .checkIn: return nil
+    }
+  }
+
   private func tellResults() {
     for one in now.actions {
-      guard let went = one.went, mine.remove(one.action.id) != nil else { continue }
+      guard let went = one.went, mine.removeValue(forKey: one.action.id) != nil else { continue }
       sending.remove(one.action.id)
       tell(Self.words(for: one.action.what, went), isSaved: went == .saved)
     }
     // A mark that was undone is gone, together with its undo: the buttons are back.
-    let gone = mine.subtracting(now.actions.map(\.action.id))
+    let here = Set(now.actions.map(\.action.id) + now.old.map(\.id))
+    let gone = mine.filter { !here.contains($0.key) }
     guard !gone.isEmpty else { return }
-    mine.subtract(gone)
-    sending.subtract(gone)
-    if now.kept.isSignedIn { tell(nil, isSaved: true) }
+    for id in gone.keys { mine.removeValue(forKey: id) }
+    sending.subtract(gone.keys)
+    guard now.kept.isSignedIn else { return }
+    // "Now, 1:00 PM, 2 to mark"
+    let times = Set(gone.values.compactMap { $0 })
+    let block = DosesPage(now, Here()).all.first { times.contains($0.at) }
+    tell(block?.said, isSaved: true)
   }
 
   private static func words(for what: GlanceAction.What, _ went: Went) -> String {
@@ -386,8 +461,7 @@ final class WatchModel: ObservableObject {
 
   /// Only once all that came was taken: then the system may put the app to sleep again.
   private func finishTasks() {
-    let session = WCSession.default
-    guard session.activationState == .activated, !session.hasContentPending else { return }
+    guard hasAll else { return }
     for task in tasks { task.setTaskCompletedWithSnapshot(true) }
     tasks = []
   }
@@ -401,6 +475,11 @@ final class WatchLaunch: NSObject, WKApplicationDelegate {
     for task in backgroundTasks {
       if let task = task as? WKWatchConnectivityRefreshBackgroundTask {
         WatchModel.shared.add(task)
+      } else if let task = task as? WKSnapshotRefreshBackgroundTask {
+        // The picture of the app in the list of open apps. It has only the title, so it never gets old.
+        WatchModel.shared.look()
+        task.setTaskCompleted(
+          restoredDefaultState: false, estimatedSnapshotExpiration: .distantFuture, userInfo: nil)
       } else {
         task.setTaskCompletedWithSnapshot(false)
       }

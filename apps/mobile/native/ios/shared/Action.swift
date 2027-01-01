@@ -23,7 +23,16 @@ struct GlanceAction: GlanceFile {
     /// The ID of a mark from the same watch.
     case undo(of: GlanceID)
     case checkIn(pain: Int?, mental: Int?, energy: Int?)
+
+    var kind: Kind {
+      switch self {
+      case .mark: return .mark
+      case .undo: return .undo
+      case .checkIn: return .checkIn
+      }
+    }
   }
+  enum Kind: String, Codable { case mark, undo, checkIn }
 
   var isRight: Bool {
     guard !owner.isEmpty, n >= 0 else { return false }
@@ -70,7 +79,6 @@ extension GlanceAction {
     var mental: Int?
     var energy: Int?
   }
-  private enum Kind: String, Codable { case mark, undo, checkIn }
 
   init(from decoder: Decoder) throws {
     let one = try Written(from: decoder)
@@ -96,22 +104,17 @@ extension GlanceAction {
   }
 
   func encode(to encoder: Encoder) throws {
-    func base(_ kind: Kind) -> Written {
-      Written(
-        id: id, owner: owner, from: from, n: n, tappedAt: tappedAt, timeZone: timeZone, is: kind)
-    }
-    var one: Written
+    var one = Written(
+      id: id, owner: owner, from: from, n: n, tappedAt: tappedAt, timeZone: timeZone,
+      is: what.kind)
     switch what {
     case .mark(let at, let medicationIds, let state):
-      one = base(.mark)
       one.at = at
       one.medicationIds = medicationIds
       one.state = state
     case .undo(let of):
-      one = base(.undo)
       one.of = of
     case .checkIn(let pain, let mental, let energy):
-      one = base(.checkIn)
       one.pain = pain
       one.mental = mental
       one.energy = energy

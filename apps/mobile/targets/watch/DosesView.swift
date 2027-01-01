@@ -6,7 +6,7 @@ struct DosesView: View {
   @EnvironmentObject private var watch: WatchModel
 
   var body: some View {
-    WatchPage(title: Words.watchDoses) {
+    WatchPage(title: Words.watchDoses, isOfFiles: true) {
       EachMinute { here in
         let page = DosesPage(watch.now, sending: watch.sending, here)
         VStack(alignment: .leading, spacing: 8) {
@@ -30,7 +30,7 @@ struct TimeView: View {
   @EnvironmentObject private var watch: WatchModel
 
   var body: some View {
-    WatchPage(title: Words.watchDoses) {
+    WatchPage(title: Words.watchDoses, isOfFiles: true) {
       EachMinute { here in
         let page = DosesPage(watch.now, sending: watch.sending, here)
         if let block = page.all.first(where: { $0.at == at }) {
@@ -86,8 +86,7 @@ private struct TimeBlock: View {
       if let some = block.some { Say(some, .bodySmall, Look.Ground.dark.notes) }
       if let undo = block.undo { button(undo).buttonStyle(SecondButton()) }
     }
-    .padding(12)
-    .background(Look.ink900, in: RoundedRectangle(cornerRadius: 16))
+    .inBlock()
   }
 
   private var head: some View {
@@ -141,7 +140,6 @@ private struct News: View {
       Say(news.words)
       Button(Words.phoneDayDone) { watch.see(news.id) }.buttonStyle(SecondButton())
     }
-    .padding(12)
-    .background(Look.ink900, in: RoundedRectangle(cornerRadius: 16))
+    .inBlock()
   }
 }

@@ -9,7 +9,7 @@ struct CardView: View {
   @EnvironmentObject private var watch: WatchModel
 
   var body: some View {
-    WatchPage(title: Words.emergencyCardTitle, dimmed: Words.watchCardDimmed) {
+    WatchPage(title: Words.emergencyCardTitle, dimmed: Words.watchCardDimmed, isOfFiles: true) {
       EachMinute { here in
         switch CardPage(watch.now, now: here.now) {
         case .words(let lines):
@@ -63,7 +63,7 @@ private struct WholeCard: View {
         }
       }
       if let bloodType = card.bloodType {
-        Section(title: Words.emergencyCardBloodType) { Ink(bloodType) }
+        Section(title: Words.emergencyCardBloodType) { Ink(bloodType, .h2) }
       }
       if !card.contacts.isEmpty {
         Section(title: Words.emergencyCardContacts) {
@@ -73,8 +73,8 @@ private struct WholeCard: View {
         }
       }
       VStack(alignment: .leading, spacing: 4) {
-        Ink(Words.emergencyCardNotVerified, .bodySmall, ground.notes)
-        Ink(Words.emergencyCardIncomplete, .bodySmall, ground.notes)
+        Ink(Words.emergencyCardNotVerified, .value)
+        Ink(Words.emergencyCardIncomplete)
         Ink(Words.emergencyCardUpdated(time: card.updatedInWords), .bodySmall, ground.notes)
       }
     }
@@ -169,6 +169,7 @@ private struct Person: View {
             .contentShape(RoundedRectangle(cornerRadius: 22))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Words.phoneHelpCall(name: contact.name, phone: contact.phone))
       }
     }
   }

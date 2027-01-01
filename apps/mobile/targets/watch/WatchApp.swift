@@ -53,7 +53,7 @@ struct FirstPage: View {
       if watch.now.kept.isSignedIn {
         EachMinute { here in
           let doses = DosesPage(watch.now, sending: watch.sending, here)
-          VStack(spacing: 8) {
+          VStack(spacing: 6) {
             NavigationLink(value: Place.doses) { Row(Words.watchDoses, doses.brief) }
             Button {
               watch.openCheckIn()
@@ -61,7 +61,7 @@ struct FirstPage: View {
               Row(Words.widgetCheckIn)
             }
             NavigationLink(value: Place.card) {
-              Row(Words.emergencyCardTitle, hasCard ? nil : WatchBrief(Words.watchNotHere))
+              Row(Words.emergencyCardTitle, card)
             }
           }
           .buttonStyle(RowButton())
@@ -72,9 +72,11 @@ struct FirstPage: View {
     }
   }
 
-  private var hasCard: Bool {
-    if case .file = watch.now.card { return true }
-    return false
+  /// Nil if it is here.
+  private var card: WatchBrief? {
+    if watch.isBehind { return WatchBrief(Words.watchNotUpToDate) }
+    if case .file = watch.now.card { return nil }
+    return WatchBrief(Words.watchNotHere)
   }
 }
 
@@ -88,7 +90,7 @@ private struct Row: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
+    VStack(alignment: .leading, spacing: 0) {
       Text(title).font(Letters.h3.font).foregroundStyle(Look.Ground.dark.words)
       if let brief {
         HStack(alignment: .firstTextBaseline, spacing: 6) {

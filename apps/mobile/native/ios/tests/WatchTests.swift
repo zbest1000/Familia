@@ -24,9 +24,19 @@ private func json(_ fields: [String: Any]) -> Data {
 }
 
 private final class Turns: KeepsTurn {
+  struct Trouble: Error {}
   var turn: String?
-  func read() throws -> String? { turn }
-  func write(_ turn: String?) throws { self.turn = turn }
+  /// As a Keychain that can't be read or written now.
+  var cantRead = false
+  var cantWrite = false
+  func read() throws -> String? {
+    if cantRead { throw Trouble() }
+    return turn
+  }
+  func write(_ turn: String?) throws {
+    if cantWrite { throw Trouble() }
+    self.turn = turn
+  }
 }
 
 /// A time, how many doses it has, and how many of them are open.
@@ -106,6 +116,24 @@ class WithAWatch: XCTestCase {
     }
     return Set(all)
   }
+  /// A folder that isn't empty stands where the file was: then nothing can be written there.
+  fileprivate func blockFile(_ name: String) throws {
+    let url = root.appendingPathComponent(name)
+    try? FileManager.default.removeItem(at: url)
+    try FileManager.default.createDirectory(
+      at: url.appendingPathComponent("full"), withIntermediateDirectories: true)
+  }
+  /// All that the watch can have.
+  fileprivate func fill() throws {
+    try store.take(
+      state: state(1, doses: doses([("13:00", 1, 1)], written: "09:10"), face: face(), card: keep))
+    XCTAssertTrue(try store.take(card: card(), hasCode: true))
+    try store.keep(WatchAnswers(turn: XCTUnwrap(GlanceID(turn)), here("10:00")))
+    _ = try press(.checkIn(pain: 1, mental: nil, energy: nil), "10:00")
+    XCTAssertEqual(
+      files(),
+      ["state.json", "actions.json", "doses.json", "card.json", "answers.json", "face.json"])
+  }
   fileprivate func page(_ clock: String, sending: Set<GlanceID> = []) -> DosesPage {
     DosesPage(store.read(now: date(clock), zone: madrid), sending: sending, here(clock))
   }
@@ -116,7 +144,8 @@ class WithAWatch: XCTestCase {
 
 final class WhatTheWatchTakes: WithAWatch {
   func testAStateIsTakenOnlyIfItIsNewer() throws {
-    XCTAssertTrue(try store.take(state: state(7, doses: doses([("13:00", 2, 2)], written: "09:10"))))
+    XCTAssertTrue(
+      try store.take(state: state(7, doses: doses([("13:00", 2, 2)], written: "09:10"))))
     XCTAssertFalse(try store.take(state: state(7)))
     XCTAssertFalse(try store.take(state: state(6)))
     XCTAssertFalse(try store.take(state: Data("{}".utf8)))
@@ -134,13 +163,9 @@ final class WhatTheWatchTakes: WithAWatch {
   }
 
   func testSigningOutTakesEverything() throws {
-    try store.take(
-      state: state(1, doses: doses([("13:00", 1, 1)], written: "09:10"), face: face(), card: keep))
-    XCTAssertTrue(try store.take(card: card(), hasCode: true))
-    try store.keep(WatchAnswers(turn: XCTUnwrap(GlanceID(turn)), here("10:00")))
-    _ = try press(.checkIn(pain: 1, mental: nil, energy: nil), "10:00")
+    try fill()
     try store.take(state: state(2, turn: nil, owner: nil, drop: true))
-    XCTAssertEqual(files(), ["state.json", "actions.json"])
+    XCTAssertEqual(files(), ["state.json"])
     XCTAssertNil(turns.turn)
     XCTAssertEqual(store.says(hasCode: true).open, [])
     XCTAssertNil(store.says(hasCode: true).cardUpdatedAt)
@@ -158,6 +183,78 @@ final class WhatTheWatchTakes: WithAWatch {
     XCTAssertEqual(store.says(hasCode: true).open.count, 1)
     try store.take(state: state(4, turn: turn, owner: "ben"))
     XCTAssertEqual(store.says(hasCode: true).open, [])
+  }
+
+  func testWhatGoesGoesAlsoIfSomethingElseFails() throws {
+    let signedOut = state(2, turn: nil, owner: nil, drop: true)
+    let health: Set = ["doses.json", "card.json", "answers.json", "face.json"]
+
+    try fill()
+    try blockFile("own/state.json")
+    XCTAssertThrowsError(try store.take(state: signedOut))
+    XCTAssertEqual(files(), ["state.json"])
+
+    for cant in [\Turns.cantRead, \Turns.cantWrite] {
+      try FileManager.default.removeItem(at: root)
+      try fill()
+      turns[keyPath: cant] = true
+      _ = try? store.take(state: signedOut)
+      XCTAssertTrue(files().isDisjoint(with: health.union(["actions.json"])))
+      turns[keyPath: cant] = false
+      // What failed is done again.
+      _ = try store.take(state: signedOut)
+      XCTAssertNil(turns.turn)
+      XCTAssertEqual(files(), ["state.json"])
+    }
+  }
+
+  func testAnotherSignInTakesAllAlsoIfTheKeychainCantBeRead() throws {
+    try fill()
+    turns.cantRead = true
+    try store.take(state: state(2, turn: other, card: keep))
+    XCTAssertEqual(files(), ["state.json", "actions.json"])
+    XCTAssertEqual(turns.turn, other)
+  }
+
+  func testAFileThatCantBeDeletedKeepsNoOtherOne() throws {
+    try fill()
+    // Nothing in this folder can be deleted. An administrator can all the same.
+    let group = root.appendingPathComponent("group")
+    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: group.path)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: group.path)
+    }
+    _ = try? store.take(state: state(2, turn: nil, owner: nil, drop: true))
+    XCTAssertTrue(files().isSubset(of: ["state.json", "face.json"]))
+  }
+
+  func testNobodyGetsTheActionsOfAnotherPersonEvenWithABrokenState() throws {
+    try fill()
+    try Data("{".utf8).write(to: root.appendingPathComponent("own/state.json"))
+    try store.take(state: state(5, turn: other, owner: "ben"))
+    XCTAssertEqual(store.toSend(), [])
+    XCTAssertFalse(files().contains("actions.json"))
+    // And those of the same person stay.
+    _ = try press(.checkIn(pain: 1, mental: nil, energy: nil), "10:00")
+    try Data("{".utf8).write(to: root.appendingPathComponent("own/state.json"))
+    try store.take(state: state(6, turn: other, owner: "ben"))
+    XCTAssertEqual(store.toSend().count, 1)
+  }
+
+  func testActionsThatCantBeReadNowAreNotLost() throws {
+    try fill()
+    // As before the watch was first unlocked.
+    try blockFile("own/actions.json")
+    XCTAssertThrowsError(try store.take(state: state(2, turn: other)))
+    XCTAssertEqual(files(), ["state.json", "actions.json"])
+    XCTAssertEqual(store.read(now: date("10:00"), zone: madrid).kept.n, 1)
+  }
+
+  func testActionsThatNobodyCanReadGo() throws {
+    try fill()
+    try Data("{\"v\":2}".utf8).write(to: root.appendingPathComponent("own/actions.json"))
+    _ = store.read(now: date("10:00"), zone: madrid)
+    XCTAssertFalse(files().contains("actions.json"))
   }
 
   func testACardStaysOnlyIfItIsWantedAndTheWatchHasAPasscode() throws {
@@ -183,6 +280,17 @@ final class WhatTheWatchTakes: WithAWatch {
     }
   }
 
+  func testNothingAboutHealthStaysInMemory() throws {
+    try fill()
+    let now = store.read(now: date("10:00"), zone: madrid)
+    XCTAssertNotNil(now.answers)
+    let left = now.outOfSight
+    XCTAssertEqual(left.doses, .nothing)
+    XCTAssertEqual(left.card, .nothing)
+    XCTAssertNil(left.answers)
+    XCTAssertTrue(left.kept.isSignedIn)
+  }
+
   func testAFileOfAnotherVersionGoesAndIsNotTakenForALock() throws {
     try store.take(state: state(1, card: keep))
     try store.take(card: card(), hasCode: true)
@@ -196,11 +304,13 @@ final class WhatTheWatchTakes: WithAWatch {
     try store.take(
       state: state(1, doses: doses([("13:00", 1, 1)], written: "09:10"), face: face(), card: keep))
     try store.take(card: card(), hasCode: true)
-    try store.clean()
+    XCTAssertFalse(try store.clean())
     XCTAssertTrue(files().contains("card.json"))
     // A backup brings no turn.
     turns.turn = nil
-    try store.clean()
+    // The watch face has to be drawn anew.
+    XCTAssertTrue(try store.clean())
+    XCTAssertFalse(try store.clean())
     XCTAssertEqual(files(), ["state.json"])
     XCTAssertFalse(store.read().kept.isSignedIn)
     // The state that the phone sent last counts again.
@@ -219,6 +329,7 @@ final class WhatIsPressedOnTheWatch: WithAWatch {
     let page = self.page("13:05")
     let top = try XCTUnwrap(page.top)
     XCTAssertTrue(top.isNow)
+    XCTAssertEqual(top.said, "Now, 1:00\u{a0}PM, 2 to mark")
     XCTAssertEqual(top.note, "2 to mark")
     XCTAssertEqual(top.took?.label, "I took all 2")
     XCTAssertEqual(top.skip?.said, "I skipped all 2, 1:00\u{a0}PM")
@@ -239,6 +350,9 @@ final class WhatIsPressedOnTheWatch: WithAWatch {
     XCTAssertEqual(
       top.lines, ["Waiting for your iPhone.", "It's kept on this watch until then."])
     XCTAssertNil(top.took)
+    // There is nothing to do now any more, but it keeps its place.
+    XCTAssertFalse(top.isNow)
+    XCTAssertEqual(top.said, "1:00\u{a0}PM, Waiting")
     XCTAssertEqual(top.undo?.label, "Undo")
     XCTAssertEqual(page("13:06").brief.words, "1 waiting to be saved")
     XCTAssertEqual(store.toSend(), [mark])
@@ -255,6 +369,7 @@ final class WhatIsPressedOnTheWatch: WithAWatch {
     top = try XCTUnwrap(page("13:07").top)
     XCTAssertEqual(top.lines, ["Taken"])
     XCTAssertTrue(top.isSaved)
+    XCTAssertFalse(top.isNow)
     XCTAssertNil(top.took)
     XCTAssertNotNil(top.undo)
     XCTAssertEqual(store.says(hasCode: true).open, [])
@@ -272,11 +387,13 @@ final class WhatIsPressedOnTheWatch: WithAWatch {
       ["Undo is waiting for your iPhone.", "Until then, your records may still say Skipped."])
     XCTAssertNil(top.took)
     XCTAssertNil(top.undo)
+    XCTAssertFalse(top.isNow)
     try store.take(
       state: state(
         2, doses: doses([("13:00", 2, 2)], written: "13:08"),
         settled: [settled(mark, "already"), settled(undo, "saved")]))
     XCTAssertEqual(page("13:09").top?.took?.label, "I took all 2")
+    XCTAssertEqual(page("13:09").top?.isNow, true)
     XCTAssertEqual(page("13:09").top?.lines, [])
   }
 
@@ -352,6 +469,74 @@ final class WhatIsPressedOnTheWatch: WithAWatch {
     XCTAssertEqual(
       DosesPage(store.read(now: later, zone: madrid), there).news.map(\.words),
       ["We don't know if this was saved. Look on your iPhone before you try again."])
+  }
+
+  /// Nothing of the answers, the medicines and the times.
+  private func says(_ words: [String]) throws -> Bool {
+    let file = try String(
+      contentsOf: root.appendingPathComponent("own/actions.json"), encoding: .utf8)
+    return words.contains { file.contains($0) }
+  }
+
+  func testAfterSevenDaysOnlyWhatBecameOfItStays() throws {
+    let what = ["medicationIds", "00000000-0000-4000-8000-000000000001", "pain", "13:00"]
+    let mark = try press(page("13:05").top?.took?.what, "13:05")
+    let checkIn = try press(.checkIn(pain: 3, mental: nil, energy: nil), "13:05")
+    try store.confirm([checkIn.id.text])
+    let end = date("13:05").addingTimeInterval(7 * 86_400)
+    _ = store.read(now: end, zone: madrid)
+    XCTAssertEqual(store.toSend(), [mark])
+    XCTAssertTrue(try says(what))
+
+    let now = store.read(now: end.addingTimeInterval(1), zone: madrid)
+    XCTAssertFalse(try says(what))
+    XCTAssertEqual(now.actions, [])
+    XCTAssertEqual(now.old.map(\.kind), [.mark, .checkIn])
+    XCTAssertEqual(now.old.map(\.went), [.refused, .unknown])
+    XCTAssertEqual(store.says(hasCode: true).open, [])
+    let result = try XCTUnwrap(CheckInResult(now.actions, old: now.old))
+    XCTAssertEqual(
+      result.lines,
+      ["We don't know if your check-in was saved. Look on your iPhone before you save it again."])
+    XCTAssertNil(result.again)
+    try store.see(result.id)
+    try store.see(mark.id)
+    XCTAssertEqual(store.read(now: end.addingTimeInterval(2), zone: madrid).old, [])
+  }
+
+  func testWhatFailedIsAlsoNotKeptLonger() throws {
+    let checkIn = try press(.checkIn(pain: 3, mental: nil, energy: nil), "13:05")
+    try store.take(state: state(2, settled: [settled(checkIn, "refused")]))
+    let now = store.read(now: date("13:05").addingTimeInterval(7 * 86_400 + 1), zone: madrid)
+    XCTAssertFalse(try says(["pain"]))
+    let result = CheckInResult(now.actions, old: now.old)
+    XCTAssertEqual(result?.lines, ["This was not saved. Look on your iPhone."])
+    XCTAssertNil(result?.again)
+    // And nothing at all after 14 days.
+    let late = store.read(now: date("13:05").addingTimeInterval(14 * 86_400 + 1), zone: madrid)
+    XCTAssertEqual(late.old, [])
+  }
+
+  func testAResultThatComesLateIsSaidToo() throws {
+    let mark = try press(page("13:05").top?.took?.what, "13:05")
+    let later = date("13:05").addingTimeInterval(7 * 86_400 + 1)
+    _ = store.read(now: later, zone: madrid)
+    try store.take(state: state(2, settled: [settled(mark, "partly")]), now: later)
+    XCTAssertEqual(store.read(now: later, zone: madrid).old.map(\.went), [.partly])
+    try store.take(state: state(3, settled: [settled(mark, "saved")]), now: later)
+    XCTAssertEqual(store.read(now: later, zone: madrid).old, [])
+  }
+
+  func testAfterSevenDaysNothingStaysIfNobodyIsSignedIn() throws {
+    _ = try press(page("13:05").top?.took?.what, "13:05")
+    _ = try press(.checkIn(pain: 3, mental: nil, energy: nil), "13:05")
+    try store.take(state: state(2, turn: nil, owner: nil))
+    let end = date("13:05").addingTimeInterval(7 * 86_400)
+    _ = store.read(now: end, zone: madrid)
+    XCTAssertEqual(store.toSend().count, 2)
+    _ = store.read(now: end.addingTimeInterval(1), zone: madrid)
+    XCTAssertEqual(store.toSend(), [])
+    XCTAssertFalse(files().contains("actions.json"))
   }
 
   func testYesterdayUntilFour() throws {

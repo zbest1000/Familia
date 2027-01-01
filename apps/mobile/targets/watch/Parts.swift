@@ -12,11 +12,13 @@ struct EachMinute<Inside: View>: View {
   }
 }
 
-/// A page that scrolls with the crown. With the wrist down, and while the watch is locked, only its
-/// title stays, and what `dimmed` says.
+/// A page that scrolls with the crown. With the wrist down, while the watch is locked and while the app
+/// is not in front, only its title stays, and what `dimmed` says.
 struct WatchPage<Inside: View>: View {
   let title: String
   var dimmed: String?
+  /// It shows the doses or the card: nothing of them before all that the phone sent was taken.
+  var isOfFiles = false
   @ViewBuilder let inside: () -> Inside
   @EnvironmentObject private var watch: WatchModel
   @Environment(\.isLuminanceReduced) private var isDimmed
@@ -24,8 +26,8 @@ struct WatchPage<Inside: View>: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 8) {
-        if watch.isReady && !isDimmed && !watch.now.isLocked {
-          inside()
+        if watch.isReady && watch.isInFront && !isDimmed && !watch.now.isLocked {
+          if isOfFiles && watch.isBehind { Say(Words.watchNotUpToDate) } else { inside() }
         } else if let dimmed, watch.isReady {
           Say(dimmed)
         }
@@ -33,11 +35,32 @@ struct WatchPage<Inside: View>: View {
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .navigationTitle(title)
+    // Beside the clock, so that more of the page is in sight.
+    .navigationBarTitleDisplayMode(.inline)
   }
 }
 
-/// A sentence on black. It takes as many lines as it needs.
+private struct IsInBlock: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+  fileprivate var isInBlock: Bool {
+    get { self[IsInBlock.self] }
+    set { self[IsInBlock.self] = newValue }
+  }
+}
+
+extension View {
+  /// A block of ink around it.
+  func inBlock() -> some View {
+    environment(\.isInBlock, true)
+      .padding(Look.inset)
+      .background(Look.ink900, in: RoundedRectangle(cornerRadius: 16))
+  }
+}
+
+/// A sentence on black. It takes as many lines as it needs, and begins where the words of a row begin:
+/// the glass of a watch is round at its edge.
 struct Say: View {
+  @Environment(\.isInBlock) private var isInBlock
   let text: String
   let letters: Letters
   let color: Color
@@ -54,7 +77,13 @@ struct Say: View {
     Text(text).font(letters.font).foregroundStyle(color)
       .fixedSize(horizontal: false, vertical: true)
       .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, isInBlock ? 0 : Look.inset)
   }
+}
+
+extension Look {
+  /// From the edge of the watch, or of a block, to its words.
+  static let inset: CGFloat = 12
 }
 
 /// A white pill with ink words, over the full width.
@@ -95,7 +124,8 @@ struct SecondButton: ButtonStyle {
 struct RowButton: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .padding(12)
+      .padding(.horizontal, Look.inset)
+      .padding(.vertical, 8)
       .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
       .background {
         RoundedRectangle(cornerRadius: 16).fill(Look.ink900)
