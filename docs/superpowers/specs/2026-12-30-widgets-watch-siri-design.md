@@ -396,6 +396,8 @@ If the card can't be loaded while the doses are written, the state still says "k
 
 - **The watch gets a wipe only when its app runs.** A closed watch app is not reliably woken by the phone. We send each wipe twice, with `updateApplicationContext` and with `transferUserInfo`, and handle `WKWatchConnectivityRefreshBackgroundTask`. Even so, the words are "the next time {app} opens on the watch", never "at once". The watch app takes a waiting state in **before** it draws anything, so an old card never flashes up. The watch face is empty at `freshUntil` at the latest.
 - **A phone or watch that is lost learns nothing** when it is signed out from another device, until the app runs there with a connection. Dose times are gone after 24 hours, allergies after 30 days. The card on the watch stays until it is erased with Apple's Find My. The page says so, and so does the list of devices on the website.
+- **What goes, goes first**, and each part is tried also if another one fails: the card, the doses, answers not saved and the watch face, then the actions (their file is deleted, not emptied), then the `turn`. Only then is anything new written. A Keychain that can't be read counts as another sign-in. The state is written last, so a wipe that wasn't complete is done again.
+- **Nothing that waits is kept longer than 7 days.** After that, the watch keeps of an action only what kind it was and what became of it, until that was read or 14 days are over: no answers, no medicine IDs, no dose time. If nobody is signed in there, it keeps nothing of it. What the system still has to bring to the phone (`outstandingUserInfoTransfers`) is cancelled as soon as its action is gone.
 - So that the app can say it at the next sign-in, one mark stays on the phone after sign-out: "a watch may still have something", with the `owner`. It has no name, and goes once the watch has answered.
 
 ## 5. The surfaces
@@ -612,6 +614,7 @@ The same three widgets, with the same rules, in light and dark. Only on the home
 - Ink on black is only 1.4, so an ink block that can be pressed gets an edge in #6F858D (5.4 on black).
 - Main button: white pill, ink words, 44 high, over the full width. Second button: edge only.
 - Mona Sans: title `h3` 17, words `body` 16, notes `bodySmall` 14, a time in `display` 30. They grow with the watch's setting.
+- Words on black begin 12 from the edge, where the words of a row begin. The title stands beside the clock.
 - Everything scrolls with the crown. Nothing is reached only by a sideways swipe.
 - A light tap on the wrist only for what the person just did: once when it is saved, twice when it isn't. No tap ever asks for anything.
 
@@ -676,7 +679,7 @@ The time that is now stands on top with its buttons. The other times of today ar
 | The phone isn't near, is locked, or has no connection | Waiting for your iPhone. / It's kept on this watch until then.             |
 | Refused, or the watch couldn't keep it                | We couldn't save this. Please try again.                                   |
 | Only some of the doses could be saved                 | Some of these were saved. Look at 1:00 PM on your iPhone.                  |
-| Not sent within 7 days                                | This was not saved. Look on your iPhone.                                   |
+| Not sent within 7 days, a check-in too                | This was not saved. Look on your iPhone.                                   |
 | Sent, but no clear answer within 7 days               | We don't know if this was saved. Look on your iPhone before you try again. |
 | It was marked elsewhere meanwhile                     | This was already marked. (and what is saved)                               |
 
@@ -686,6 +689,8 @@ The time that is now stands on top with its buttons. The other times of today ar
 | Done                               | the buttons to mark are back                                                     |
 | Someone changed the mark meanwhile | This was changed meanwhile. Look on your iPhone.                                 |
 | No clear answer within 7 days      | We don't know if this was undone. Look on your iPhone.                           |
+
+The block of the last hour stays on top after a press, but the sun and "Now" go: there is nothing to do any more. Once an undo is done, the time and what can be marked are read aloud: "Now, 1:00 PM, 2 to mark".
 
 A time that is waiting has no buttons to mark it again, only "Undo". A time whose undo is waiting has no buttons at all.
 
@@ -755,9 +760,9 @@ Three questions, one on each page, with the words of the phone: Pain (0 to 10), 
 
 #### With the wrist down, and locked
 
-The watch keeps an open app dimly in sight. Then **Doses**, **Check-in** and the first page show only their title: times, counts and answers go. **Emergency card** shows only "Emergency card. Raise the wrist or tap to read it."
+The watch keeps an open app dimly in sight, and a picture of it in the list of open apps. Then **Doses**, **Check-in** and the first page show only their title: times, counts and answers go. **Emergency card** shows only "Emergency card. Raise the wrist or tap to read it."
 
-A watch that is off the wrist and locked may still show its face. Our complication then has the private look. The app's files can't be read, so an app that is still in sight shows only its title **[check]**. All of this needs a passcode on the watch. Without one it never locks (5.5).
+A watch that is off the wrist and locked may still show its face. Our complication then has the private look. The app's files can't be read, so an app that is still in sight shows only its title **[check]**. Whenever the app is not in front, the doses, the card and the answers also leave its memory. If something of the phone is still on its way when the app opens, Doses and Emergency card say "Not up to date" until it was taken. All of this needs a passcode on the watch. Without one it never locks (5.5).
 
 #### On the watch face
 
@@ -883,7 +888,7 @@ We don't donate anything to the system, so it has no reason to suggest "Log a do
 
 Phrases: "Log a dose in {app}", "Log my dose in {app}", "I took my dose in {app}".
 
-It needs an unlocked iPhone (`authenticationPolicy = .requiresAuthentication`). The default would let anyone change the record by voice. The system asks for that in its own words.
+It needs an iPhone that is unlocked itself (`authenticationPolicy = .requiresLocalDeviceAuthentication`). The default would let anyone change the record by voice, and with `.requiresAuthentication` an unlocked watch would be enough for a locked iPhone. The system asks for that in its own words. If a file is there and can't be read all the same, Siri never says that the switch is off.
 
 **It always asks, and says the time.** The shortcut can also run from a timed automation, the Action button, a tap on the back of the phone or a widget of the Shortcuts app, and anyone can speak to an unlocked phone. Without an answer, nothing is logged. How each of these, and AirPods, HomePod and CarPlay, behave with a question is **[check]**. Where a question can't be asked, the shortcut must end without logging.
 
@@ -910,7 +915,7 @@ So at 8:55 PM, with 8:00 AM unmarked and a dose at 9:00 PM, it asks "Which time?
 | That time already waits                                   | That one is waiting to be saved.                                             | 1:00 PM / Waiting to be saved                                                   |
 | It was marked elsewhere meanwhile                         | This was already marked.                                                     | Open today's medications                                                        |
 | Only a part could be saved                                | Some of these were logged. Look in {app}.                                    | 1:00 PM / Open today's medications                                              |
-| Old, or another time zone                                 | I don't have today's doses yet. Open {app} first.                            | Open {app}                                                                      |
+| Old, another time zone, or a file that can't be read      | I don't have today's doses yet. Open {app} first.                            | Open {app}                                                                      |
 | Signed out                                                | Open {app} and sign in first.                                                | Open {app}                                                                      |
 | Kept, but not saved yet, for example without a connection | It's not logged yet. It's kept on this iPhone and saved as soon as possible. | 1:00 PM / Waiting to be saved / Open today's medications                        |
 | Sent, but no answer                                       | I don't know if that was logged. Look in {app} before you try again.         | Open today's medications                                                        |

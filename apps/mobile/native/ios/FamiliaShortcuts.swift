@@ -14,8 +14,9 @@ internal import FamiliaGlance
 struct LogDose: AppIntent {
   static let title: LocalizedStringResource = "Log a dose"
   static let openAppWhenRun = false
-  /// Only on an unlocked iPhone. The system asks for that in its own words.
-  static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+  /// Only on an iPhone that is unlocked itself. Without "local", an unlocked watch would be enough. The
+  /// system asks for that in its own words.
+  static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
 
   // Only what `requestDisambiguation` needs to ask. What a shortcut of their own may have put into them
   // is never looked at, and the summary below doesn't offer them there.
@@ -37,7 +38,8 @@ struct LogDose: AppIntent {
 
   private func ask() async throws -> SiriAnswer {
     let start = SiriStart(
-      whose: GlanceStore.read("whose"), doses: GlanceStore.read("doses"),
+      whose: Result { try GlanceStore.read("whose") },
+      doses: Result { try GlanceStore.read("doses") },
       waiting: GlanceStore.waiting(), Here())
     switch start {
     case .say(let answer): return answer
@@ -107,7 +109,7 @@ struct StartCheckIn: AppIntent {
 
 /// Says the same if there is no card: no file tells it, and the app shows which it is.
 struct OpenCard: AppIntent {
-  static let title: LocalizedStringResource = "Open my emergency card"
+  static let title: LocalizedStringResource = "Emergency card"
   static let openAppWhenRun = true
 
   func perform() async throws -> some IntentResult & ProvidesDialog {
@@ -154,12 +156,12 @@ struct FamiliaShortcuts: AppShortcutsProvider {
       phrases: [
         "Start a check-in in \(.applicationName)",
         "Check in with \(.applicationName)",
-      ], shortTitle: "Start a check-in", systemImageName: "square.and.pencil")
+      ], shortTitle: "Start a check-in", systemImageName: "face.smiling")
     AppShortcut(
       intent: OpenCard(),
       phrases: [
         "Open my emergency card in \(.applicationName)",
         "Show my emergency card in \(.applicationName)",
-      ], shortTitle: "Open my emergency card", systemImageName: "cross.case")
+      ], shortTitle: "Emergency card", systemImageName: "light.beacon.max")
   }
 }

@@ -192,7 +192,7 @@ enum Words {
   static let siriCheckInPhrase1 = "Start a check-in in FAMILIA"
   static let siriCheckInPhrase2 = "Check in with FAMILIA"
   static let siriCheckInOpening = "Opening your check-in."
-  static let siriCard = "Open my emergency card"
+  static let siriCard = "Emergency card"
   static let siriCardPhrase1 = "Open my emergency card in FAMILIA"
   static let siriCardPhrase2 = "Show my emergency card in FAMILIA"
   static let siriCardOpening = "Opening your emergency card."

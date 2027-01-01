@@ -81,7 +81,8 @@ describe("the shortcuts of Siri", () => {
 
   it("log a dose only on an unlocked iPhone, and keep it only after a yes", () => {
     const log = typeIn("LogDose");
-    expect(log).toContain("IntentAuthenticationPolicy = .requiresAuthentication");
+    // Without "local", an unlocked watch would be enough for a locked iPhone.
+    expect(log).toContain("IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication");
     expect(log).toContain("openAppWhenRun = false");
     expect(log.split("await log(choice")).toHaveLength(2);
     expect(log).toContain("return said == .yes ? await log(choice, for: owner) : .no");

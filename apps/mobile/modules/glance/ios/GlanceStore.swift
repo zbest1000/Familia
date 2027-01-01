@@ -28,10 +28,11 @@ public enum GlanceStore {
     }
   }
 
-  /// "doses" or "whose". Nil if it isn't there or can't be read, such as the doses on a locked phone.
-  public static func read(_ what: String) -> Data? {
-    guard let file = KeptFile(rawValue: what) else { return nil }
-    return try? use { try $0.read(file) }
+  /// "doses" or "whose". Nil if it isn't there. It throws if it is there and can't be read, such as the
+  /// doses on a locked phone.
+  public static func read(_ what: String) throws -> Data? {
+    guard let file = KeptFile(rawValue: what) else { throw GlanceTrouble.failed }
+    return try use { try $0.read(file) }
   }
 
   /// Times that wait, so that Siri doesn't offer them.

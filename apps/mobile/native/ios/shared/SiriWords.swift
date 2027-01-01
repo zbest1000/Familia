@@ -43,9 +43,16 @@ enum SiriStart: Equatable {
   case ask([SiriChoice], owner: String)
   case say(SiriAnswer)
 
-  /// `whose` and `doses`: the files as they are, nil for one that isn't there. `waiting`: the times
-  /// with something that isn't saved yet.
-  init(whose: Data?, doses: Data?, waiting: [String], _ here: Here) {
+  /// `whose` and `doses`: the files as they are, nil for one that isn't there. One that is there and
+  /// can't be read, as on a locked iPhone, is a failure: nobody may say then that it isn't there.
+  /// `waiting`: the times with something that isn't saved yet.
+  init(
+    whose: Result<Data?, Error>, doses: Result<Data?, Error>, waiting: [String], _ here: Here
+  ) {
+    guard case .success(let whose) = whose, case .success(let doses) = doses else {
+      self = .say(.old)
+      return
+    }
     guard let whose = GlanceWhose.read(whose) else {
       self = .say(.signedOut)
       return

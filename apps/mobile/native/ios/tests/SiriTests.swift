@@ -38,7 +38,8 @@ private func start(
   _ times: [(String, Int, Int)], at clock: String, waiting: [String] = [], region: String = "US"
 ) -> SiriStart {
   SiriStart(
-    whose: whose, doses: doses(times), waiting: waiting.map(wall), here(clock, region: region))
+    whose: .success(whose), doses: .success(doses(times)), waiting: waiting.map(wall),
+    here(clock, region: region))
 }
 private func asked(_ start: SiriStart) -> [SiriChoice] {
   guard case .ask(let choices, let whose) = start else { return [] }
@@ -98,15 +99,30 @@ final class WhatSiriSaysWithoutAQuestion: XCTestCase {
 
   func testSignedOutOrTurnedOff() {
     XCTAssertEqual(
-      SiriStart(whose: nil, doses: doses(day), waiting: [], here("13:05")), .say(.signedOut))
+      SiriStart(whose: .success(nil), doses: .success(doses(day)), waiting: [], here("13:05")),
+      .say(.signedOut))
     XCTAssertEqual(
-      SiriStart(whose: Data("{".utf8), doses: nil, waiting: [], here("13:05")), .say(.signedOut))
-    XCTAssertEqual(SiriStart(whose: whose, doses: nil, waiting: [], here("13:05")), .say(.off))
+      SiriStart(whose: .success(Data("{".utf8)), doses: .success(nil), waiting: [], here("13:05")),
+      .say(.signedOut))
+    XCTAssertEqual(
+      SiriStart(whose: .success(whose), doses: .success(nil), waiting: [], here("13:05")),
+      .say(.off))
+  }
+
+  func testAFileThatIsThereAndCantBeReadIsNotTakenForASwitchThatIsOff() {
+    struct Locked: Error {}
+    let some = doses(day)
+    XCTAssertEqual(
+      SiriStart(
+        whose: .success(whose), doses: .failure(Locked()), waiting: [], here("13:05")), .say(.old))
+    XCTAssertEqual(
+      SiriStart(
+        whose: .failure(Locked()), doses: .success(some), waiting: [], here("13:05")), .say(.old))
   }
 
   func testOldOrNotForThemOrNotHere() {
     func says(_ doses: Data, _ here: Here) -> SiriStart {
-      SiriStart(whose: whose, doses: doses, waiting: [], here)
+      SiriStart(whose: .success(whose), doses: .success(doses), waiting: [], here)
     }
     XCTAssertEqual(says(doses(day), here("2027-01-05T00:01")), .say(.old))
     let lisbon = TimeZone(identifier: "Europe/Lisbon")!

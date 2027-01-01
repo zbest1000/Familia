@@ -269,7 +269,7 @@ export const glance = {
   "siri.checkIn.phrase.1": `Start a check-in in ${APP_NAME}`,
   "siri.checkIn.phrase.2": `Check in with ${APP_NAME}`,
   "siri.checkIn.opening": "Opening your check-in.",
-  "siri.card": "Open my emergency card",
+  "siri.card": "Emergency card",
   "siri.card.phrase.1": `Open my emergency card in ${APP_NAME}`,
   "siri.card.phrase.2": `Show my emergency card in ${APP_NAME}`,
   "siri.card.opening": "Opening your emergency card.",
