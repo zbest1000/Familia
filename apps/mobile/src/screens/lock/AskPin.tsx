@@ -1,7 +1,7 @@
 import { t } from "@familia/copy";
 import { Text } from "@familia/ui-mobile";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, AppState } from "react-native";
+import { AccessibilityInfo, AppState, Platform } from "react-native";
 
 import { useTries, waitNow, type PinAnswer } from "../../lib/lock/lock";
 import { PIN_LENGTH } from "../../lib/lock/pin";
@@ -40,8 +40,8 @@ function leftInWords({ count }: Tries): string | null {
 const announce = (...words: (string | null)[]): void =>
   AccessibilityInfo.announceForAccessibility(words.filter(Boolean).join(" "));
 
-/** How long they still have to wait, each second anew. Its end is said once. */
-function useWait(tries: Tries): number {
+/** How long they still have to wait, each second anew. `onOver` comes once at its end. */
+function useWait(tries: Tries, onOver: () => void): number {
   const [, drawAgain] = useState(0);
   const ms = waitNow(tries);
   const isWaiting = ms > 0;
@@ -56,35 +56,81 @@ function useWait(tries: Tries): number {
       front.remove();
     };
   }, [isWaiting]);
+  const now = useRef(onOver);
+  now.current = onOver;
   const before = useRef(false);
   useEffect(() => {
-    if (before.current && !isWaiting) announce(t("en", "phone.lock.wait.over"));
+    if (before.current && !isWaiting) now.current();
     before.current = isWaiting;
   }, [isWaiting]);
   return ms;
 }
 
-/** What they enter. The digits are only in here, and nothing draws them. */
+/** When the app goes to the back: what they typed is not for whoever opens it next. */
+export function useWhenLeft(forget: () => void): void {
+  const now = useRef(forget);
+  now.current = forget;
+  useEffect(() => {
+    const phone = AppState.addEventListener("change", (state) => {
+      if (state === "background") now.current();
+    });
+    return () => phone.remove();
+  }, []);
+}
+
+/** How long the dots say nothing after an answer, in milliseconds. */
+const QUIET_MS = 500;
+
+/** What they enter. The digits are only in here until all are there, and nothing draws them. */
 export function useDigits(onAll: (pin: string) => void, onFirst: () => void) {
   const typed = useRef("");
+  const count = useRef(0);
   const [entered, setEntered] = useState(0);
+  const [isQuiet, setQuiet] = useState(false);
+  useEffect(() => {
+    if (!isQuiet) return undefined;
+    // Before the next digit, or that one would not be said.
+    const timer = setTimeout(() => setQuiet(false), QUIET_MS);
+    return () => clearTimeout(timer);
+  }, [isQuiet]);
   const set = (next: string) => {
     typed.current = next;
+    count.current = next.length;
     setEntered(next.length);
   };
+  const clear = () => {
+    setQuiet(true);
+    set("");
+  };
+  /** They pressed something. An iPhone doesn't say by itself that the dots have changed. */
+  const change = (next: string) => {
+    set(next);
+    // What comes of all of them says more, and both would talk at once.
+    if (Platform.OS === "ios" && next.length < PIN_LENGTH) {
+      announce(t("en", "phone.lock.entered", { count: next.length }));
+    }
+  };
+  useWhenLeft(() => {
+    // All of them are there, and it checks them. Then the answer empties the dots.
+    if (count.current < PIN_LENGTH) clear();
+  });
   return {
-    clear: () => set(""),
+    clear,
     pad: {
       entered,
+      isQuiet,
       onDigit: (digit: string) => {
-        // All of them are there, and it checks them.
-        if (typed.current.length >= PIN_LENGTH) return;
-        if (typed.current === "") onFirst();
-        set(typed.current + digit);
-        if (typed.current.length === PIN_LENGTH) onAll(typed.current);
+        if (count.current >= PIN_LENGTH) return;
+        if (count.current === 0) onFirst();
+        change(typed.current + digit);
+        if (count.current < PIN_LENGTH) return;
+        const all = typed.current;
+        // The dots stay full, and the digits go.
+        typed.current = "";
+        onAll(all);
       },
-      onErase: () => set(typed.current.slice(0, -1)),
-      onEraseAll: () => set(""),
+      onErase: () => change(typed.current.slice(0, -1)),
+      onEraseAll: () => change(""),
     } satisfies Partial<Pad>,
   };
 }
@@ -101,22 +147,29 @@ export function AskPin<Other extends { is: string } = never>({
   ...frame
 }: {
   title: string;
-  /** In the line while there is nothing else to say. */
-  says?: Line | null;
+  /** What they must know first. In the line while there is nothing else to say. */
+  says?: string | null;
   check: (pin: string) => Promise<PinAnswer | Other>;
   /** What it says of an answer that isn't about the PIN. `pin`: only if it was right. */
   onAnswer?: (answer: PinAnswer | Other, pin: string) => string | undefined | void;
   quick?: PadQuick | undefined;
+  card?: ReactNode;
   ways?: ReactNode;
-  /** About how high `ways` are, for the height of the sky. */
+  /** About how high `card` and `ways` are, for the height of the sky. */
   waysHigh?: number;
   isInPages?: boolean;
 }) {
   const { quick, ...around } = frame;
   const tries = useTries();
-  const ms = useWait(tries);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  /** A wait has ended. The line says so until they begin. */
+  const [isOver, setOver] = useState(false);
+  const ms = useWait(tries, () => {
+    setProblem(null);
+    setOver(true);
+    announce(t("en", "phone.lock.wait.over"));
+  });
   const isWrong = problem === t("en", "phone.lock.wrong");
 
   async function onAll(pin: string) {
@@ -140,7 +193,10 @@ export function AskPin<Other extends { is: string } = never>({
   }
   const { clear, pad } = useDigits(
     (pin) => void onAll(pin),
-    () => setProblem(null),
+    () => {
+      setProblem(null);
+      setOver(false);
+    },
   );
 
   // One that runs already when the page comes.
@@ -157,7 +213,18 @@ export function AskPin<Other extends { is: string } = never>({
       ? { text: `${only}${waitInWords(ms)}`, is: "wait" }
       : problem
         ? { text: problem, is: "problem" }
-        : says;
+        : isOver
+          ? { text: t("en", "phone.lock.wait.over") }
+          : says
+            ? { text: says, is: "news" }
+            : null;
+  // It can come while the page is open already, and then only the eyes would notice.
+  const news = line?.is === "news" ? line.text : null;
+  const told = useRef<string | null>(null);
+  useEffect(() => {
+    if (news && news !== told.current) announce(news);
+    told.current = news ?? told.current;
+  }, [news]);
   const left = leftInWords(tries);
   return (
     <LockFrame

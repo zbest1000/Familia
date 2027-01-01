@@ -8,7 +8,12 @@ final class Cover {
   static let shared = Cover()
 
   /// On the lock page there is nothing to hide, and it would flicker behind the question of Face ID.
-  var isNeeded = true
+  /// If it is needed again while the app is not in front, it comes at once: the moment of leaving is over.
+  var isNeeded = true {
+    didSet {
+      if isNeeded, hasBegun, UIApplication.shared.applicationState != .active { putOver() }
+    }
+  }
   private var views: [UIView] = []
   /// Goes up each time that the app leaves, so that an old `lift` never takes away a new cover.
   private var turn = 0
@@ -23,7 +28,11 @@ final class Cover {
 
   @objc private func leaves() {
     turn += 1
-    guard isNeeded, views.isEmpty else { return }
+    if isNeeded { putOver() }
+  }
+
+  private func putOver() {
+    guard views.isEmpty else { return }
     let windows = UIApplication.shared.connectedScenes
       .compactMap { $0 as? UIWindowScene }
       .flatMap(\.windows)

@@ -1,7 +1,18 @@
 import { act, create } from "react-test-renderer";
 import { describe, expect, it } from "vitest";
 
-import { errand, GRACES, isTooLong, onErrand, USUAL_GRACE, useErrand } from "../src/lib/lock/away";
+import {
+  endErrands,
+  errand,
+  ERRAND_MS,
+  GRACES,
+  isTooLong,
+  onErrand,
+  USUAL_GRACE,
+  useErrand,
+} from "../src/lib/lock/away";
+
+import { wait } from "./lock-module";
 
 import type { Grace } from "../src/lib/lock/away";
 
@@ -66,6 +77,28 @@ describe("an errand", () => {
       }),
     ).rejects.toThrow("at once");
     expect(onErrand()).toBe(false);
+  });
+
+  it("ends by itself after five minutes, if its job never does", () => {
+    void errand(() => new Promise(() => {}));
+    wait(ERRAND_MS - 1);
+    expect(onErrand()).toBe(true);
+    wait(1);
+    expect(onErrand()).toBe(false);
+  });
+
+  it("excuses one absence, but a page that says so each one of them", async () => {
+    void errand(() => new Promise(() => {}));
+    expect(onErrand()).toBe(true);
+    endErrands();
+    expect(onErrand()).toBe(false);
+    let page = create(<></>);
+    const Page = () => (useErrand(true), null);
+    await act(async () => void (page = create(<Page />)));
+    wait(ERRAND_MS);
+    endErrands();
+    expect(onErrand()).toBe(true);
+    await act(async () => page.unmount());
   });
 
   it("is on while a page says so, and two don't end each other", async () => {

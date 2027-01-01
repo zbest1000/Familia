@@ -6,6 +6,7 @@ import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as session from "../src/lib/api";
+import * as outbox from "../src/lib/glance/outbox";
 import { useLock } from "../src/lib/lock/lock";
 import { notice } from "../src/lib/notice";
 import { LockGate } from "../src/navigation/LockGate";
@@ -26,8 +27,8 @@ import {
 } from "./helpers";
 import { AuthenticationType, kinds } from "./local-authentication";
 import { startPhone, wait as later } from "./lock-module";
-import { begin, closeApp, end, INSIDE, keepCard, openApp, said } from "./lock-page";
-import { BackHandler } from "./react-native";
+import { begin, closeApp, counted, end, INSIDE, keepCard, openApp, said } from "./lock-page";
+import { BackHandler, Platform } from "./react-native";
 import { changeFaces, faces, kept, keptWith, lock, setItemAsync } from "./secure-store";
 import { enter, keepPin, PIN } from "./unlock";
 
@@ -56,12 +57,12 @@ const passes = async (ms: number) => {
   await goTo("active");
 };
 const isOff = (label: string) => Boolean(button(label).props.disabled);
-const dots = () => {
-  const label = root()
-    .findAll(({ props }) => props.accessibilityLiveRegion === "polite")
-    .map(({ props }) => String(props.accessibilityLabel))[0];
-  return label;
-};
+const theDots = () =>
+  root().findAll(
+    ({ type, props }) =>
+      String(type) === "View" && String(props.accessibilityLabel).endsWith(" of 6 entered"),
+  )[0];
+const dots = () => theDots()?.props.accessibilityLabel as string | undefined;
 /** A PIN with the quick way, as it was turned on before. */
 const withQuick = async () => {
   const sha = await crypto.digestStringAsync(crypto.CryptoDigestAlgorithm.SHA256, SECRET);
@@ -148,6 +149,18 @@ describe("enter your PIN", () => {
     const isInScroll = (label: string) =>
       (scrolls?.findAll((node) => node === button(label)) ?? []).length > 0;
     for (const digit of PIN) expect(isInScroll(digit)).toBe(false);
+    // Nothing else tells someone that there is more below: see what fades out above the dots.
+    const size = (height: number, contentHeight: number, y = 0) => {
+      act(() => {
+        scrolls?.props.onLayout({ nativeEvent: { layout: { height } } });
+        scrolls?.props.onContentSizeChange(0, contentHeight);
+        scrolls?.props.onScroll({ nativeEvent: { contentOffset: { y } } });
+      });
+      return root().findAllByProps({ testID: "more" }).length > 0;
+    };
+    expect(size(150, 300)).toBe(true);
+    expect(size(150, 300, 150)).toBe(false);
+    expect(size(300, 300)).toBe(false);
     expect(isInScroll(FORGOT)).toBe(true);
     await enter(root());
     expect(words()).toContain(INSIDE);
@@ -163,6 +176,83 @@ describe("enter your PIN", () => {
     expect(words()).toContain(ASKS);
     await enter(root());
     expect(words()).toContain(INSIDE);
+  });
+});
+
+describe("how many digits there are", () => {
+  afterEach(() => void (Platform.OS = "ios"));
+
+  it("an iPhone is told with each press, as it notices no change by itself", async () => {
+    await openApp();
+    await press("4");
+    await press("0");
+    await press(t("en", "phone.lock.erase"));
+    expect(counted).toEqual(["1 of 6 entered", "2 of 6 entered", "1 of 6 entered"]);
+    await act(async () => button(t("en", "phone.lock.erase")).props.onLongPress());
+    expect(counted.at(-1)).toBe("0 of 6 entered");
+    counted.length = 0;
+    await enter(root(), WRONG);
+    // Not the last one, and not that they are empty again: then it says what was wrong.
+    expect(counted).toHaveLength(5);
+    expect(said).toEqual([t("en", "phone.lock.wrong")]);
+  });
+
+  it("Android says it by itself, but not over what was wrong", async () => {
+    Platform.OS = "android";
+    await openApp();
+    await press("4");
+    expect(counted).toEqual([]);
+    expect(theDots()?.props.accessibilityLiveRegion).toBe("polite");
+    await press(t("en", "phone.lock.erase"));
+    await enter(root(), WRONG);
+    expect(dots()).toBe("0 of 6 entered");
+    expect(theDots()?.props.accessibilityLiveRegion).toBe("none");
+    expect(said).toEqual([t("en", "phone.lock.wrong")]);
+    await vi.waitFor(() => expect(theDots()?.props.accessibilityLiveRegion).toBe("polite"));
+  });
+
+  it("what they typed is gone when they come back, whoever that is", async () => {
+    await openApp();
+    for (const digit of PIN.slice(0, 5)) await press(digit);
+    await goTo("background");
+    await goTo("active");
+    expect(dots()).toBe("0 of 6 entered");
+    await press(PIN.charAt(5));
+    expect(dots()).toBe("1 of 6 entered");
+    expect(words()).not.toContain(INSIDE);
+    // Something of the phone over the app is no reason.
+    await goTo("inactive");
+    await goTo("active");
+    expect(dots()).toBe("1 of 6 entered");
+  });
+});
+
+describe("with the largest text", () => {
+  const isInScroll = (label: string) => {
+    const [scrolls] = root().findAll(({ type }) => String(type) === "ScrollView");
+    return (scrolls?.findAll((node) => node === button(label)) ?? []).length > 0;
+  };
+  const isBefore = (one: string, other: string) => {
+    const all = root().findAll(({ type }) => String(type) === "Pressable");
+    return all.indexOf(button(one)) < all.indexOf(button(other));
+  };
+  beforeEach(() => setPhone({ fontScale: 2, width: 360, height: 640 }));
+
+  it("the emergency card is in sight, above everything", async () => {
+    keepCard();
+    await openApp();
+    expect(isInScroll(t("en", "phone.home.emergency"))).toBe(false);
+    expect(isBefore(t("en", "phone.home.emergency"), "1")).toBe(true);
+    await press(t("en", "phone.home.emergency"));
+    expect(words()).toContain(t("en", "phone.card.isCopy"));
+  });
+
+  it("the name of the app makes room for what went wrong", async () => {
+    await openApp();
+    expect(words().split("\n")).toContain("FAMILIA");
+    await wrong(1);
+    expect(words()).toContain(t("en", "phone.lock.wrong"));
+    expect(words().split("\n")).not.toContain("FAMILIA");
   });
 });
 
@@ -193,6 +283,12 @@ describe("wrong", () => {
     await passes(1_000);
     expect(said).toEqual([t("en", "phone.lock.wait.over")]);
     expect(isOff("1")).toBe(false);
+    // Also for the eyes, and not that it was wrong: that was long ago.
+    expect(words()).toContain(t("en", "phone.lock.wait.over"));
+    expect(words()).not.toContain("That's not your PIN");
+    await press("1");
+    expect(words()).not.toContain(t("en", "phone.lock.wait.over"));
+    await press(t("en", "phone.lock.erase"));
     await enter(root());
     expect(words()).toContain(INSIDE);
   });
@@ -327,7 +423,9 @@ describe("the quick way", () => {
     kinds.list = [kind];
     changeFaces();
     await openApp();
-    expect(words()).toContain(t("en", `phone.lock.changed.${name}`));
+    const changed = t("en", `phone.lock.changed.${name}`);
+    expect(words()).toContain(changed);
+    expect(said.filter((one) => one === changed)).toHaveLength(1);
     expect(() => button(t("en", `phone.lock.use.${name}`))).toThrow();
     expect(kept.get("familia.lock.pin")).toContain('"quick":null');
     await enter(root());
@@ -369,6 +467,29 @@ describe("ways on", () => {
     await vi.waitFor(() => expect(kept.has("familia.accessToken")).toBe(false));
     expect([...kept.keys()].filter((key) => key.startsWith("familia.lock"))).toEqual([]);
     expect(words()).not.toContain(INSIDE);
+  });
+
+  it("says what goes, and not what waits, as anybody can press it here", async () => {
+    keepCard();
+    const left = { waiting: 3, isUnread: true, mayBeOnWatch: false };
+    vi.spyOn(outbox, "leftToSend").mockResolvedValue(left);
+    await openApp();
+    await press(FORGOT);
+    await vi.waitFor(() => expect(words()).toContain(t("en", "phone.lock.forgot.unsaved")));
+    expect(words()).toContain("You need a connection and your email for that.");
+    expect(words()).toContain(t("en", "phone.lock.forgot.card"));
+    expect(words()).toContain(t("en", "phone.lock.forgot.typed"));
+    expect(words()).not.toMatch(/dose|medic/i);
+  });
+
+  it("without a kept card it says nothing about one", async () => {
+    const left = { waiting: 0, isUnread: true, mayBeOnWatch: false };
+    vi.spyOn(outbox, "leftToSend").mockResolvedValue(left);
+    await openApp();
+    await press(FORGOT);
+    await vi.waitFor(() => expect(words()).toContain(t("en", "phone.lock.forgot.typed")));
+    expect(words()).not.toContain(t("en", "phone.lock.forgot.card"));
+    expect(words()).not.toContain(t("en", "phone.lock.forgot.unsaved"));
   });
 
   it("the emergency card stands first, and only with a kept copy", async () => {

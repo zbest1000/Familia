@@ -5,6 +5,7 @@ import { AccessibilityInfo, BackHandler, Linking, Share, StyleSheet } from "reac
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { onErrand } from "../src/lib/lock/away";
 import { readCardCopy, removeCardCopy, writeCardCopy } from "../src/lib/me/card-copy";
 import { followCard, KeepsCardCopy, takeTurn } from "../src/lib/me/follow-card";
 import { notice } from "../src/lib/notice";
@@ -983,12 +984,18 @@ describe("the code", () => {
   });
 
   it("is made, shown once and sent, and turned off", async () => {
-    const shared = vi.spyOn(Share, "share");
+    // They choose someone in another app. The lock may not take the link away meanwhile.
+    const shared = vi.spyOn(Share, "share").mockImplementation(async () => {
+      expect(onErrand()).toBe(true);
+      return { action: "sharedAction" };
+    });
     await show(<EmergencyCodeScreen />, DETAILS);
     await press("Turn the code on");
     expect(words()).toContain(url);
     await press("Send or save the link");
     expect(shared).toHaveBeenCalledWith({ message: url });
+    expect(words()).not.toContain(t("en", "phone.card.shareFailed"));
+    expect(onErrand()).toBe(false);
     // It can't be shown again.
     await show(<EmergencyCodeScreen />, DETAILS);
     expect(words()).not.toContain(url);

@@ -12,6 +12,8 @@ import type { ReactNode } from "react";
 export type PadQuick = { label: string; icon: string; onPress: () => void };
 export type Pad = {
   entered: number;
+  /** For `Dots`. */
+  isQuiet: boolean;
   onDigit: (digit: string) => void;
   onErase: () => void;
   onEraseAll: () => void;
@@ -43,7 +45,7 @@ export function PinPad({
   isOff,
   isBusy,
   quick,
-}: Omit<Pad, "entered">) {
+}: Omit<Pad, "entered" | "isQuiet">) {
   const digit = (name: string) => (
     <Key key={name} name={name} isOff={isOff} isBusy={isBusy} onPress={() => onDigit(name)}>
       <Text

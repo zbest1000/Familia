@@ -12,7 +12,7 @@ import { atSignOut } from "../at-sign-out";
 import { oneByOne } from "../in-parts";
 import { notice } from "../notice";
 
-import { isTooLong, onErrand, USUAL_GRACE, type Grace } from "./away";
+import { endErrands, isTooLong, onErrand, USUAL_GRACE, type Grace } from "./away";
 import { isSamePin, makeHash, tuneCost } from "./hash";
 import * as Kept from "./kept";
 import { NO_TRIES, type KeptPin } from "./kept";
@@ -57,6 +57,8 @@ let tries = NO_TRIES;
 let grace: Grace = 0;
 /** When the app went to the back, if it is there, and whether it had sent them away itself. */
 let left: { at: Moment | null; isErrand: boolean } | null = null;
+/** The PIN or the face was right, but the app is not in front. It opens when they are back in time. */
+let isRight = false;
 
 const hearing = new Set<() => void>();
 const inTurn = oneByOne();
@@ -65,8 +67,14 @@ const tell = (): void => hearing.forEach((heard) => heard());
 function show(next: LockView): void {
   // Before the pages are there, so that the app can't leave without its cover.
   if (next.is === "open" || next.is === "none") setNeeded(true);
+  isRight = false;
   view = next;
   tell();
+}
+/** No page is made while the app is at the back or on its way there: nothing may cover it by then. */
+function open(): void {
+  if (!left && AppState.currentState === "active") show({ is: "open" });
+  else isRight = true;
 }
 const showLocked = (quickChanged = false): void =>
   show({ is: "locked", quick: isQuick, quickChanged, tries });
@@ -205,7 +213,7 @@ export function tryPin(pin: string): Promise<PinAnswer> {
     if (view.is !== "locked") return CANT_CHECK;
     const checked = await check(pin);
     if (checked.is !== "right") return checked;
-    show({ is: "open" });
+    open();
     return RIGHT;
   }).finally(() => (trying = null));
   return trying;
@@ -294,7 +302,7 @@ export async function tryQuick(): Promise<QuickAnswer> {
     await Kept.removeTries();
     if (!isStill(person) || view.is !== "locked") return "no";
     tries = NO_TRIES;
-    show({ is: "open" });
+    open();
     return "yes";
   }).catch(() => "no");
 }
@@ -326,12 +334,20 @@ export async function turnQuick(
 
 // ---- Being away ----
 
-/** Counts at once. Fails if it can't be kept, and then the one from before stays. */
-export const setGrace = (next: Grace): Promise<void> =>
+/**
+ * Counts at once. A longer time needs the PIN, as it makes the lock weaker. Fails if it can't be kept,
+ * and then the one from before stays.
+ */
+export const setGrace = (next: Grace, pin = ""): Promise<PinAnswer> =>
   inTurn(async () => {
+    if (next > grace) {
+      const checked = await check(pin);
+      if (checked.is !== "right") return checked;
+    }
     await Kept.writeGrace(next);
     grace = next;
     tell();
+    return RIGHT;
   });
 
 function lockNow(): void {
@@ -348,12 +364,33 @@ function leaves(): void {
   if (!canCover) lockNow();
 }
 
+const isAwayTooLong = ({ at, isErrand }: NonNullable<typeof left>): boolean =>
+  isTooLong(at, now(), grace, isErrand || onErrand());
+
 function comesBack(): void {
-  // Something of the phone was only drawn over it.
-  if (!left) return;
-  const { at, isErrand } = left;
+  // Without it, something of the phone was only drawn over the app.
+  const away = left;
   left = null;
-  if (isTooLong(at, now(), grace, isErrand || onErrand())) lockNow();
+  const isLong = away !== null && isAwayTooLong(away);
+  if (away) endErrands();
+  if (isLong) {
+    isRight = false;
+    lockNow();
+  } else if (isRight && view.is === "locked" && isStill(owner)) show({ is: "open" });
+}
+
+let isHearing = false;
+/**
+ * Once, for as long as the app runs, and not for as long as its window is there: Android can make the
+ * window anew, such as for another size of the text, and the phone may say "active" in between.
+ */
+function hearPhone(): void {
+  if (isHearing) return;
+  isHearing = true;
+  AppState.addEventListener("change", (state) => {
+    if (state === "background") leaves();
+    if (state === "active") comesBack();
+  });
 }
 
 /** Hears the phone, decides, and lifts the cover. Once, in `RootNavigator`, signed in or not. */
@@ -361,14 +398,14 @@ export function useLockWatch(): void {
   const shown = useLock();
   const [fronts, setFronts] = useState(0);
   useEffect(() => {
+    hearPhone();
+    // A new window, and nobody has decided yet. `RootNavigator` has made no page by now.
+    if (left && isAwayTooLong(left)) lockNow();
     const stopAuth = onAuthChange(() => {
       if (owner !== null && owner !== getUserId()) reset();
     });
     const phone = AppState.addEventListener("change", (state) => {
-      if (state === "background") leaves();
-      if (state !== "active") return;
-      comesBack();
-      setFronts((count) => count + 1);
+      if (state === "active") setFronts((count) => count + 1);
     });
     return () => {
       stopAuth();

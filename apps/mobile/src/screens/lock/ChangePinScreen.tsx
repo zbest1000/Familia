@@ -5,7 +5,7 @@ import { changePin, confirmPin } from "../../lib/lock/lock";
 import { sayNext } from "../../lib/say-next";
 import { useGo } from "../../navigation/go";
 
-import { AskPin } from "./AskPin";
+import { AskPin, useWhenLeft } from "./AskPin";
 import { ChoosePin } from "./ChoosePin";
 import { ForgotPin } from "./ForgotPin";
 
@@ -15,6 +15,13 @@ export function ChangePinScreen() {
   /** Goes with this page. `changePin` checks it once more. */
   const old = useRef("");
   const [isKnown, setKnown] = useState(false);
+  const isKeeping = useRef(false);
+  // Or whoever has the phone next could choose a new one.
+  useWhenLeft(() => {
+    if (isKeeping.current) return;
+    old.current = "";
+    setKnown(false);
+  });
 
   if (!isKnown) {
     return (
@@ -27,7 +34,7 @@ export function ChangePinScreen() {
           old.current = pin;
           setKnown(true);
         }}
-        ways={<ForgotPin />}
+        ways={<ForgotPin isInPages />}
       />
     );
   }
@@ -37,7 +44,8 @@ export function ChangePinScreen() {
       title={t("en", "phone.lock.change.new")}
       refuses={(pin) => (pin === old.current ? t("en", "phone.lock.change.same") : null)}
       keep={async (pin) => {
-        const { is } = await changePin(old.current, pin);
+        isKeeping.current = true;
+        const { is } = await changePin(old.current, pin).finally(() => (isKeeping.current = false));
         if (is !== "right") throw new Error("the PIN is still the old one");
         sayNext(t("en", "phone.lock.change.done"));
         go.back();

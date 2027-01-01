@@ -1865,6 +1865,9 @@ export const en = {
   "form.unsure":
     "We don't know if this was saved. What you typed is still here. Save it again to be sure.",
   "form.saving": "Saving…",
+  "form.savedMeanwhile": "It's saved",
+  "form.savedMeanwhile.about":
+    "What you sent before is saved now. You don't need to enter it again.",
   "form.changedElsewhere":
     "This record was changed somewhere else while you had it open. Nothing is saved yet. Your changes are still here, and the rest now shows what it says there. Look at it again, then save.",
   "form.clash":

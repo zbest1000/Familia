@@ -7,10 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MakePinScreen } from "../src/screens/lock/MakePinScreen";
 
-import { button, press, pressablesWithoutNameOrRoom, root, words } from "./helpers";
+import { button, goTo, press, pressablesWithoutNameOrRoom, root, words } from "./helpers";
 import { AuthenticationType, kinds } from "./local-authentication";
 import { begin, end, keepCard, openApp, said } from "./lock-page";
-import { BackHandler, Platform } from "./react-native";
+import { AccessibilityInfo, BackHandler, Platform } from "./react-native";
 import { faces, kept, setItemAsync } from "./secure-store";
 import { enter, PIN } from "./unlock";
 
@@ -103,6 +103,62 @@ describe("two steps", () => {
     } else await press(t("en", "phone.lock.startAgain"));
     expect(words()).toContain(MAKE);
     expect(words()).not.toContain(t("en", "phone.lock.different"));
+  });
+
+  it("begins anew without a word if they left in between", async () => {
+    await open();
+    await enter(root());
+    await goTo("background");
+    await goTo("active");
+    expect(words()).toContain(MAKE);
+    expect(words()).not.toContain(t("en", "phone.lock.different"));
+    await twice();
+    expect(kept.has("familia.lock.pin")).toBe(true);
+  });
+
+  it("but not while it keeps it", async () => {
+    await open();
+    await enter(root());
+    let goOn: (() => void) | undefined;
+    setItemAsync.mockImplementationOnce(async (key, value) => {
+      await new Promise<void>((resolve) => (goOn = resolve));
+      kept.set(key, value);
+    });
+    for (const digit of PIN) await press(digit);
+    await vi.waitFor(() => expect(goOn).toBeDefined());
+    await goTo("background");
+    await goTo("active");
+    expect(words()).toContain(t("en", "phone.lock.saving"));
+    await act(async () => goOn?.());
+    await vi.waitFor(() => expect(kept.has("familia.lock.pin")).toBe(true));
+  });
+
+  it("a kept card opens from both steps, as help can't wait for a good PIN", async () => {
+    keepCard();
+    await open();
+    const CARD = t("en", "phone.home.emergency");
+    await press(CARD);
+    expect(words()).toContain(t("en", "phone.card.isCopy"));
+    await press(t("en", "phone.card.close"));
+    await enter(root());
+    expect(words()).toContain(AGAIN);
+    await press(CARD);
+    expect(words()).toContain(t("en", "phone.card.isCopy"));
+  });
+
+  it("without one there is no word about it", async () => {
+    await open();
+    expect(() => button(t("en", "phone.home.emergency"))).toThrow();
+  });
+
+  it("a screen reader goes on from the title of each step", async () => {
+    const reads = vi.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+    await open();
+    await vi.waitFor(() => expect(reads).toHaveBeenCalled());
+    reads.mockClear();
+    await enter(root());
+    await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(1));
+    expect(reads.mock.calls[0]?.[1]).toBe("focus");
   });
 
   it("says if the phone couldn't keep it, and lets nobody in", async () => {

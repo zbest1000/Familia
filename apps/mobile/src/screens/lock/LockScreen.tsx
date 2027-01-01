@@ -1,21 +1,21 @@
 import { t } from "@familia/copy";
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { AppState, Platform } from "react-native";
 
 import { setNeeded } from "../../../modules/lock";
 import { getUserId } from "../../lib/api";
 import { readLock, tryPin, tryQuick, type LockView } from "../../lib/lock/lock";
-import { Button, Foot, ICONS } from "../../ui";
-import { OpensCopy, useKeptCard, useOpenCard } from "../me/KeptCard";
+import { Button, Foot } from "../../ui";
+import { OpensCopy } from "../me/KeptCard";
 
 import { AskPin } from "./AskPin";
+import { CARD_HIGH, useCardButton } from "./card-button";
 import { ForgotPin } from "./ForgotPin";
 import { LockFrame } from "./LockFrame";
 import { iconOfQuick, useQuickName, wordsOfQuick } from "./quick-words";
 
-/** How high the two ways on are below the pad, with what is between them. */
+/** How high the way on is below the pad, if it is the only one. */
 const FORGOT_HIGH = 48;
-const CARD_HIGH = 56;
 
 /**
  * The phone asks by itself once each time that the app comes to the front. Its own question can look
@@ -63,7 +63,7 @@ export function LockScreen({ view }: { view: Extract<LockView, { is: "locked" }>
     <>
       <AskPin
         title={t("en", "phone.lock.title")}
-        says={view.quickChanged ? { text: t("en", `phone.lock.changed.${changed}`) } : null}
+        says={view.quickChanged ? t("en", `phone.lock.changed.${changed}`) : null}
         check={tryPin}
         quick={
           view.quick && name
@@ -71,12 +71,8 @@ export function LockScreen({ view }: { view: Extract<LockView, { is: "locked" }>
             : undefined
         }
         waysHigh={FORGOT_HIGH + (card ? CARD_HIGH : 0)}
-        ways={
-          <>
-            {card}
-            <ForgotPin />
-          </>
-        }
+        card={card}
+        ways={<ForgotPin />}
       />
       <OpensCopy />
     </>
@@ -95,12 +91,8 @@ export function CantReadScreen() {
       <LockFrame
         title={t("en", "phone.lock.cantRead")}
         line={{ text: t("en", "phone.lock.cantRead.about") }}
-        ways={
-          <>
-            {card}
-            <ForgotPin />
-          </>
-        }
+        card={card}
+        ways={<ForgotPin />}
         foot={
           <Foot isPlain>
             <Button label={t("en", "page.tryAgain")} onPress={again} />
@@ -109,22 +101,5 @@ export function CantReadScreen() {
       />
       <OpensCopy />
     </>
-  );
-}
-
-/** Help comes before everything else. Without a copy there is nothing, also no word about it. */
-function useCardButton(): ReactNode {
-  const copy = useKeptCard();
-  const { open } = useOpenCard();
-  if (!copy) return null;
-  return (
-    <Button
-      look="second"
-      compact
-      icon={ICONS.emergency}
-      label={t("en", "phone.home.emergency")}
-      onPress={() => open(copy)}
-      style={{ alignSelf: "center" }}
-    />
   );
 }

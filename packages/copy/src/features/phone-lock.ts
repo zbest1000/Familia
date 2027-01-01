@@ -7,11 +7,11 @@ import { APP_NAME } from "../app-name.js";
 export const phoneLock = {
   // Make a PIN, right after signing in
   "phone.lock.make": "Make a PIN",
-  "phone.lock.make.about": `You'll enter it each time you open ${APP_NAME}.`,
+  "phone.lock.make.about": `You'll use it to open ${APP_NAME}.`,
   "phone.lock.make.hint": "Six digits. Don't use your birthday.",
   "phone.lock.again": "Enter it once more",
   "phone.lock.startAgain": "Start again",
-  "phone.lock.different": "Those two were different. Start again.",
+  "phone.lock.different": "Those two were different. Choose a PIN again.",
   "phone.lock.saving": "Saving your PIN…",
   "phone.lock.notKept": "This phone couldn't keep your PIN. Try again.",
   "phone.lock.weak.same": "Too easy to guess: all the same digit.",
@@ -59,7 +59,12 @@ export const phoneLock = {
   "phone.lock.forgot": "Forgot your PIN?",
   "phone.lock.forgot.title": "Sign out and start again?",
   "phone.lock.forgot.about":
-    "We can't show you your PIN. Sign out here, sign in with a code from your email, and make a new one. Your records are safe. What you typed and didn't save is lost.",
+    "We can't show you your PIN. Sign out here, sign in with a code from your email, and make a new one. You need a connection and your email for that. Your records are safe.",
+  "phone.lock.forgot.card":
+    "The copy of your emergency card on this phone goes too. You can keep one again after signing in.",
+  "phone.lock.forgot.typed": "What you typed and didn't save is lost.",
+  // In front of the PIN: how much waits, and that it is about doses, is nobody else's business
+  "phone.lock.forgot.unsaved": "Something may not be saved yet. If you sign out now, it is lost.",
   "phone.lock.forgot.no": "Keep trying",
   "phone.lock.out": "You're signed out on this phone",
   "phone.lock.out.tries":

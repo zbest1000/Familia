@@ -76,7 +76,10 @@ export function OpeningTheApp() {
           value={grace}
           choices={GRACES.map((value) => ({ value, label: nameOf(value) }))}
           onChange={(next) => {
-            if (next !== undefined && next !== grace) void change("grace", () => setGrace(next));
+            if (next === undefined || next === grace) return;
+            // That page asks for the PIN first.
+            if (next > grace) go.to("AskLater", { grace: next });
+            else void change("grace", async () => void (await setGrace(next)));
           }}
         />
       </View>

@@ -54,11 +54,13 @@ export const keepCard = (): void => {
 
 /** What a screen reader was told, in order. */
 export const said: string[] = [];
+/** An iPhone is told how many digits there are. They are apart, as they come with each press. */
+export const counted: string[] = [];
 
 /** Ada is signed in, and has a PIN. */
 export async function begin(): Promise<void> {
   vi.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation((text: string) => {
-    said.push(text);
+    (text.endsWith(" of 6 entered") ? counted : said).push(text);
   });
   vi.stubGlobal("fetch", async () => {
     throw new TypeError("Network request failed");
@@ -72,6 +74,7 @@ export async function begin(): Promise<void> {
   await setSession({ userId: "ada", accessToken: "secret-token", refreshToken: "secret-refresh" });
   keepPin(kept);
   said.length = 0;
+  counted.length = 0;
 }
 export async function end(): Promise<void> {
   await close();

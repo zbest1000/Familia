@@ -32,5 +32,7 @@ export function draftsInMemory(userId: string): DraftBox {
 
 export function forgetInMemory(): void {
   page = undefined;
+  // Also for what still holds it, such as a save whose answer comes only after they signed out.
+  if (typed) typed.box.all = new Map();
   typed = undefined;
 }

@@ -12,6 +12,7 @@ import { turnSwitch } from "../src/lib/glance/keep";
 import { ownerOf } from "../src/lib/glance/whose";
 import { draftsInMemory, forgetInMemory } from "../src/lib/in-memory";
 import { forgetLock } from "../src/lib/lock/lock";
+import { removeCardCopy } from "../src/lib/me/card-copy";
 import { notice } from "../src/lib/notice";
 import { RootNavigator } from "../src/navigation/RootNavigator";
 import { KeptCardScreen } from "../src/screens/me/KeptCard";
@@ -365,6 +366,42 @@ describe("what was pressed outside", () => {
     expect(page()).toBe(t("en", "reminders.title"));
   });
 
+  it("but never for whoever signs in next", async () => {
+    reminders.tap("own@2026-03-02T08:00", { at: "", zone: "UTC", local: "2026-03-02T08:00" });
+    await open();
+    expect(words()).toContain(ASKS);
+    await act(async () => void (await signOut()));
+    await settle();
+    await act(() => signIn("bob"));
+    await settle();
+    await unlock(root());
+    await settle();
+    expect(made.pages).toBeGreaterThan(0);
+    expect(page()).not.toBe(t("en", "reminders.title"));
+  });
+
+  it("the cover is needed over the open card, and not over the lock page again", async () => {
+    keepCard();
+    await open();
+    expect(cover.isNeeded).toBe(false);
+    await press(CARD);
+    expect(cover.isNeeded).toBe(true);
+    await press(t("en", "phone.card.close"));
+    expect(cover.isNeeded).toBe(false);
+  });
+
+  it("the button is gone as soon as the copy is removed", async () => {
+    keepCard();
+    await open();
+    expect(button(CARD)).toBeTruthy();
+    await unlock(root());
+    // As "Remove it from this phone" does.
+    await act(() => removeCardCopy());
+    await awayForLong();
+    expect(words()).toContain(ASKS);
+    expect(() => button(CARD)).toThrow();
+  });
+
   it("the kept card opens without the PIN, and leads back to the lock", async () => {
     keepCard();
     await open();
@@ -443,9 +480,28 @@ describe("while it is locked", () => {
     expect(words()).toContain(ASKS);
     await act(async () => answer());
     await settle();
+    // The lock page says nothing of it.
+    expect(words()).not.toContain(t("en", "form.savedMeanwhile"));
     await unlock(root());
     await settle();
     expect(sent).toHaveLength(1);
+    // The form is empty now, and they would enter it again.
+    expect(words()).toContain(t("en", "form.savedMeanwhile"));
+    expect(words()).toContain(t("en", "form.savedMeanwhile.about"));
+  });
+
+  it("nobody who comes after them hears of their save", async () => {
+    await open();
+    await unlock(root());
+    await from("familia://check-in");
+    await act(async () => button("Headache").props.onPress());
+    let answer = () => {};
+    slow = new Promise((resolve) => (answer = resolve));
+    await press(t("en", "journal.save"));
+    await act(async () => void (await signOut()));
+    await act(async () => answer());
+    await settle();
+    expect(notice.now()).toBeNull();
   });
 
   it("a notice waits until it is open", async () => {
@@ -467,6 +523,32 @@ describe("while it is locked", () => {
     expect([...kept.keys()].filter((key) => key.startsWith("familia.lock"))).toEqual([]);
     expect(made.pages).toBe(0);
   });
+});
+
+it("the tenth wrong PIN leaves nothing behind: no widget, no watch, no reminder, no draft", async () => {
+  await turnSwitch("nextDose", true);
+  await turnSwitch("siri", true);
+  await open();
+  await until(() => expect(phone.files.has("glance")).toBe(true));
+  reminders.tap("own@2026-03-02T08:00", { at: "", zone: "UTC", local: "2026-03-02T08:00" });
+  reminders.scheduled.set("own@2027-03-02T08:00", {} as never);
+  draftsInMemory("ada").all = new Map([["note", { values: "Something they typed" }]]);
+  for (let time = 0; time < 10; time++) {
+    await enter(root(), "582904");
+    later(3_600_000);
+    await goTo("inactive");
+    await goTo("active");
+  }
+  await until(() => expect(notice.now()?.text).toBe(t("en", "phone.lock.out.tries")));
+  await settle();
+  // Random numbers of this phone, which say nothing of anybody.
+  const ofPhone = ["familia.deviceId", "familia.glance.salt"];
+  expect([...kept.keys()].filter((key) => !ofPhone.includes(key))).toEqual([]);
+  expect(phone.files.has("glance")).toBe(false);
+  expect(reminders.scheduled.size).toBe(0);
+  expect(reminders.tapped).toBeNull();
+  expect(draftsInMemory("ada").all.size).toBe(0);
+  expect(made.pages).toBe(0);
 });
 
 describe("the quick way, in the whole app", () => {

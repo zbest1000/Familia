@@ -165,6 +165,38 @@ describe("when it asks again", () => {
   });
 });
 
+describe("a longer time until it asks", () => {
+  const FIVE = t("en", "phone.lock.me.grace.five");
+
+  it("needs the PIN, as it makes the lock weaker", async () => {
+    await openPage();
+    await choose(FIVE);
+    expect(words()).toContain(ASKS);
+    await enter(root(), NEW);
+    expect(words()).toContain(t("en", "phone.lock.wrong"));
+    expect(kept.get("familia.lock.grace")).not.toBe("300000");
+    await enter(root());
+    await settle();
+    expect(words()).toContain(TITLE);
+    expect(isChosen(FIVE)).toBe(true);
+    await awayFor(299_999);
+    expect(words()).toContain(TITLE);
+  });
+
+  it("stays as it was if the phone can't keep it, and says so", async () => {
+    await openPage();
+    await choose(FIVE);
+    setItemAsync.mockImplementation(async (key, value) => {
+      if (key === "familia.lock.grace") throw new Error("the phone is full");
+      kept.set(key, value);
+    });
+    await enter(root());
+    setItemAsync.mockReset();
+    expect(words()).toContain(FAILED);
+    expect(kept.get("familia.lock.grace")).not.toBe("300000");
+  });
+});
+
 describe("the quick way", () => {
   it("needs the PIN to go on, and nothing to go off", async () => {
     await openPage();
@@ -229,13 +261,25 @@ describe("changing the PIN", () => {
     await press(CHANGE);
     const room = () =>
       StyleSheet.flatten(root().findByProps({ testID: "below-keys" }).props.style).minHeight;
-    expect(room()).toBe(48);
+    expect(room()).toBe(56);
     await enter(root());
     expect(words()).toContain(t("en", "phone.lock.change.new"));
-    expect(room()).toBe(48);
+    expect(room()).toBe(56);
     await enter(root(), NEW);
     expect(words()).toContain(t("en", "phone.lock.startAgain"));
-    expect(room()).toBe(48);
+    expect(room()).toBe(56);
+  });
+
+  it("asks for the old one again if they left in between", async () => {
+    await openPage();
+    await press(CHANGE);
+    await enter(root());
+    expect(words()).toContain(t("en", "phone.lock.change.new"));
+    await goTo("background");
+    await goTo("active");
+    expect(words()).not.toContain(t("en", "phone.lock.change.new"));
+    await enter(root(), NEW);
+    expect(words()).toContain(t("en", "phone.lock.wrong"));
   });
 
   it("keeps the old one if the new one can't be kept", async () => {
@@ -319,7 +363,7 @@ describe("errands", () => {
     expect(words()).toContain(ASKS);
   });
 
-  it("sharing the codes, and the link of the card", async () => {
+  it("sharing the codes of the second step", async () => {
     const share = vi.spyOn(Share, "share").mockImplementation(async () => {
       during.look();
       return { action: "sharedAction" };

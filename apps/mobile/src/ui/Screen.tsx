@@ -109,6 +109,10 @@ type Props = {
   pinned?: ReactNode;
   /** How far it has moved up. */
   onScroll?: (scrolled: number) => void;
+  /** What is on it belongs to the foot, so the end of it stands right above that. */
+  endsAtFoot?: boolean;
+  /** Whether something of it is below what is in sight. */
+  onMore?: (isMore: boolean) => void;
   children: ReactNode;
 };
 
@@ -139,6 +143,8 @@ export function Screen({
   clockGround,
   pinned,
   onScroll,
+  endsAtFoot = false,
+  onMore,
   children,
 }: Props) {
   const frame = useRef<View>(null);
@@ -176,7 +182,13 @@ export function Screen({
     paddingLeft: insets.left,
     paddingRight: insets.right,
   };
-  const paddingBottom = roomBelow(is, hasFoot, insets.bottom, around.roomBelow);
+  const paddingBottom = endsAtFoot ? 0 : roomBelow(is, hasFoot, insets.bottom, around.roomBelow);
+  const size = useRef({ seen: 0, all: 0, moved: 0 });
+  const measured = (some: Partial<typeof size.current>) => {
+    const { seen, all, moved } = Object.assign(size.current, some);
+    // Nothing is in the padding at its end.
+    onMore?.(seen > 0 && all - paddingBottom - space.s4 - moved - seen > 1);
+  };
 
   // The keyboard is measured from the top of the phone, but the frame from the bar above it.
   const measure = () => frame.current?.measureInWindow((_x, y) => setAbove(Math.max(0, y || 0)));
@@ -199,13 +211,20 @@ export function Screen({
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
             contentContainerStyle={[styles.content, { paddingBottom }]}
-            onLayout={({ nativeEvent }) => page.onSeen(nativeEvent.layout.height)}
-            onContentSizeChange={page.onGrown}
+            onLayout={({ nativeEvent }) => {
+              page.onSeen(nativeEvent.layout.height);
+              measured({ seen: nativeEvent.layout.height });
+            }}
+            onContentSizeChange={(_width, height) => {
+              page.onGrown();
+              measured({ all: height });
+            }}
             onScrollBeginDrag={page.onTheirs}
             onScroll={({ nativeEvent }) => {
               page.onMoved(nativeEvent.contentOffset.y);
               watch.onScroll(nativeEvent.contentOffset.y);
               onScroll?.(nativeEvent.contentOffset.y);
+              measured({ moved: nativeEvent.contentOffset.y });
             }}
             scrollEventThrottle={16}
             {...(refresh && { refreshControl: <Pull refresh={refresh} /> })}

@@ -7,9 +7,9 @@ import { AccessibilityInfo, StyleSheet, View, type Text as RNText } from "react-
 import { makePin, turnQuick } from "../../lib/lock/lock";
 import { canQuick, type QuickName } from "../../lib/lock/quick";
 import { Button, Foot, Icon, Problem, readFrom, Screen } from "../../ui";
-import { useKeptCard } from "../me/KeptCard";
 import { SignOutButton } from "../SignOutButton";
 
+import { CARD_HIGH, useCardButton } from "./card-button";
 import { ChoosePin } from "./ChoosePin";
 import { iconOfQuick, wordsOfQuick } from "./quick-words";
 
@@ -21,7 +21,8 @@ const WAYS_HIGH = 72;
  * phone has one. `onDone` comes at the end of both, and only if a PIN is kept.
  */
 export function MakePinScreen({ person, onDone }: { person: string; onDone: () => void }) {
-  const keepsCard = useKeptCard() !== null;
+  const card = useCardButton();
+  const keepsCard = card !== null;
   const [offer, setOffer] = useState<QuickName | "cardOnly" | null>(null);
   /** Turning on the quick way needs it. It goes with this page. */
   const made = useRef("");
@@ -46,7 +47,9 @@ export function MakePinScreen({ person, onDone }: { person: string; onDone: () =
         if (quick ?? keepsCard) setOffer(quick ?? "cardOnly");
         else onDone();
       }}
-      waysHigh={WAYS_HIGH}
+      // Nobody has to make a good PIN first, and then enter it twice, while they need help.
+      card={card}
+      waysHigh={WAYS_HIGH + (card ? CARD_HIGH : 0)}
       ways={<SignOutButton look="quiet" />}
     />
   );

@@ -6,7 +6,7 @@ import { AccessibilityInfo, BackHandler } from "react-native";
 import { whyWeak } from "../../lib/lock/pin";
 import { Button } from "../../ui/Button";
 
-import { useDigits } from "./AskPin";
+import { useDigits, useWhenLeft } from "./AskPin";
 import { LockFrame } from "./LockFrame";
 
 type Step = "choose" | "again" | "keeping";
@@ -32,6 +32,7 @@ export function ChoosePin({
   about,
   refuses,
   keep,
+  card,
   ways,
   waysHigh,
   isInPages,
@@ -42,6 +43,7 @@ export function ChoosePin({
   refuses?: (pin: string) => string | null;
   /** If it fails, it says that the phone couldn't keep it, and begins anew. */
   keep: (pin: string) => Promise<void>;
+  card?: ReactNode;
   ways?: ReactNode;
   waysHigh?: number;
   isInPages?: boolean;
@@ -68,6 +70,7 @@ export function ChoosePin({
     }
     if (pin !== first.current) return startAgain(t("en", "phone.lock.different"));
     setStep("keeping");
+    first.current = "";
     // The one page of the three that takes a moment, and its title stays the same.
     AccessibilityInfo.announceForAccessibility(t("en", "phone.lock.saving"));
     await keep(pin).catch(() => startAgain(t("en", "phone.lock.notKept")));
@@ -77,6 +80,10 @@ export function ChoosePin({
     () => setProblem(null),
   );
   useBackTo(step === "again" ? startAgain : null);
+  // The first one waits for the second, and nobody else may enter that.
+  useWhenLeft(() => {
+    if (step === "again" && first.current !== "") startAgain();
+  });
 
   const isFirst = step === "choose";
   return (
@@ -104,6 +111,7 @@ export function ChoosePin({
         ) : null
       }
       pad={{ ...pad, isOff: false, isBusy: step === "keeping" }}
+      card={card}
       ways={
         isFirst ? (
           ways

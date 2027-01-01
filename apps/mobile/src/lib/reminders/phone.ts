@@ -118,8 +118,9 @@ export async function remove(ids: readonly string[]): Promise<void> {
   for (const id of ids) await Notifications.cancelScheduledNotificationAsync(id);
 }
 
-/** All of them, also those that are on the lock screen already. */
+/** All of them, also those that are on the lock screen already, and one that was tapped and waits. */
 export async function clear(): Promise<void> {
+  Notifications.clearLastNotificationResponse();
   await Promise.all([
     Notifications.cancelAllScheduledNotificationsAsync(),
     Notifications.dismissAllNotificationsAsync(),

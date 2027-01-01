@@ -18,7 +18,7 @@ export function QuickOpenScreen() {
         if (is === "right") go.back();
         return is === "refused" ? t("en", "phone.lock.offer.failed") : undefined;
       }}
-      ways={<ForgotPin />}
+      ways={<ForgotPin isInPages />}
     />
   );
 }
