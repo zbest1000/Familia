@@ -20,11 +20,21 @@ export const wait = (ms: number): void => void (cover.ms += ms);
 export const startPhone = (boot: string | null = "boot-2"): void =>
   void Object.assign(cover, { boot, ms: 5_000 });
 
+/**
+ * What an Android phone really gives back for a call without an answer: null, and not undefined. React
+ * takes that for something to call when an effect ends, and the app stops as it starts.
+ */
+const nothing = null as unknown as void;
+
 export const native: Native = {
   now: () => ({ boot: cover.boot, ms: cover.ms }),
   setNeeded: (isNeeded) => {
     cover.isNeeded = isNeeded;
     cover.calls.push(isNeeded ? "needed" : "not needed");
+    return nothing;
   },
-  lift: () => void cover.calls.push("lift"),
+  lift: () => {
+    cover.calls.push("lift");
+    return nothing;
+  },
 };

@@ -35,7 +35,14 @@ export function now(): Moment | null {
 }
 
 /** Whether the cover comes when the app leaves. It does until this is called with false. */
-export const setNeeded = (isNeeded: boolean): void => native?.setNeeded(isNeeded);
+export function setNeeded(isNeeded: boolean): void {
+  native?.setNeeded(isNeeded);
+}
 
-/** Takes the cover away. Does nothing if none is there. */
-export const lift = (): void => native?.lift();
+/**
+ * Takes the cover away. Does nothing if none is there. Like `setNeeded` it gives nothing back itself:
+ * Android answers with null, which React would call when an effect ends.
+ */
+export function lift(): void {
+  native?.lift();
+}
