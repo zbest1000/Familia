@@ -90,3 +90,15 @@ How:
 
 What the pictures showed, now fixed: the time of a saved check-in was tiny, because the sky took its room; and with very large letters the edge
 of the lock screen's circle cut the time.
+
+### A second lease, after the review (2027-01-01)
+
+16 minutes, 15 credits, Xcode 26.2, made-up data only. The commit was the one where the line of the day ends at the first time of tomorrow.
+
+- 119 Swift tests pass. FAMILIA builds for the Simulator with the widgets, the watch app and the face inside it.
+- **The archive for a real iPhone works too, without signing** (the command is in BUILD.md, and took 2 minutes). That was Xcode 26.2; Expo builds with 26.6.
+  The JavaScript was left out (`SKIP_BUNDLING=1`), so it shows only that the native code compiles for a real iPhone and watch.
+- Pictures of the widgets at seven text sizes and looks, and of the watch app at 40 mm and 49 mm, with normal and large letters.
+- The pods alone (`-scheme Pods-FAMILIA`) build while the watchOS Simulator still downloads. The whole app then took under 2 minutes.
+
+Still not seen: everything in the list "Not seen yet" above, a watch that locks while the card is open, and a wipe that reaches a watch.

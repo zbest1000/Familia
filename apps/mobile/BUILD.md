@@ -103,8 +103,8 @@ eas build --profile production --platform ios
 - **The Mac of Expo.** Each iPhone build runs on `macos-tahoe-26.5-xcode-26.6`, the one that Expo
   names for SDK 57. It is in `eas.json` for each profile, and never `latest`: a newer Xcode can
   change how the app behaves. Look at Expo's list again with each new SDK. **The app with its
-  widgets, watch app and Siri was only built with Xcode 26.2 so far**, for the Simulator. Before the
-  first build there, try an archive for a real iPhone on a Mac with Xcode 26.6. It needs no account:
+  widgets, watch app and Siri was only built with Xcode 26.2 so far**, for the
+  Simulator and, unsigned, for a real iPhone. Before the first build there, try an archive for a real iPhone on a Mac with Xcode 26.6. It needs no account:
   `xcodebuild archive -workspace ios/FAMILIA.xcworkspace -scheme FAMILIA -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO`.
 - **Numbers.** Version and build number are in `app.json`, for the app, its widgets and the watch
   app together, because Apple refuses an upload if they differ. A build raises the number in
