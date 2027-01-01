@@ -2,6 +2,8 @@
 // `vi.mock("expo", () => import("./glance-module"))`. By name it is the same as the real one: see
 // `Native` in modules/glance/index.ts.
 
+import { native as lockNative } from "./lock-module";
+
 import type { GlanceEvent, Kept, KeptAction, Native, Why } from "../modules/glance";
 
 const fresh = () => ({
@@ -98,5 +100,5 @@ const native: Native = {
 
 const whole = { ...native };
 
-export const requireOptionalNativeModule = (name: string) =>
-  name === "FamiliaGlance" ? native : null;
+export const requireOptionalNativeModule = (name: string): unknown =>
+  name === "FamiliaGlance" ? native : name === "FamiliaLock" ? lockNative : null;
