@@ -529,7 +529,7 @@ Needed on 360 by 640 dp, without the bars of Android 568: sky 96, title 34, line
 ```
 
 - Hint below the line: "Six digits. Don't use your birthday."
-- Too weak, in place of the line, in `alarm` with its sign, and the dots are empty: "All the same digit is easy to guess. Try another one.", "Digits in a row are easy to guess. Try another one.", "A pattern that repeats is easy to guess. Try another one.", "Many people use this one. Try another one."
+- Too weak, in place of the line, in `alarm` with its sign, and the dots are empty: "Too easy to guess: all the same digit.", "Too easy to guess: digits in a row.", "Too easy to guess: it repeats.", "Too easy to guess: many people use it."
 - It can't be kept: "This phone couldn't keep your PIN. Try again." It begins with the first step.
 
 ### 5.2 Enter it again
@@ -683,17 +683,17 @@ New file `packages/copy/src/features/phone-lock.ts`, prefix `phone.lock.`. No ke
 | Key                          | Text                                                                                                                                                               |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `phone.lock.make`            | Make a PIN                                                                                                                                                         |
-| `phone.lock.make.about`      | You'll enter it each time you open {app} on this phone.                                                                                                            |
+| `phone.lock.make.about`      | You'll enter it each time you open {app}.                                                                                                                          |
 | `phone.lock.make.hint`       | Six digits. Don't use your birthday.                                                                                                                               |
 | `phone.lock.again`           | Enter it once more                                                                                                                                                 |
 | `phone.lock.startAgain`      | Start again                                                                                                                                                        |
 | `phone.lock.different`       | Those two were different. Start again.                                                                                                                             |
 | `phone.lock.saving`          | Saving your PIN…                                                                                                                                                   |
 | `phone.lock.notKept`         | This phone couldn't keep your PIN. Try again.                                                                                                                      |
-| `phone.lock.weak.same`       | All the same digit is easy to guess. Try another one.                                                                                                              |
-| `phone.lock.weak.run`        | Digits in a row are easy to guess. Try another one.                                                                                                                |
-| `phone.lock.weak.repeat`     | A pattern that repeats is easy to guess. Try another one.                                                                                                          |
-| `phone.lock.weak.common`     | Many people use this one. Try another one.                                                                                                                         |
+| `phone.lock.weak.same`       | Too easy to guess: all the same digit.                                                                                                                             |
+| `phone.lock.weak.run`        | Too easy to guess: digits in a row.                                                                                                                                |
+| `phone.lock.weak.repeat`     | Too easy to guess: it repeats.                                                                                                                                     |
+| `phone.lock.weak.common`     | Too easy to guess: many people use it.                                                                                                                             |
 | `phone.lock.offer.faceId`    | Open with Face ID?                                                                                                                                                 |
 | `phone.lock.offer.touchId`   | Open with Touch ID?                                                                                                                                                |
 | `phone.lock.offer.android`   | Open with your fingerprint or face?                                                                                                                                |

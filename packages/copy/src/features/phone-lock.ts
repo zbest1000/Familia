@@ -7,17 +7,17 @@ import { APP_NAME } from "../app-name.js";
 export const phoneLock = {
   // Make a PIN, right after signing in
   "phone.lock.make": "Make a PIN",
-  "phone.lock.make.about": `You'll enter it each time you open ${APP_NAME} on this phone.`,
+  "phone.lock.make.about": `You'll enter it each time you open ${APP_NAME}.`,
   "phone.lock.make.hint": "Six digits. Don't use your birthday.",
   "phone.lock.again": "Enter it once more",
   "phone.lock.startAgain": "Start again",
   "phone.lock.different": "Those two were different. Start again.",
   "phone.lock.saving": "Saving your PIN…",
   "phone.lock.notKept": "This phone couldn't keep your PIN. Try again.",
-  "phone.lock.weak.same": "All the same digit is easy to guess. Try another one.",
-  "phone.lock.weak.run": "Digits in a row are easy to guess. Try another one.",
-  "phone.lock.weak.repeat": "A pattern that repeats is easy to guess. Try another one.",
-  "phone.lock.weak.common": "Many people use this one. Try another one.",
+  "phone.lock.weak.same": "Too easy to guess: all the same digit.",
+  "phone.lock.weak.run": "Too easy to guess: digits in a row.",
+  "phone.lock.weak.repeat": "Too easy to guess: it repeats.",
+  "phone.lock.weak.common": "Too easy to guess: many people use it.",
   // Offer the quick way. Each kind has its own words: two names, and Android, which doesn't say what it has
   "phone.lock.offer.faceId": "Open with Face ID?",
   "phone.lock.offer.touchId": "Open with Touch ID?",
