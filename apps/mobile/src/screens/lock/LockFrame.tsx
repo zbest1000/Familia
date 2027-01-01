@@ -16,7 +16,7 @@ import {
   useGrown,
   useLargeText,
 } from "../../ui";
-import { colors } from "../../ui/looks";
+import { colors, MIN_TARGET } from "../../ui/looks";
 import { useNamedSky } from "../named-sky";
 
 import { Dots } from "./Dots";
@@ -124,7 +124,12 @@ function Page({
             <View style={styles.pad}>
               <PinPad {...pad} />
             </View>
-            {isLarge ? null : waysIn}
+            {isLarge ? null : (
+              // Also if it is empty, so that the keys stay where they are from step to step.
+              <View testID="below-keys" style={styles.below}>
+                {waysIn}
+              </View>
+            )}
           </Foot>
         ) : (
           (foot ?? null)
@@ -177,4 +182,5 @@ const styles = StyleSheet.create({
   line: { alignItems: "center" },
   pad: { paddingTop: space.s2 },
   ways: { alignItems: "center" },
+  below: { minHeight: MIN_TARGET },
 });

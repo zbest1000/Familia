@@ -1,7 +1,7 @@
 // What someone can change about the lock in Me, and what sends them away from the app for a moment.
 
 import { t } from "@familia/copy";
-import { Share } from "react-native";
+import { Share, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -222,6 +222,20 @@ describe("changing the PIN", () => {
     expect(words()).toContain(t("en", "phone.lock.wrong"));
     await enter(root(), NEW);
     expect(words()).not.toContain(ASKS);
+  });
+
+  it("keeps the keys in their place from step to step, also where nothing is below them", async () => {
+    await openPage();
+    await press(CHANGE);
+    const room = () =>
+      StyleSheet.flatten(root().findByProps({ testID: "below-keys" }).props.style).minHeight;
+    expect(room()).toBe(48);
+    await enter(root());
+    expect(words()).toContain(t("en", "phone.lock.change.new"));
+    expect(room()).toBe(48);
+    await enter(root(), NEW);
+    expect(words()).toContain(t("en", "phone.lock.startAgain"));
+    expect(room()).toBe(48);
   });
 
   it("keeps the old one if the new one can't be kept", async () => {

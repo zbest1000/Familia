@@ -27,7 +27,11 @@ class LockModule : Module() {
 
     // Both go to the main thread in the order of the calls, as the pages that JavaScript draws do.
     Function("setNeeded") { isNeeded: Boolean ->
-      main.post { cover.isNeeded = isNeeded }
+      main.post {
+        cover.isNeeded = isNeeded
+        // It may have come to the front before this module was there.
+        cover.watch(appContext.currentActivity)
+      }
       Unit
     }
     Function("lift") {
@@ -36,7 +40,7 @@ class LockModule : Module() {
     }
 
     OnActivityEntersBackground { cover.leaves(appContext.currentActivity) }
-    OnActivityEntersForeground { cover.comesBack() }
+    OnActivityEntersForeground { cover.comesBack(appContext.currentActivity) }
     OnActivityDestroys { cover.forget() }
   }
 

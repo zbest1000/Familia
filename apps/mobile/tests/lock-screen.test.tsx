@@ -1,6 +1,7 @@
 // Each state of the lock page, in the words that they read and hear.
 
 import { t } from "@familia/copy";
+import { StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,7 +10,7 @@ import { useLock } from "../src/lib/lock/lock";
 import { notice } from "../src/lib/notice";
 import { LockGate } from "../src/navigation/LockGate";
 import { KeptCardOver } from "../src/screens/me/KeptCard";
-import { Sky } from "../src/ui";
+import { corners, Sky } from "../src/ui";
 
 import * as crypto from "./crypto";
 import {
@@ -83,6 +84,15 @@ describe("enter your PIN", () => {
     expect(words().split("\n").filter(Boolean)).toEqual(["FAMILIA", ASKS, ...digits, FORGOT]);
     expect(dots()).toBe("0 of 6 entered");
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+
+  it("keeps what Android draws for a press inside the round key", async () => {
+    await openApp();
+    // A view cuts off what is in it, but not its own ripple. So the round shape is around each key.
+    for (const name of ["1", "0", t("en", "phone.lock.erase")]) {
+      const around = StyleSheet.flatten(button(name).parent?.props.style);
+      expect(around).toMatchObject({ overflow: "hidden", borderRadius: corners.pill });
+    }
   });
 
   it("the right one opens at once, without a word", async () => {

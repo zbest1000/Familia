@@ -107,24 +107,25 @@ function Key({
 }) {
   const disabled = isOff || isBusy;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={name}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      {...(onLongPress && { onLongPress })}
-      android_ripple={{ color: colors.hairline }}
-      style={({ pressed }) => [
-        styles.place,
-        styles.key,
-        !bare && styles.edge,
-        pressed && Platform.OS !== "android" && styles.pressed,
-        isOff && !bare && styles.off,
-      ]}
-    >
-      {children}
-    </Pressable>
+    <View style={[styles.place, styles.shape]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={name}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        onPress={onPress}
+        {...(onLongPress && { onLongPress })}
+        android_ripple={{ color: colors.hairline }}
+        style={({ pressed }) => [
+          styles.key,
+          !bare && styles.edge,
+          pressed && Platform.OS !== "android" && styles.pressed,
+          isOff && !bare && styles.off,
+        ]}
+      >
+        {children}
+      </Pressable>
+    </View>
   );
 }
 
@@ -133,12 +134,14 @@ const styles = StyleSheet.create({
   pad: { width: "100%", maxWidth: MOST_PAD, alignSelf: "center", gap: space.s2, direction: "ltr" },
   row: { flexDirection: "row", gap: space.s2 },
   place: { flex: 1, minWidth: 72, height: KEY },
+  // Around the key and not on it: a view doesn't cut off its own ripple on Android, which would be a
+  // square behind the round key.
+  shape: { borderRadius: corners.pill, overflow: "hidden" },
   key: {
+    height: KEY,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: corners.pill,
-    // So that the ripple of Android stays inside the corners.
-    overflow: "hidden",
   },
   edge: { borderWidth: 1, borderColor: colors.edge, backgroundColor: colors.page },
   pressed: { backgroundColor: colors.soft },

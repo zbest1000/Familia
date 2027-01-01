@@ -250,6 +250,7 @@ If the app is closed in the middle, `count` stays 10, and the next start goes on
 
 - **Android 13 and later**: `setRecentsScreenshotEnabled(false)`. Android then makes no picture of the app for the list. Screenshots by the person still work.
 - **Android 8 to 12** have no such switch, so there `FLAG_SECURE`, always. Setting it only while leaving is not reliable. The price, in plain words: on these older phones nobody can take a screenshot of the app. React Native gives the flag to its sheets too **[read]**.
+- **The list while it is open.** Who opens that list from the app sees the app itself in it, still running, whatever the two switches above say: no picture was made, and Android hasn't paused the app. This was seen on an emulator with Android 17. All that the app hears is that its window lost the focus. So the cover comes then too. It goes by itself when the focus is back, unless the app has left meanwhile. It doesn't come for a sheet of our own, which takes the focus too, nor beside another app on a split screen. It does come below the drawer with the notifications and behind Android's own question for a finger. A sheet that is open stays in sight in that list.
 - **iPhone**: a view over the window as soon as the app is no longer in front (`willResignActive`), so it is also in the picture that iOS keeps.
 - **Coming back.** The old page would be seen for a moment before JavaScript decides. So both phones get the cover when the app leaves, and **only JavaScript takes it away**, after the gate has drawn what belongs there. Android gets the view when the window pauses.
 - **How it looks**: white with the sign of the app, the same as the splash screen. No words, so nothing to translate. iPhone uses the splash storyboard, Android its drawable.
@@ -277,12 +278,12 @@ export const setNeeded: (isNeeded: boolean) => void;
 export const lift: () => void;
 ```
 
-|        | iPhone                                                                             | Android                                                                         |
-| ------ | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `ms`   | `mach_continuous_time()`                                                           | `SystemClock.elapsedRealtime()`                                                 |
-| `boot` | `sysctl` `kern.bootsessionuuid` **[check]**. Empty is null                         | `Settings.Global.BOOT_COUNT`                                                    |
-| cover  | `UIApplication.willResignActiveNotification`, a view as the last one in the window | `OnActivityEntersBackground`, a view on top of the window                       |
-| always |                                                                                    | the two switches of 3.9, in `MainActivity.onCreate`, by `plugins/with-cover.js` |
+|        | iPhone                                                                             | Android                                                                                |
+| ------ | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `ms`   | `mach_continuous_time()`                                                           | `SystemClock.elapsedRealtime()`                                                        |
+| `boot` | `sysctl` `kern.bootsessionuuid` **[check]**. Empty is null                         | `Settings.Global.BOOT_COUNT`                                                           |
+| cover  | `UIApplication.willResignActiveNotification`, a view as the last one in the window | `OnActivityEntersBackground`, and when the window loses the focus: a view on top of it |
+| always |                                                                                    | the two switches of 3.9, in `MainActivity.onCreate`, by `plugins/with-cover.js`        |
 
 The ID of the start stays on the phone and goes nowhere. Apple wants a reason for some functions that tell the time since the start. Whether this one is among them must be looked up before a build goes to the store **[check]**.
 
@@ -500,7 +501,7 @@ No file in `android/` or `ios/` of the app itself is ever committed.
 - White below. Title in `h1` with the role `header`, in the middle. One line in `textSoft` below it. Then the dots, then the pad.
 - The line has the room of two lines from the start, so nothing jumps when it changes.
 - **Dots**: six, 14 dp, 16 apart, ring 1.5 dp in `edge`. Entered: filled with `text`. They don't move, and nothing shakes when it is wrong.
-- **Keys**: a grid of 3 by 4, each 64 dp high and at least 72 wide, 8 dp apart, pill, white, 1 dp `edge`. Digit in `display`. Pressed: `soft`, and the ripple on Android. Lower left: the quick way, if it is on, without an edge. Lower right: erase, without an edge. Long press on it erases all.
+- **Keys**: a grid of 3 by 4, each 64 dp high and at least 72 wide, 8 dp apart, pill, white, 1 dp `edge`. Digit in `display`. Pressed: `soft`, and the ripple on Android. The round shape is a view around the key: a view doesn't cut off its own ripple. Lower left: the quick way, if it is on, without an edge. Lower right: erase, without an edge. Long press on it erases all.
 - After the sixth digit it checks by itself. There is no button to confirm.
 - Ways on are `quiet` buttons below the pad.
 - The one dark button of a page is not needed on the lock page. The pages that ask something else have one.
@@ -884,5 +885,7 @@ Nothing waits for an answer. Each goes on with the default.
 ## 15. What was looked at, and what was not
 
 Read here, in the installed versions: `expo-secure-store` 57 (Swift and Kotlin), `expo-local-authentication` 57 (both), `expo-crypto` 57 (its interface and its Swift), how React Native 0.86 says "background" on Android and how its sheets take `FLAG_SECURE`, and `expo-screen-capture` 57.0.4 from a downloaded package that is not in the project. The times of 3.1 were measured on a server.
+
+Since then the app ran on an emulator with Android 17, with a made-up account. That found three faults, now repaired: the app stopped as it started, because Android answers null to a native call without an answer; the list of recent apps showed the page; and the keys were square while they were pressed. Not tried there: a fingerprint or a face, ten wrong PINs, and a reminder. Nothing ran on a real phone or on an iPhone. What follows was written before.
 
 Not done: nothing ran on a phone, in an emulator or in the Simulator. Apple's and Google's documents were not opened for this; what is said about their systems beyond that code is from knowledge and has a **[check]** where the design leans on it. Pictures of most states were drawn in a browser with `react-native-web`, not on a phone: at 100 %, some at 130 and 200 %, some by night. Not every state has one in every size (section 8). No other person has reviewed this text.
