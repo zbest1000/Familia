@@ -44,11 +44,11 @@ private enum Made {
   }
 
   static func says(
-    _ all: [(String, Int, Int)], at clock: String, waiting times: [String] = [],
+    _ all: [(String, Int, Int)], at clock: String, waiting waits: [String] = [],
     region: String? = "US"
   ) -> DoseWords {
     DoseWords(
-      KeptForWidgets(glance: .file(glance(times(all))), waiting: waiting(times)),
+      KeptForWidgets(glance: .file(glance(times(all))), waiting: waiting(waits)),
       here(clock, region))
   }
 }

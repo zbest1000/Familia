@@ -6,16 +6,17 @@ import XCTest
 @testable import GlanceCore
 
 /// Made-up files for Madrid, on Monday, 4 January 2027.
-private let zone = TimeZone(identifier: "Europe/Madrid")!
+/// Not `zone`: inside a test that is a function of NSObject.
+private let madrid = TimeZone(identifier: "Europe/Madrid")!
 private let turn = "5f0c1c9e-7a53-4c0e-9d0b-0d6a3f1b2c11"
 private let other = "6f0c1c9e-7a53-4c0e-9d0b-0d6a3f1b2c11"
 private let made = "2026-12-28T10:00:00.000Z"
 
 private func wall(_ text: String) -> String { text.count == 5 ? "2027-01-04T\(text)" : text }
 private func at(_ text: String) -> WallTime { WallTime(wall(text))! }
-private func date(_ text: String) -> Date { at(text).moment(in: zone) }
+private func date(_ text: String) -> Date { at(text).moment(in: madrid) }
 private func here(_ clock: String) -> Here {
-  Here(now: date(clock), zone: zone, clock: ClockWords(region: "US"))
+  Here(now: date(clock), zone: madrid, clock: ClockWords(region: "US"))
 }
 private func id(_ number: Int) -> String { "00000000-0000-4000-8000-00000000000\(number)" }
 private func json(_ fields: [String: Any]) -> Data {
@@ -106,10 +107,10 @@ class WithAWatch: XCTestCase {
     return Set(all)
   }
   fileprivate func page(_ clock: String, sending: Set<GlanceID> = []) -> DosesPage {
-    DosesPage(store.read(now: date(clock), zone: zone), sending: sending, here(clock))
+    DosesPage(store.read(now: date(clock), zone: madrid), sending: sending, here(clock))
   }
   fileprivate func press(_ what: GlanceAction.What?, _ clock: String) throws -> GlanceAction {
-    try store.press(XCTUnwrap(what), now: date(clock), zone: zone)
+    try store.press(XCTUnwrap(what), now: date(clock), zone: madrid)
   }
 }
 
@@ -333,23 +334,23 @@ final class WhatIsPressedOnTheWatch: WithAWatch {
 
   func testAPressIsNotSentAnyMoreAfterSevenDays() throws {
     let mark = try press(page("13:05").top?.took?.what, "13:05")
-    let later = at("13:05").moment(in: zone).addingTimeInterval(7 * 86_400 + 60)
-    let there = Here(now: later, zone: zone, clock: ClockWords(region: "US"))
-    var late = DosesPage(store.read(now: later, zone: zone), there)
+    let later = at("13:05").moment(in: madrid).addingTimeInterval(7 * 86_400 + 60)
+    let there = Here(now: later, zone: madrid, clock: ClockWords(region: "US"))
+    var late = DosesPage(store.read(now: later, zone: madrid), there)
     XCTAssertEqual(late.news.map(\.words), ["This was not saved. Look on your iPhone."])
     XCTAssertEqual(store.toSend(), [])
     try store.see(mark.id)
-    late = DosesPage(store.read(now: later, zone: zone), there)
+    late = DosesPage(store.read(now: later, zone: madrid), there)
     XCTAssertEqual(late.news, [])
   }
 
   func testOneThatThePhoneHadIsNotCalledLost() throws {
     let mark = try press(page("13:05").top?.took?.what, "13:05")
     try store.confirm([mark.id.text])
-    let later = at("13:05").moment(in: zone).addingTimeInterval(7 * 86_400 + 60)
-    let there = Here(now: later, zone: zone, clock: ClockWords(region: "US"))
+    let later = at("13:05").moment(in: madrid).addingTimeInterval(7 * 86_400 + 60)
+    let there = Here(now: later, zone: madrid, clock: ClockWords(region: "US"))
     XCTAssertEqual(
-      DosesPage(store.read(now: later, zone: zone), there).news.map(\.words),
+      DosesPage(store.read(now: later, zone: madrid), there).news.map(\.words),
       ["We don't know if this was saved. Look on your iPhone before you try again."])
   }
 
@@ -418,8 +419,8 @@ final class ACheckInOnTheWatch: WithAWatch {
     var half = try answers()
     half.answer(3)
     try store.keep(half)
-    XCTAssertEqual(store.read(now: date("23:59"), zone: zone).answers, half)
-    XCTAssertNil(store.read(now: date("2027-01-05T00:00"), zone: zone).answers)
+    XCTAssertEqual(store.read(now: date("23:59"), zone: madrid).answers, half)
+    XCTAssertNil(store.read(now: date("2027-01-05T00:00"), zone: madrid).answers)
     XCTAssertFalse(files().contains("answers.json"))
   }
 
@@ -427,7 +428,7 @@ final class ACheckInOnTheWatch: WithAWatch {
     try store.take(state: state(1))
     let one = try press(.checkIn(pain: 3, mental: nil, energy: nil), "10:00")
     func result(_ sending: Set<GlanceID> = []) -> CheckInResult? {
-      CheckInResult(store.read(now: date("10:01"), zone: zone).actions, sending: sending)
+      CheckInResult(store.read(now: date("10:01"), zone: madrid).actions, sending: sending)
     }
     XCTAssertEqual(result([one.id])?.lines, ["Saving…"])
     XCTAssertEqual(result()?.lines.first, "Waiting for your iPhone.")
@@ -441,13 +442,13 @@ final class ACheckInOnTheWatch: WithAWatch {
     XCTAssertEqual(result()?.lines, ["Your check-in is saved."])
     XCTAssertEqual(result()?.isSaved, true)
     try store.see(one.id)
-    XCTAssertEqual(store.read(now: date("10:02"), zone: zone).actions, [])
+    XCTAssertEqual(store.read(now: date("10:02"), zone: madrid).actions, [])
   }
 }
 
 final class TheCardOnTheWatch: WithAWatch {
   private func page(_ now: Date) -> CardPage {
-    CardPage(store.read(now: now, zone: zone), now: now)
+    CardPage(store.read(now: now, zone: madrid), now: now)
   }
 
   func testItSaysWhyItIsNotHere() throws {
@@ -500,7 +501,7 @@ final class TheWatchFace: XCTestCase {
     XCTAssertEqual(DoseWords(kept, here("2027-01-05T09:00")).onFace, .hiddenOutside)
     let nothing = GlanceTimes(hasTimes: true, times: [])
     XCTAssertEqual(DoseWords.of(nothing, waiting: [], here("13:00")).onFace, .hiddenOutside)
-    let plan = WidgetPlan.doses(kept, now: date("13:00"), zone: zone)
+    let plan = WidgetPlan.doses(kept, now: date("13:00"), zone: madrid)
     XCTAssertTrue(plan.moments.contains(date("20:00")))
   }
 }
