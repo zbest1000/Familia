@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { AccessibilityInfo } from "react-native";
 
 import { useDrafts, type Draft, type FormProblem } from "./drafts";
+import { notice } from "./notice";
 import { whyNotSurelySaved } from "./why-failed";
 
 type Options<V extends object> = {
@@ -152,8 +153,13 @@ export function useForm<V extends object>(options: Options<V>): Form<V> {
   }
 
   function finish(): true {
+    // Not if they signed out meanwhile.
+    const isTheirs = latest(name).busy;
     forget(name);
     if (isHere.current) now.current.onSaved?.();
+    // The app was locked meanwhile, or they went on: without a word they would enter it again.
+    else if (isTheirs)
+      notice.show(t("en", "form.savedMeanwhile"), t("en", "form.savedMeanwhile.about"));
     return true;
   }
 

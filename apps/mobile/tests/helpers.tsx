@@ -184,6 +184,15 @@ export const typeAtOnce = (...all: [label: string, text: string][]) =>
     for (const [one, text] of heard) one.props.onChangeText(text);
   });
 
+/** The app goes to the back, or comes to the front. A test lets time go by between the two. */
+export async function goTo(state: "active" | "background" | "inactive"): Promise<void> {
+  await act(async () => {
+    AppState.currentState = state;
+    [...hearing].forEach((heard) => heard(state));
+  });
+  await settle();
+}
+
 /** They leave the app, for example for the website, and come back. */
 export async function comeBack(): Promise<void> {
   await act(async () => {

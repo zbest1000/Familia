@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState, type ComponentProps, type ReactNode }
 import { AccessibilityInfo, Linking, Share, StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
+import { errand, useErrand } from "../../lib/lock/away";
 import { CodeField, useWrongCode } from "../../lib/me/code-field";
 import { useDates } from "../../lib/me/dates";
 import { useFreshAuth } from "../../lib/me/fresh-auth";
@@ -33,6 +34,7 @@ import {
   useBack,
   Whole,
 } from "../../ui";
+import { OpeningTheApp } from "../lock/OpeningTheApp";
 
 import { QrCode } from "./QrCode";
 
@@ -212,14 +214,12 @@ export function SecurityScreen() {
         content: <SetUp {...view} setup={setup} />,
       };
     }
-    const acts = { working, outcome };
     if (status?.on) {
       return {
         head: { ...plain, resetOn: "on" },
         content: (
           <TurnedOn
-            {...acts}
-            {...{ status, onNewCodes, onTurnOff }}
+            {...{ working, outcome, status, onNewCodes, onTurnOff }}
             onAsk={() => setOutcome(null)}
           />
         ),
@@ -228,7 +228,7 @@ export function SecurityScreen() {
     if (status) {
       return {
         head: { ...plain, resetOn: "off" },
-        content: <TurnedOff {...acts} onSetUp={onSetUp} />,
+        content: <TurnedOff {...{ working, outcome, onSetUp }} />,
       };
     }
     if (!unsure) return { head: plain, content: <Loading /> };
@@ -256,8 +256,17 @@ export function SecurityScreen() {
       ),
     };
   })();
+  // The lock of this phone asks no server, so it is there without a connection too. Not beside codes
+  // that they have to keep, or a question: those pages are about one thing.
+  const isAboutOne = freshAuth || newCodes || setup || (unsure && unsure !== "page");
   return (
     <Screen {...head} parts>
+      {isAboutOne ? null : (
+        <>
+          <Became outcome={outcome} at="top" />
+          <OpeningTheApp />
+        </>
+      )}
       {content}
     </Screen>
   );
@@ -308,7 +317,6 @@ function TurnedOff({ working, outcome, onSetUp }: Acts & { onSetUp: () => Promis
     <>
       <View style={styles.part}>
         <Heading>{t("en", "phone.acct.step.off")}</Heading>
-        <Became outcome={outcome} at="top" />
         <Text>{t("en", "secondStep.intro")}</Text>
         <Text>{t("en", "secondStep.need")}</Text>
       </View>
@@ -349,16 +357,13 @@ function TurnedOn({
   const notTurnedOff = saidAt(outcome, "turnOff");
   return (
     <>
-      <View style={styles.part}>
-        <View style={styles.status}>
-          <Heading>{t("en", "phone.acct.step.on")}</Heading>
-          {turnedOnAt ? (
-            <Text emphasis="secondary">
-              {t("en", "phone.acct.step.since", { date: day(turnedOnAt) })}
-            </Text>
-          ) : null}
-        </View>
-        <Became outcome={outcome} at="top" />
+      <View style={styles.status}>
+        <Heading>{t("en", "phone.acct.step.on")}</Heading>
+        {turnedOnAt ? (
+          <Text emphasis="secondary">
+            {t("en", "phone.acct.step.since", { date: day(turnedOnAt) })}
+          </Text>
+        ) : null}
       </View>
       <View style={styles.part}>
         <Facts>
@@ -441,6 +446,8 @@ function SetUp({ setup, ...view }: ViewProps & { setup: SecondStepSetup }) {
   const entered = SecondStepCode.safeParse(code);
   const wrongCode = error === "secondStep.problem.wrong_code" ? t("en", error) : null;
   useWrongCode(wrongCode);
+  // The codes are nowhere else, and the code comes from another app.
+  useErrand(true);
   const isAppCode = entered.success && secondStepCodeKind(entered.data) !== "recovery";
 
   function onCancel() {
@@ -557,6 +564,8 @@ function ReplaceCodes({ codes, ...view }: ViewProps & { codes: Codes }) {
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<CopyKey | null>(null);
+  // They leave to write these down, and they are nowhere else.
+  useErrand(true);
 
   function onKeep() {
     setBusy(true);
@@ -623,7 +632,7 @@ function SaveCodes({
     setProblem(null);
     const message = t("en", "secondStep.file", { date: moment(madeAt), codes: codes.join("\n") });
     try {
-      await Share.share({ message });
+      await errand(() => Share.share({ message }));
     } catch {
       setProblem(t("en", "phone.card.shareFailed"));
     }

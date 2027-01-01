@@ -1,12 +1,10 @@
-import { APP_NAME, t } from "@familia/copy";
+import { t } from "@familia/copy";
 import { EmailAddress, SecondStepCode, SignInCode } from "@familia/domain";
 import { codeProblem, secondStepProblem, type SessionTokens } from "@familia/sdk";
 import { space } from "@familia/tokens";
-import { LETTERS } from "@familia/ui-mobile";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api, setSession } from "../lib/api";
 import { CodeField, sayWrong, SentTo } from "../lib/me/code-field";
@@ -20,20 +18,17 @@ import {
   Problem,
   Said,
   Screen,
-  Sky,
   SKY_HEIGHT,
   Text,
   TextField,
   useBack,
-  useClockOverSky,
-  useGrown,
   useKeyboard,
   useLargeText,
   usePage,
   useScreenReader,
-  useTimeOfDay,
 } from "../ui";
-import { corners, looks } from "../ui/looks";
+
+import { useNamedSky } from "./named-sky";
 
 type Mode = "email" | "code" | "secondStep";
 /** `field`: it is about what they typed, and not about the connection or our server. */
@@ -53,7 +48,7 @@ export function SignInScreen() {
   /** Whether a code was wrong. Then only they say when the next one is complete. */
   const wasWrong = useRef(false);
   const isTyping = useKeyboard();
-  const sky = useSky(isTyping);
+  const sky = useNamedSky(isTyping ? LOW : SKY_HEIGHT);
   const { height, fontScale } = useWindowDimensions();
   const isLarge = useLargeText();
   /** The page moves up to the field then, and its title is out of sight. */
@@ -363,71 +358,12 @@ function Follows({ mode, isMoved, wrong }: { mode: Mode; isMoved: boolean; wrong
   return null;
 }
 
-/** How high the sky is, below the clock of the phone. */
-const HIGH = SKY_HEIGHT;
-/** And while they type. */
+/** How high the sky is while they type, below the clock of the phone. */
 const LOW = 96;
-/** The room below the name of the app. */
-const BELOW_NAME = space.s4;
-/** Any lower, and nothing of the picture could be told. */
-const LOWEST_PICTURE = 48;
-
-/** The sky has room for more words below than the name of the app needs: this much is cut away. */
-const lessBelow = (isLow: boolean) => (isLow ? space.s5 : space.s7) - BELOW_NAME;
-
-/**
- * The sky of this hour. While they type it is drawn smaller, all of it, with its sun, and not cut to
- * the tops of its hills.
- */
-function useSky(isLow: boolean) {
-  const time = useTimeOfDay();
-  const { top } = useSafeAreaInsets();
-  const grown = useGrown();
-  const [all, setAll] = useState(0);
-  const scrolled = useRef(0);
-
-  const shown = (isLow ? LOW : HIGH) + top;
-  const name = grown(LETTERS.h2.lineHeight) + BELOW_NAME;
-  const picture = isLow ? Math.max(LOWEST_PICTURE, Math.round(LOW - name)) : SKY_HEIGHT;
-  const height = Math.max(0, all - lessBelow(isLow));
-  const { signs, ground, moved } = useClockOverSky(time, picture);
-  /** Its upper part is cut away. */
-  const hidden = Math.max(0, height - shown);
-  // The same, but known before anything is drawn, so that the sun doesn't jump.
-  const cut = Math.max(0, picture + name - (isLow ? LOW : HIGH));
-  useEffect(() => moved(scrolled.current + hidden, height), [moved, hidden, height]);
-
-  return {
-    signs,
-    clockGround: ground,
-    onScroll: (y: number) => {
-      scrolled.current = y;
-      moved(y + hidden, height);
-    },
-    picture: (
-      <View style={[styles.sky, { height: shown }]}>
-        {/* At its lower end, so that the name is there with any size of text. */}
-        <View style={[styles.lowerEnd, { bottom: -lessBelow(isLow) }]}>
-          <Sky time={time} height={picture} cut={cut} onHeight={setAll}>
-            <Text variant="h2" style={looks.light}>
-              {APP_NAME}
-            </Text>
-          </Sky>
-        </View>
-      </View>
-    ),
-  };
-}
 
 const styles = StyleSheet.create({
   title: { gap: space.s2, paddingTop: space.s2 },
   form: { gap: space.s4, paddingTop: space.s1 },
   ways: { flexDirection: "row", flexWrap: "wrap", columnGap: space.s6 },
   signUp: { paddingTop: space.s4 },
-  sky: {
-    overflow: "hidden",
-    borderBottomLeftRadius: corners.sheet,
-    borderBottomRightRadius: corners.sheet,
-  },
-  lowerEnd: { position: "absolute", left: 0, right: 0 },
 });

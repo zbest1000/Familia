@@ -109,6 +109,10 @@ type Props = {
   pinned?: ReactNode;
   /** How far it has moved up. */
   onScroll?: (scrolled: number) => void;
+  /** What is on it belongs to the foot, so the end of it stands right above that. */
+  endsAtFoot?: boolean;
+  /** Whether something of it is below what is in sight. */
+  onMore?: (isMore: boolean) => void;
   children: ReactNode;
 };
 
@@ -139,6 +143,8 @@ export function Screen({
   clockGround,
   pinned,
   onScroll,
+  endsAtFoot = false,
+  onMore,
   children,
 }: Props) {
   const frame = useRef<View>(null);
@@ -176,7 +182,14 @@ export function Screen({
     paddingLeft: insets.left,
     paddingRight: insets.right,
   };
-  const paddingBottom = roomBelow(is, hasFoot, insets.bottom, around.roomBelow);
+  const paddingBottom = endsAtFoot ? 0 : roomBelow(is, hasFoot, insets.bottom, around.roomBelow);
+  const size = useRef({ seen: 0, all: 0, moved: 0 });
+  const measured = (some: Partial<typeof size.current>) => {
+    const { seen, all, moved } = Object.assign(size.current, some);
+    // Nothing is in the padding at its end.
+    const atEnd = paddingBottom + (endsAtFoot ? space.s2 : space.s4);
+    onMore?.(seen > 0 && all - atEnd - moved - seen > 1);
+  };
 
   // The keyboard is measured from the top of the phone, but the frame from the bar above it.
   const measure = () => frame.current?.measureInWindow((_x, y) => setAbove(Math.max(0, y || 0)));
@@ -199,20 +212,27 @@ export function Screen({
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
             contentContainerStyle={[styles.content, { paddingBottom }]}
-            onLayout={({ nativeEvent }) => page.onSeen(nativeEvent.layout.height)}
-            onContentSizeChange={page.onGrown}
+            onLayout={({ nativeEvent }) => {
+              page.onSeen(nativeEvent.layout.height);
+              measured({ seen: nativeEvent.layout.height });
+            }}
+            onContentSizeChange={(_width, height) => {
+              page.onGrown();
+              measured({ all: height });
+            }}
             onScrollBeginDrag={page.onTheirs}
             onScroll={({ nativeEvent }) => {
               page.onMoved(nativeEvent.contentOffset.y);
               watch.onScroll(nativeEvent.contentOffset.y);
               onScroll?.(nativeEvent.contentOffset.y);
+              measured({ moved: nativeEvent.contentOffset.y });
             }}
             scrollEventThrottle={16}
             {...(refresh && { refreshControl: <Pull refresh={refresh} /> })}
           >
             <View ref={all} collapsable={false} style={styles.all}>
               {top}
-              <View style={[styles.body, narrow && styles.narrow]}>
+              <View style={[styles.body, narrow && styles.narrow, endsAtFoot && styles.nearFoot]}>
                 <Head
                   title={hasTitle ? named : undefined}
                   kind={kindInHead}
@@ -710,9 +730,10 @@ function usePageParts(
 
 /**
  * What stays at the lower edge of a page: see `foot` of `Screen`. It is only there while something
- * is in it, so a part that has nothing to say gives null and no `Foot`.
+ * is in it, so a part that has nothing to say gives null and no `Foot`. `isPlain`: without the line
+ * above it, where it belongs to what stands there.
  */
-export function Foot({ children }: { children: ReactNode }) {
+export function Foot({ isPlain = false, children }: { isPlain?: boolean; children: ReactNode }) {
   const { bottom } = useSafeAreaInsets();
   const isTyping = useKeyboard();
   const { setFoot } = usePage();
@@ -722,7 +743,13 @@ export function Foot({ children }: { children: ReactNode }) {
   }, [setFoot]);
   // The keyboard covers the lower edge of the phone, so there is nothing to keep clear of.
   return (
-    <View style={[styles.foot, { paddingBottom: space.s3 + (isTyping ? 0 : bottom) }]}>
+    <View
+      style={[
+        styles.foot,
+        { paddingBottom: space.s3 + (isTyping ? 0 : bottom) },
+        isPlain && styles.plainFoot,
+      ]}
+    >
       <View style={styles.footIn}>{children}</View>
     </View>
   );
@@ -740,6 +767,7 @@ const styles = StyleSheet.create({
     padding: space.s4,
   },
   narrow: { paddingHorizontal: space.s2 },
+  nearFoot: { paddingBottom: space.s2 },
   headOfNarrow: { paddingHorizontal: space.s2 },
   children: { flexGrow: 1, gap: space.s4 },
   // Further from the next question than from its own answer.
@@ -763,6 +791,7 @@ const styles = StyleSheet.create({
     paddingTop: space.s3,
     paddingHorizontal: space.s4,
   },
+  plainFoot: { borderTopWidth: 0 },
   footIn: {
     width: "100%",
     maxWidth: MOST_WIDE - 2 * space.s4,

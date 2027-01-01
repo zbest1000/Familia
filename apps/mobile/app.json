@@ -89,6 +89,7 @@
       ],
       "./plugins/with-health-connect",
       "./plugins/with-glance",
+      "./plugins/with-cover",
       ["@kingstinct/react-native-healthkit", { "background": false }],
       [
         "expo-notifications",

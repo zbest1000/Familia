@@ -19,6 +19,8 @@ export const phone = {
   asked: 0,
   /** What each call waits for. */
   slow: async () => {},
+  /** What goes on while the phone asks whether it may show any. */
+  whileAsked: () => {},
   tapped: null as Response | null,
   hearing: new Set<(response: Response) => void>(),
   reset() {
@@ -27,6 +29,7 @@ export const phone = {
     phone.may = { status: "undetermined", canAskAgain: true };
     phone.says = { status: "granted", canAskAgain: true };
     phone.slow = async () => {};
+    phone.whileAsked = () => {};
     phone.hearing.clear();
   },
   tap(identifier: string, data: Record<string, unknown>) {
@@ -43,6 +46,7 @@ export const SchedulableTriggerInputTypes = { CALENDAR: "calendar", DATE: "date"
 export const setNotificationHandler = () => {};
 export const getPermissionsAsync = async () => answer();
 export const requestPermissionsAsync = async () => {
+  phone.whileAsked();
   phone.asked++;
   phone.may = phone.says;
   return answer();

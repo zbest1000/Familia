@@ -4,6 +4,7 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { JPEG } from "./photos";
+import { keepPin, unlock as enterPin } from "./unlock";
 
 import type * as Session from "../src/lib/api";
 
@@ -23,6 +24,9 @@ const check = (use: string) => {
   if (store.broken) throw new Error("the key store can't be read");
 };
 vi.mock("expo-secure-store", () => ({
+  canUseBiometricAuthentication: () => false,
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1,
+  WHEN_PASSCODE_SET_THIS_DEVICE_ONLY: 2,
   getItemAsync: async (key: string) => (check(`get ${key}`), store.kept.get(key) ?? null),
   setItemAsync: async (key: string, value: string) => {
     check(`set ${key}`);
@@ -39,7 +43,10 @@ vi.mock("expo-secure-store", () => ({
 vi.mock("expo-constants", () => ({
   default: { expoConfig: { extra: { apiBaseUrl: "http://api.example.com" } } },
 }));
-vi.mock("expo-crypto", () => ({ randomUUID: () => "11111111-1111-4111-8111-111111111111" }));
+vi.mock("expo-crypto", () => ({
+  randomUUID: () => "11111111-1111-4111-8111-111111111111",
+  getRandomBytes: (count: number) => new Uint8Array(count).fill(1),
+}));
 vi.mock("../src/navigation/AuthStack", () => ({ AuthStack: "AuthStack" }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -353,11 +360,13 @@ const start = async () => {
     shown = create(<RootNavigator />);
   });
   await act(() => wait(20));
+  if (shown) await enterPin(shown.root);
   return look();
 };
 
 describe("starting", () => {
   it("shows the five places to someone who is signed in", async () => {
+    keepPin(store.kept);
     const answers: Record<string, object> = {
       "/users/me": { accountState: "ready", firstName: "Ada" },
       "/health-profile": { answers: {}, familyHistory: [] },
@@ -428,6 +437,20 @@ describe("starting", () => {
     session = await import("../src/lib/api");
     expect(await start()).toContain('"AuthStack"');
     expect([...store.kept.keys()]).toEqual(["familia.deviceId"]);
+  });
+
+  it.each(["signing out", "a session that ended"])("removes all of the lock: %s", async (how) => {
+    keepPin(store.kept);
+    store.kept.set("familia.lock.tries", '{"count":1,"last":null}').set("familia.lock.grace", "0");
+    store.kept.set("familia.lock.quick", "ab");
+    const ofLock = () => [...store.kept.keys()].filter((key) => key.startsWith("familia.lock"));
+    expect(ofLock()).toHaveLength(5);
+    answer(() => json(401));
+    await session.bootstrapSession();
+    await import("../src/navigation/RootNavigator");
+    if (how === "signing out") await session.signOut();
+    else await session.api.me().catch(() => undefined);
+    await vi.waitFor(() => expect(ofLock()).toEqual([]));
   });
 
   it.each(["signedOut", "ended"] as const)(
@@ -559,6 +582,7 @@ describe("a locked iPhone", () => {
     const { AppState } = await import("./react-native");
     await act(async () => AppState.say(state));
     await act(() => wait(20));
+    if (shown) await enterPin(shown.root);
     return look();
   };
   const REMINDER = "dose@2999-01-01T08:00";
@@ -577,6 +601,7 @@ describe("a locked iPhone", () => {
 
   it("a start deletes no reminders and signs nobody out", async () => {
     ready();
+    keepPin(store.kept);
     await reopen("background");
     const reminders = await withReminder();
     const before = [...store.kept];
@@ -597,6 +622,7 @@ describe("a locked iPhone", () => {
     "nor does a lock during a start, before it reads %s",
     async (key) => {
       ready();
+      keepPin(store.kept);
       await reopen("active");
       const reminders = await withReminder();
       const { AppState } = await import("./react-native");
@@ -616,6 +642,7 @@ describe("a locked iPhone", () => {
 
   it("reads again if the app comes to the front while it can't read yet", async () => {
     ready();
+    keepPin(store.kept);
     await reopen("background");
     const { AppState } = await import("./react-native");
     lock();

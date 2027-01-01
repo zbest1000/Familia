@@ -32,6 +32,7 @@ import {
   type Last,
   type NewNumbers,
 } from "./health-source";
+import { errand } from "./lock/away";
 
 const RECORDS = {
   steps: "Steps",
@@ -173,7 +174,8 @@ export const nativeHealth: HealthSource = {
   async ask(type) {
     await initialize();
     // eslint-disable-next-line security/detect-object-injection -- one of our own names
-    const granted = await requestPermission([{ accessType: "read", recordType: RECORDS[type] }]);
+    const recordType = RECORDS[type];
+    const granted = await errand(() => requestPermission([{ accessType: "read", recordType }]));
     return typesOf(granted).includes(type);
   },
   read,

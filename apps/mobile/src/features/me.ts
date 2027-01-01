@@ -1,4 +1,7 @@
 import { recordRoutes } from "../records/routes";
+import { AskLaterScreen } from "../screens/lock/AskLaterScreen";
+import { ChangePinScreen } from "../screens/lock/ChangePinScreen";
+import { QuickOpenScreen } from "../screens/lock/QuickOpenScreen";
 import { ActivityScreen } from "../screens/me/ActivityScreen";
 import {
   CareTeamEditScreen,
@@ -70,8 +73,14 @@ export const security: Feature = {
   key: "security",
   place: "me",
   title: "me.security",
+  about: "phone.lock.me.about",
   route: "Security",
   screen: SecurityScreen,
+  more: [
+    { route: "ChangePin", title: "phone.lock.me.change", screen: ChangePinScreen },
+    { route: "QuickOpen", title: "phone.lock.title", screen: QuickOpenScreen },
+    { route: "AskLater", title: "phone.lock.title", screen: AskLaterScreen },
+  ],
 };
 export const devices: Feature = {
   key: "devices",

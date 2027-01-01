@@ -1,40 +1,42 @@
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 
-import { on } from "../../modules/glance";
 import { useAccount } from "../lib/account";
-import { bootstrapSession, onAuthChange, storeAgain } from "../lib/api";
+import { bootstrapSession, getUserId, onAuthChange, storeAgain } from "../lib/api";
 import {
-  KeepGlance,
   useForgetGlance,
   useForgetOld,
   useRestGlance,
   useWatchSays,
 } from "../lib/glance/KeepGlance";
-import { KeepOutbox } from "../lib/glance/KeepOutbox";
 import { draftsInMemory, forgetInMemory } from "../lib/in-memory";
-import { KeepsCardCopy } from "../lib/me/follow-card";
+import { useLock, useLockWatch } from "../lib/lock/lock";
 import { notice } from "../lib/notice";
-import { KeepReminders, useForgetReminders, useZoneOfPhone } from "../lib/reminders/KeepReminders";
-import { SignedInAs } from "../lib/signed-in";
+import { OpensReminder, useForgetReminders, useZoneOfPhone } from "../lib/reminders/KeepReminders";
+import { SignedInAs, type ReadyMe } from "../lib/signed-in";
 import { keepNoCopies } from "../records/picked";
 import {
   AccountLoadingScreen,
   AccountNotReadyScreen,
   AccountUnknownScreen,
 } from "../screens/AccountScreen";
+import { MakePinScreen } from "../screens/lock/MakePinScreen";
 import { KeptCardOver, OpensCopy } from "../screens/me/KeptCard";
 import { Loading, Notices } from "../ui";
 
 import { AuthStack } from "./AuthStack";
+import { LockGate } from "./LockGate";
 import { MainNavigator } from "./MainNavigator";
 import { useAddresses } from "./open-from";
 import { OpenFrom } from "./OpenFrom";
 import { Pages } from "./Pages";
+import { whenUnlocked } from "./when-unlocked";
+import { Workers } from "./Workers";
 
 /**
  * The five places, for an account that is ready. Anything else takes their place, so that nothing
- * of them stays on the screen or in memory.
+ * of them stays on the screen or in memory. The lock stands in front of all of it but for the copy of
+ * the emergency card, and the workers go on beside it.
  */
 function SignedIn() {
   const account = useAccount();
@@ -47,9 +49,21 @@ function SignedIn() {
     if (cantBeUsed) forgetInMemory();
   }, [cantBeUsed]);
   return (
-    <KeptCardOver>
-      <ForAccount {...account} />
-    </KeptCardOver>
+    <>
+      <KeptCardOver>
+        <LockGate>
+          <Notices>
+            <ForAccount {...account} />
+          </Notices>
+        </LockGate>
+      </KeptCardOver>
+      {/* After the screens, as their effects were always run first. */}
+      {view.is === "known" && view.me.accountState === "ready" ? (
+        <SignedInAs me={view.me} drafts={draftsInMemory(view.me.id)}>
+          <Workers />
+        </SignedInAs>
+      ) : null}
+    </>
   );
 }
 
@@ -79,15 +93,31 @@ function ForAccount({ view, check }: ReturnType<typeof useAccount>) {
       </>
     );
   }
+  return <Ready me={me} />;
+}
+
+/** Nobody sees a page with health data before they have made a PIN. */
+function Ready({ me }: { me: ReadyMe }) {
+  const isWithout = useLock().is === "none";
+  /** Until the quick way was offered too, which comes after the PIN. */
+  const [isMaking, setMaking] = useState(isWithout);
+  const person = getUserId();
+  if (isWithout || isMaking) {
+    // While they sign out there is nobody any more.
+    if (!person) return null;
+    return (
+      <>
+        <MakePinScreen person={person} onDone={() => setMaking(false)} />
+        <OpensCopy />
+      </>
+    );
+  }
   return (
     <Pages whose={me.id}>
       <SignedInAs me={me} drafts={draftsInMemory(me.id)}>
-        <KeepsCardCopy />
         <MainNavigator />
-        <KeepGlance />
-        <KeepOutbox />
         {/* After the screens, so that a notification or a widget can open one of them. */}
-        <KeepReminders />
+        <OpensReminder />
         <OpenFrom />
       </SignedInAs>
     </Pages>
@@ -112,21 +142,6 @@ async function readAtStart(): Promise<{ accessToken: string | null } | null> {
   return found === "cantRead" ? null : found;
 }
 
-/**
- * When what the phone keeps can surely be read and written: they have the app in front of them, or
- * the phone was unlocked while the app was at the back. Gives what stops it.
- */
-function whenUnlocked(hear: () => void): () => void {
-  const front = AppState.addEventListener("change", (state) => {
-    if (state === "active") hear();
-  });
-  const stopUnlocked = on("unlocked", hear);
-  return () => {
-    front.remove();
-    stopUnlocked();
-  };
-}
-
 /** While someone is signed in: what the phone could not keep while it was locked, it keeps now. */
 function useStoreAgain(isSignedIn: boolean): void {
   useEffect(() => {
@@ -145,6 +160,8 @@ export function RootNavigator() {
   useAddresses(signedIn);
   useZoneOfPhone(signedIn);
   useStoreAgain(signedIn);
+  // Also while nobody is signed in: the cover comes there too, and somebody has to take it away.
+  useLockWatch();
 
   // Before anyone can choose a file: also if Android closed the app during an upload.
   useEffect(keepNoCopies, []);
@@ -180,15 +197,14 @@ export function RootNavigator() {
   }, []);
 
   if (!hydrated) return <Loading />;
-  return (
+  // Each has its own `Notices`, so that none ever lies over the lock page.
+  return signedIn ? (
+    <SignedIn />
+  ) : (
     <Notices>
-      {signedIn ? (
-        <SignedIn />
-      ) : (
-        <Pages whose={null}>
-          <AuthStack />
-        </Pages>
-      )}
+      <Pages whose={null}>
+        <AuthStack />
+      </Pages>
     </Notices>
   );
 }

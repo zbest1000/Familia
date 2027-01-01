@@ -9,10 +9,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setSession, signOut } from "../src/lib/api";
 import { RootNavigator } from "../src/navigation/RootNavigator";
 
-import { button, close, press, show, words } from "./helpers";
+import { button, close, press, root, show, words } from "./helpers";
 import { outer } from "./navigation";
 import * as phone from "./react-native";
 import { kept } from "./secure-store";
+import { keepPin, unlock } from "./unlock";
 
 vi.mock("expo-constants", () => ({
   default: { expoConfig: { extra: { apiBaseUrl: "http://api.example.com" } } },
@@ -68,7 +69,10 @@ const signIn = () =>
   } as never);
 /** The page in front, by the title above it. */
 const page = () => words().split("\n")[0];
-const open = () => show(<RootNavigator />);
+const open = async () => {
+  await show(<RootNavigator />);
+  await unlock(root());
+};
 
 beforeEach(() => {
   outer.moves = true;
@@ -79,6 +83,7 @@ beforeEach(() => {
   kept.set("familia.accessToken", "secret-token");
   kept.set("familia.refreshToken", "secret-refresh");
   kept.set("familia.userId", "ada");
+  keepPin(kept);
   vi.stubGlobal("fetch", async (request: Request) => {
     const path = new URL(request.url).pathname;
     if (offline) throw new TypeError("Network request failed");
@@ -151,11 +156,13 @@ it("waits for the sign-in, and is used up by it", async () => {
   expect(words()).not.toContain(CHECK_IN);
   await act(async () => void (await signIn()));
   await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  await unlock(root());
   expect(page()).toBe(CHECK_IN);
 
   await act(async () => void (await signOut()));
   await act(async () => void (await signIn()));
   await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  await unlock(root());
   expect(page()).not.toBe(CHECK_IN);
 });
 
@@ -167,6 +174,7 @@ it("is forgotten after 10 minutes without a sign-in", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(later);
   await act(async () => void (await signIn()));
   await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  await unlock(root());
   clock.mockRestore();
   expect(page()).not.toBe(CHECK_IN);
   expect(words()).not.toBe("");

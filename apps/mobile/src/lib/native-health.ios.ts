@@ -34,6 +34,7 @@ import {
   type HealthType,
   type NewNumbers,
 } from "./health-source";
+import { errand } from "./lock/away";
 
 /* eslint-disable no-secrets/no-secrets -- the names that Apple gave them */
 const STEPS = "HKQuantityTypeIdentifierStepCount";
@@ -171,7 +172,7 @@ export const nativeHealth: HealthSource = {
     );
     return asked.flat();
   },
-  ask: (type) => requestAuthorization(toRead(type)),
+  ask: (type) => errand(() => requestAuthorization(toRead(type))),
   read,
   open: async () => void (await Linking.openURL("x-apple-health://")),
 };

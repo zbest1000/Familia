@@ -7,6 +7,7 @@ import { AccessibilityInfo, BackHandler, Linking, Share, StyleSheet } from "reac
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { onErrand } from "../src/lib/lock/away";
 import { numberIn } from "../src/lib/me/health";
 import { ActivityScreen, bySecond, inDays, withNewest } from "../src/screens/me/ActivityScreen";
 import { DevicesScreen } from "../src/screens/me/DevicesScreen";
@@ -444,10 +445,12 @@ describe("the second sign-in step", () => {
         .map(({ props }) => props.children);
     api.secondStepStatus.mockResolvedValue(OFF);
     await show(<SecurityScreen />, DETAILS);
-    expect(titles().slice(0, 2)).toEqual([t("en", "me.security"), "The second step is off"]);
+    // The PIN of this phone stands first: see lock-me.test.tsx.
+    const first = [t("en", "me.security"), t("en", "phone.lock.me.title")];
+    expect(titles().slice(0, 3)).toEqual([...first, "The second step is off"]);
     api.secondStepStatus.mockResolvedValue(ON);
     await show(<SecurityScreen />, DETAILS);
-    expect(titles()).toEqual([t("en", "me.security"), "The second step is on"]);
+    expect(titles()).toEqual([...first, "The second step is on"]);
     expect(words()).toContain("The second step is on\nSince 2 January 2026\n");
   });
 
@@ -574,6 +577,19 @@ describe("the second sign-in step", () => {
     expect(words()).toContain(`${t("en", "secondStep.failed")}\n${NEW}`);
   });
 
+  it("they may leave to write new codes down, as those are nowhere else", async () => {
+    api.secondStepStatus.mockResolvedValue(ON);
+    api.newRecoveryCodes.mockResolvedValue({ setId: "two", recoveryCodes: ["EEEE-FFFF"] });
+    await show(<SecurityScreen />, DETAILS);
+    expect(onErrand()).toBe(false);
+    await press("Get new recovery codes");
+    expect(words()).toContain("EEEE-FFFF");
+    expect(onErrand()).toBe(true);
+    await press(t("en", "secondStep.keepOldCodes"));
+    await vi.waitFor(() => expect(words()).not.toContain("EEEE-FFFF"));
+    expect(onErrand()).toBe(false);
+  });
+
   it("asks in a sheet that is busy while it turns off, and says there that it didn't", async () => {
     const announced = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
     const sheet = () => root().findAll((node) => String(node.type) === "Modal");
@@ -680,6 +696,15 @@ describe("the second sign-in step", () => {
       api.startFreshAuth.mockResolvedValue({ challengeId: "c" });
       await show(<SecurityScreen />, DETAILS);
       await press("Set up the second step");
+    });
+
+    it("they may look for the code in their email, as the question is nowhere else", async () => {
+      expect(onErrand()).toBe(true);
+      api.confirmFreshAuth.mockResolvedValue({});
+      await press("Email me a code");
+      expect(onErrand()).toBe(true);
+      await close();
+      expect(onErrand()).toBe(false);
     });
 
     it("has the address on a line of its own, and the keyboard comes with the field", async () => {
