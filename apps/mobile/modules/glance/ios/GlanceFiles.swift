@@ -29,13 +29,13 @@ enum GlanceTrouble: String, Error {
 }
 
 enum KeptFile: String, CaseIterable {
-  case glance, waiting, doses, whose, settled
+  case glance, waiting, doses, whose, settled, forWatch
 
   /// The widgets read these two, so they are in the folder of the App Group.
   var isForWidgets: Bool { self == .glance || self == .waiting }
-  /// Only Siri reads the doses, and only on an unlocked phone. The others are needed while it is
-  /// locked: to draw a widget, and to take what the watch sends.
-  var isOnlyWhileUnlocked: Bool { self == .doses }
+  /// These two say which doses are open. Only Siri and JavaScript read them, and only on an unlocked
+  /// phone. The others are needed while it is locked: to draw a widget, and to take what the watch sends.
+  var isOnlyWhileUnlocked: Bool { self == .doses || self == .forWatch }
 }
 
 /// What came from the watch or Siri and isn't settled.

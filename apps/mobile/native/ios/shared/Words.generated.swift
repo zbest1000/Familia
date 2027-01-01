@@ -283,6 +283,7 @@ enum Words {
   }
   static let emergencyCallNotReviewed = "Not yet reviewed by a doctor."
   static let emergencyCallLimits = "This page tells nobody that you need help. Only a call does that."
+  static let emergencyCallUnknown = "We don't know the emergency number there. Ask someone near you."
   static func phoneHelpCall(name: String, phone: String) -> String {
     "Call \(name), \(phone)"
   }

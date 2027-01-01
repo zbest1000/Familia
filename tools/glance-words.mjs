@@ -40,7 +40,7 @@ const ALSO = [
   ...["emergency.card.contacts", "emergency.card.call", "emergency.card.notVerified"],
   ...["emergency.card.incomplete", "emergency.card.updated"],
   ...["emergency.call", "emergency.call.title", "emergency.call.in", "emergency.call.notReviewed"],
-  ...["emergency.call.limits", "phone.help.call"],
+  ...["emergency.call.limits", "emergency.call.unknown", "phone.help.call"],
 ];
 /** What stands in these is a whole number. Everything else is words, such as a time. */
 const NUMBERS = new Set(["count", "all", "score", "at"]);

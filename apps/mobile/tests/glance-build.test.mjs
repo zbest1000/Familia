@@ -304,22 +304,29 @@ describe("the parts in Swift that can't see each other", () => {
     }
   });
 
-  it("have no words or colors of their own in the widgets", () => {
-    for (const name of ["AllWidgets", "Parts", "NextDoseWidget", "CheckInWidget"].concat(
-      "EmergencyCardWidget",
-    )) {
-      const code = swift(`targets/widgets/${name}.swift`)
-        .split("\n")
-        .filter((line) => !line.trim().startsWith("//"))
-        .join("\n");
-      const texts = [...code.matchAll(/"([^"]*)"/g)].map(([, text]) => text);
-      const allowed = ["NextDose", "CheckIn", "EmergencyCard", "sign", " "];
-      expect(
-        texts.filter((text) => !allowed.includes(text) && !text.startsWith("familia://")),
-        name,
-      ).toEqual([]);
-      expect(code, name).not.toMatch(/0x[0-9A-F]{6}|Color\(|\.system\(/);
+  /** All but the made-up files of the previews. */
+  const drawn = ["widgets", "watch", "watchface"].flatMap((folder) =>
+    readdirSync(join(app, "targets", folder))
+      .filter((file) => file.endsWith(".swift") && file !== "Previews.swift")
+      .map((file) => `targets/${folder}/${file}`),
+  );
+
+  it.each(drawn)("have no words or colors of their own in %s", (name) => {
+    const code = swift(name)
+      .split("\n")
+      .filter((line) => !line.trim().startsWith("//"))
+      .join("\n");
+    const texts = [...code.matchAll(/"([^"]*)"/g)].map(([, text]) => text);
+    const allowed = ["NextDose", "CheckIn", "EmergencyCard", "sign", " "];
+    // The names of what goes to the phone and comes from it.
+    if (name === "targets/watch/PhoneLink.swift") {
+      allowed.push("turn", "state", "card", "actions", "says", "kept", "known");
     }
+    expect(
+      texts.filter((text) => !allowed.includes(text) && !text.startsWith("familia://")),
+      name,
+    ).toEqual([]);
+    expect(code, name).not.toMatch(/0x[0-9A-F]{6}|Color\(|\.system\(/);
   });
 
   it("have all that JavaScript calls, with the same names", () => {
@@ -331,11 +338,34 @@ describe("the parts in Swift that can't see each other", () => {
     for (const name of names.filter((one) => one !== "addListener")) {
       expect(module).toContain(`AsyncFunction("${name}")`);
     }
-    for (const event of ["action", "fromWatch", "opened", "unlocked", "zoneChanged"]) {
+    const [, union] = swift("modules/glance/index.ts").split("export type GlanceEvent =");
+    const events = [...union.split(";")[0].matchAll(/"(\w+)"/g)].map(([, name]) => name);
+    expect(events.length).toBeGreaterThan(5);
+    for (const event of events) {
       expect(module).toContain(`OnStartObserving("${event}")`);
+      expect(module).toContain(`OnStopObserving("${event}")`);
+      expect(swift("modules/glance/ios/GlanceEvents.swift")).toMatch(
+        new RegExp(`case .*\\b${event}\\b`),
+      );
     }
     const { apple } = JSON.parse(swift("modules/glance/expo-module.config.json"));
     expect(apple).toEqual({ modules: ["GlanceModule"], appDelegateSubscribers: ["GlanceLaunch"] });
+  });
+
+  it("call what goes between iPhone and watch by the same names", () => {
+    const phone = swift("modules/glance/ios/WatchLink.swift");
+    const watch = swift("targets/watch/PhoneLink.swift");
+    for (const [from, to, names] of [
+      [phone, watch, ["state", "kept", "known"]],
+      [watch, phone, ["actions", "says"]],
+    ]) {
+      for (const name of names) {
+        expect(from, name).toMatch(new RegExp(`\\["${name}": |, "${name}": `));
+        expect(to, name).toContain(`["${name}"]`);
+      }
+    }
+    expect(phone).toContain('metadata: ["card": true]');
+    expect(watch).toContain('metadata?["card"]');
   });
 
   it("use the colors of the app", () => {

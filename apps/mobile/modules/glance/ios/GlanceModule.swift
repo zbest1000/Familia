@@ -25,6 +25,10 @@ public final class GlanceModule: Module {
     OnStopObserving("unlocked") { GlanceEvents.set(.unlocked, isHeard: false) }
     OnStartObserving("zoneChanged") { GlanceEvents.set(.zoneChanged, isHeard: true) }
     OnStopObserving("zoneChanged") { GlanceEvents.set(.zoneChanged, isHeard: false) }
+    OnStartObserving("watchChanged") { GlanceEvents.set(.watchChanged, isHeard: true) }
+    OnStopObserving("watchChanged") { GlanceEvents.set(.watchChanged, isHeard: false) }
+    OnStartObserving("cardFailed") { GlanceEvents.set(.cardFailed, isHeard: true) }
+    OnStopObserving("cardFailed") { GlanceEvents.set(.cardFailed, isHeard: false) }
 
     AsyncFunction("read") { (what: String) throws -> String? in
       let file = try kept(what)

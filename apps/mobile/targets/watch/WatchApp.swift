@@ -1,33 +1,103 @@
-// The app on the watch. Section 5.3 of
+// The app on the watch, and its first page. Section 5.4 of
 // docs/superpowers/specs/2026-12-30-widgets-watch-siri-design.md.
 //
-// Only what it says while nobody is signed in is here. Xcode compiles every Swift file in this
-// folder, so a new one needs no other change.
+// Xcode compiles every Swift file in this folder, so a new one needs no other change. What the pages
+// say is decided in native/ios/shared/WatchWords.swift, and tested there.
 
 import SwiftUI
+import WatchKit
 
 @main
 struct WatchApp: App {
+  @WKApplicationDelegateAdaptor(WatchLaunch.self) private var launch
+  @StateObject private var watch = WatchModel.shared
+  @Environment(\.scenePhase) private var phase
+
   var body: some Scene {
     WindowGroup {
-      SignedOut()
+      NavigationStack(path: $watch.path) {
+        FirstPage()
+          .navigationDestination(for: Place.self) { $0 }
+      }
+      .environmentObject(watch)
+      // The watch face with the private look has no address, and opens the first page.
+      .onOpenURL { watch.open($0) }
+      .onChange(of: phase, initial: true) { _, phase in watch.show(phase == .active) }
     }
   }
 }
 
-struct SignedOut: View {
+/// A page that can be opened from another one.
+enum Place: Hashable, View {
+  case doses
+  case time(WallTime)
+  /// A question by its number, and 3 for all of them together.
+  case checkIn(Int)
+  case card
+
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 8) {
-        Text(Words.appName)
-          .font(Letters.h2.font)
-          .foregroundStyle(Look.Ground.dark.words)
-          .accessibilityAddTraits(.isHeader)
-        Text(Words.watchSignedOut)
-          .font(Letters.body.font)
-          .foregroundStyle(Look.Ground.dark.notes)
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
+    switch self {
+    case .doses: DosesView()
+    case .time(let at): TimeView(at: at)
+    case .checkIn(let step): CheckInView(step: step)
+    case .card: CardView()
     }
+  }
+}
+
+struct FirstPage: View {
+  @EnvironmentObject private var watch: WatchModel
+
+  var body: some View {
+    WatchPage(title: Words.appName) {
+      if watch.now.kept.isSignedIn {
+        EachMinute { here in
+          let doses = DosesPage(watch.now, sending: watch.sending, here)
+          VStack(spacing: 8) {
+            NavigationLink(value: Place.doses) { Row(Words.watchDoses, doses.brief) }
+            Button {
+              watch.openCheckIn()
+            } label: {
+              Row(Words.widgetCheckIn)
+            }
+            NavigationLink(value: Place.card) {
+              Row(Words.emergencyCardTitle, hasCard ? nil : WatchBrief(Words.watchNotHere))
+            }
+          }
+          .buttonStyle(RowButton())
+        }
+      } else {
+        Say(Words.watchSignedOut)
+      }
+    }
+  }
+
+  private var hasCard: Bool {
+    if case .file = watch.now.card { return true }
+    return false
+  }
+}
+
+private struct Row: View {
+  let title: String
+  let brief: WatchBrief?
+
+  init(_ title: String, _ brief: WatchBrief? = nil) {
+    self.title = title
+    self.brief = brief
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(title).font(Letters.h3.font).foregroundStyle(Look.Ground.dark.words)
+      if let brief {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+          if brief.isNow { Sun() }
+          Text(brief.words).font(Letters.bodySmall.font).foregroundStyle(Look.Ground.dark.notes)
+        }
+      }
+    }
+    .fixedSize(horizontal: false, vertical: true)
+    .accessibilityElement(children: .combine)
   }
 }

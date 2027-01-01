@@ -1,7 +1,7 @@
 // The way between iPhone and watch, from the first moment of the app on. Section 4.7 and 7.2 of
 // docs/superpowers/specs/2026-12-30-widgets-watch-siri-design.md.
 //
-// There is no watch app that uses it yet. What is sent, by name, so that both sides agree:
+// The other side is targets/watch/PhoneLink.swift. What is sent, by name, so that both sides agree:
 //   to the watch    "state": `ForWatch`, as Data. A file with the metadata "card": true is `CardFile`
 //   from the watch  "actions": a list of `GlanceAction`, each as Data. "says": `FromWatch`, as Data
 //   the answer      "kept": the IDs that are safe here now. "known": what became of an ID before
@@ -105,6 +105,9 @@ final class WatchLink: NSObject, WCSessionDelegate {
     for one in all { one.resume() }
   }
 
+  /// Another watch, or our app was put on it or removed. JavaScript then sends all of it again.
+  func sessionWatchStateDidChange(_ session: WCSession) { GlanceEvents.send(.watchChanged) }
+
   func sessionDidBecomeInactive(_ session: WCSession) {}
   /// Someone uses another watch now.
   func sessionDidDeactivate(_ session: WCSession) { session.activate() }
@@ -113,7 +116,11 @@ final class WatchLink: NSObject, WCSessionDelegate {
   func session(
     _ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?
   ) {
-    try? FileManager.default.removeItem(at: fileTransfer.file.fileURL)
+    let file = fileTransfer.file.fileURL
+    // The copy of one that we stopped ourselves is gone already, and nobody has to hear of it.
+    let isOurs = FileManager.default.fileExists(atPath: file.path)
+    try? FileManager.default.removeItem(at: file)
+    if error != nil, isOurs { GlanceEvents.send(.cardFailed) }
   }
 
   func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
