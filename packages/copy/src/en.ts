@@ -29,6 +29,7 @@ import { phoneBody } from "./features/phone-body.js";
 import { phoneCare } from "./features/phone-care.js";
 import { phoneDay } from "./features/phone-day.js";
 import { phoneHelp } from "./features/phone-help.js";
+import { phoneLock } from "./features/phone-lock.js";
 import { phoneNum } from "./features/phone-num.js";
 import { phoneRec } from "./features/phone-rec.js";
 import { phoneUi } from "./features/phone-ui.js";
@@ -2093,6 +2094,7 @@ export const en = {
   ...phoneNum,
   ...phoneBody,
   ...phoneHelp,
+  ...phoneLock,
   ...phoneCare,
   ...phoneAcct,
   ...glance,

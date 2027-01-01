@@ -15,6 +15,7 @@ export default defineConfig({
       expo: standIn("expo.ts"),
       "expo-crypto": standIn("crypto.ts"),
       "expo-secure-store": standIn("secure-store.ts"),
+      "expo-local-authentication": standIn("local-authentication.ts"),
       "expo-status-bar": standIn("status-bar.ts"),
       "expo-document-picker": standIn("files.ts"),
       "expo-file-system": standIn("files.ts"),
