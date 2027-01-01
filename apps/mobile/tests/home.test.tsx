@@ -5,6 +5,7 @@ import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { features } from "../src/features";
+import { notice } from "../src/lib/notice";
 import { HomeScreen } from "../src/screens/HomeScreen";
 
 import {
@@ -22,7 +23,7 @@ import { alone } from "./navigation";
 
 import type { DayDose } from "@familia/domain";
 
-const { api } = vi.hoisted(() => ({
+const { api, askAgain } = vi.hoisted(() => ({
   api: {
     listConditions: vi.fn(),
     listMedications: vi.fn(),
@@ -35,8 +36,12 @@ const { api } = vi.hoisted(() => ({
     pregnancyOnHome: vi.fn(),
     getCycleSettings: vi.fn(),
     getCycle: vi.fn(),
+    changeHealthProfile: vi.fn(),
+    endSensitiveNotice: vi.fn(),
   },
+  askAgain: vi.fn(),
 }));
+vi.mock("../src/lib/account", () => ({ askAgain }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
 vi.mock("../src/lib/api", () => ({ api, signOut: vi.fn() }));
 
@@ -289,6 +294,80 @@ it("asks no more to finish setting up once they closed that", async () => {
   expect(words()).not.toContain("Finish setting up");
 });
 
+describe("finish setting up", () => {
+  const DISMISS = "Don't show this again";
+
+  it("goes for good once they say so, and a notice says where the questions are", async () => {
+    const says = vi.spyOn(notice, "show");
+    api.changeHealthProfile.mockResolvedValue({});
+    await show(<HomeScreen />);
+    expect(words()).toContain("Finish setting up");
+    await press(DISMISS);
+    expect(api.changeHealthProfile).toHaveBeenCalledExactlyOnceWith({ dismissPrompt: true });
+    expect(words()).not.toContain("Finish setting up");
+    expect(() => button(DISMISS)).toThrow();
+    expect(says).toHaveBeenCalledExactlyOnceWith(t("en", "home.setUp.dismissed"));
+    notice.clear();
+  });
+
+  it("stays if that didn't work, and says so", async () => {
+    api.changeHealthProfile.mockRejectedValue(new Error("offline"));
+    await show(<HomeScreen />);
+    await press(DISMISS);
+    expect(words()).toContain("Finish setting up");
+    expect(words()).toContain(t("en", "home.setUp.dismissFailed"));
+    api.changeHealthProfile.mockResolvedValue({});
+    await press(DISMISS);
+    expect(words()).not.toContain(t("en", "home.setUp.dismissFailed"));
+    notice.clear();
+  });
+});
+
+it("says that an answer has ended, and not which one", async () => {
+  await show(<HomeScreen />);
+  expect(words()).not.toContain(t("en", "home.ended"));
+  api.getHealthProfile.mockResolvedValue({
+    ...{ answers: {}, familyHistory: [], endedAnswers: ["noAllergies"] },
+  });
+  await show(<HomeScreen />);
+  expect(words()).toContain(t("en", "home.ended"));
+  expect(words()).not.toMatch(/allerg\w* (has|have) ended/i);
+  await press(t("en", "home.endedLink"));
+  expect(goTo).toHaveBeenLastCalledWith("Health", undefined);
+});
+
+describe("that records were marked as sensitive", () => {
+  const SAYS = t("en", "sensitive.notice");
+  const marked = { sensitiveNoticeAt: "2026-05-01T00:00:00Z" };
+
+  it("is only said to someone for whom that was done", async () => {
+    await show(<HomeScreen />, { sensitiveNoticeAt: null });
+    expect(words()).not.toContain(SAYS);
+  });
+
+  it("goes at once when they close it, also if nobody heard, and comes back another time", async () => {
+    api.endSensitiveNotice.mockRejectedValue(new Error("offline"));
+    await show(<HomeScreen />, marked);
+    expect(words()).toContain(SAYS);
+    await press("Close");
+    expect(words()).not.toContain(SAYS);
+    expect(api.endSensitiveNotice).toHaveBeenCalledOnce();
+    expect(askAgain).not.toHaveBeenCalled();
+    await show(<HomeScreen />, marked);
+    expect(words()).toContain(SAYS);
+  });
+
+  it("goes too when they look at their records", async () => {
+    api.endSensitiveNotice.mockResolvedValue(undefined);
+    await show(<HomeScreen />, marked);
+    await press(t("en", "sensitive.noticeLink"));
+    expect(goTo).toHaveBeenLastCalledWith("Places", { screen: "Records" }, { pop: true });
+    expect(words()).not.toContain(SAYS);
+    expect(api.endSensitiveNotice).toHaveBeenCalledOnce();
+    expect(askAgain).toHaveBeenCalledOnce();
+  });
+});
+
 it("each part fails for itself, and says nothing of the calendar or a pregnancy", async () => {
   for (const call of Object.values(api)) call.mockRejectedValue(new Error("offline"));
   await show(<HomeScreen />);
@@ -322,7 +401,10 @@ it("has the way to the family only if there are any", async () => {
 
 it("can be read and used at 200 % on a small phone", async () => {
   api.listVisits.mockResolvedValue([visit("2026-06-02T09:30")]);
-  await show(<HomeScreen />, { familyEnabled: true });
+  api.getHealthProfile.mockResolvedValue({
+    ...{ answers: {}, familyHistory: [], endedAnswers: ["noAllergies"] },
+  });
+  await show(<HomeScreen />, { familyEnabled: true, sensitiveNoticeAt: "2026-05-01T00:00:00Z" });
   await setPhone({ width: 360, height: 740, fontScale: 2 });
   expect(pressablesWithoutNameOrRoom()).toEqual([]);
   const cut = root().findAll((node) => String(node.type) === "Text" && node.props.numberOfLines);

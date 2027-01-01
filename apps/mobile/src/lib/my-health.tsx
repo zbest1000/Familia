@@ -49,6 +49,8 @@ type MyHealth = {
   freshen: () => void;
   /** What they answered. Null if that isn't known: Me always has it, so nothing is said then. */
   profile: HealthProfile | null;
+  /** Asks for it again, after they changed something about it here. */
+  refreshProfile: () => void;
 };
 /** Without anything around it, nothing is known. */
 const NOTHING: MyHealth = {
@@ -57,6 +59,7 @@ const NOTHING: MyHealth = {
   alsoReload: () => () => {},
   freshen: () => {},
   profile: null,
+  refreshProfile: () => {},
 };
 const MyHealthContext = createContext<MyHealth>(NOTHING);
 
@@ -93,6 +96,7 @@ function Loads({ children }: { children: ReactNode }) {
         others.current.add(again);
         return () => void others.current.delete(again);
       },
+      refreshProfile: () => void now.current.about.refresh(),
       freshen: () => {
         if (Date.now() - askedAt.current < JUST_NOW) return;
         void now.current.lists.refresh();
