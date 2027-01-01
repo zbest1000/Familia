@@ -154,6 +154,25 @@ const withoutPush = (config) =>
     },
   );
 
+/**
+ * expo-camera can read codes with Google's ML Kit, which reports to Google how it is used. The app
+ * reads them itself (src/lib/read-code.ts), so none of it stays. The setting
+ * `barcodeScannerEnabled` leaves out the library, but only where expo-camera is compiled here: the
+ * ready-made one has it in any case. So package.json has it in `buildFromSource`. This line asks
+ * Google Play to install more of ML Kit together with the app.
+ * @param {import("expo/config").ExpoConfig} config
+ */
+const withoutMlKit = (config) =>
+  withAndroidManifest(config, (context) => {
+    const { manifest } = context.modResults;
+    manifest.$["xmlns:tools"] = "http://schemas.android.com/tools";
+    const [application] = manifest.application;
+    application["meta-data"] = addTo(application["meta-data"], {
+      $: { "android:name": "com.google.mlkit.vision.DEPENDENCIES", "tools:node": "remove" },
+    });
+    return context;
+  });
+
 const RECEIVER = "ZoneChangedReceiver";
 
 /**
@@ -224,6 +243,16 @@ module.exports = ({ config }) => ({
         microphonePermission: false,
       },
     ],
+    [
+      "expo-camera",
+      {
+        cameraPermission: t("en", "permission.camera"),
+        microphonePermission: false,
+        recordAudioAndroid: false,
+        barcodeScannerEnabled: false,
+      },
+    ],
+    withoutMlKit,
     [withOptionalCamera, {}],
     ...(isDevelopment() ? [withPlainHttp] : []),
   ],

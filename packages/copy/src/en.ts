@@ -271,7 +271,7 @@ export const en = {
   "settings.intro": "There is nothing to set here yet.",
 
   // Phone app: what the system says when it asks for permission
-  "permission.camera": `${APP_NAME} uses your camera to scan medical documents like lab reports.`,
+  "permission.camera": `${APP_NAME} uses your camera to scan medical documents like lab reports, and codes that people show you.`,
   "permission.faceId": `${APP_NAME} uses Face ID to unlock the app and protect your health data.`,
   "permission.photos": `${APP_NAME} uses your photo library to upload medical document images.`,
   "permission.healthRead": `${APP_NAME} reads the kinds you turn on, such as steps, sleep and weight, to show them to you. It changes nothing in Apple Health.`,

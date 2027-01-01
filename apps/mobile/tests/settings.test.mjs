@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BROUGHT, faults } from "../../../tools/android-permissions.mjs";
+import { BROUGHT, codeReaderIn, faults } from "../../../tools/android-permissions.mjs";
 
 const require = createRequire(import.meta.url);
 const configFor = require("../app.config.js");
@@ -215,6 +215,48 @@ describe("on Android", () => {
       ["android.hardware.camera", "false"],
       ["android.hardware.camera.autofocus", "false"],
     ]);
+  });
+
+  it("reads codes without Google's ML Kit, and without the microphone", async () => {
+    const { compileModsAsync } = require("expo/config-plugins");
+    const { plugins } = configFor({ config: expo });
+    const [, options] = plugins.find((plugin) => plugin[0] === "expo-camera");
+    expect(options).toMatchObject({
+      ...{ barcodeScannerEnabled: false, recordAudioAndroid: false, microphonePermission: false },
+    });
+    // The ready-made library has ML Kit whatever the setting says, so ours is compiled here.
+    const root = dirname(require.resolve("expo-camera/package.json"));
+    const gradle = readFileSync(join(root, "android/build.gradle"), "utf8");
+    expect(gradle).toContain("expo.camera.barcode-scanner-enabled");
+    const own = require("../package.json").expo.autolinking.android;
+    expect(own.buildFromSource).toEqual(["expo-camera"]);
+    expect(own.exclude).not.toContain("expo-camera");
+
+    const withCamera = require("expo-camera/app.plugin.js").default;
+    const withoutMlKit = plugins.find(({ name }) => name === "withoutMlKit");
+    const bare = { name: "a", slug: "a", ios: {}, android: { package: "a.b" } };
+    const config = withoutMlKit(withCamera(bare, options));
+    const { _internal, android: made } = await compileModsAsync(config, {
+      projectRoot: fileURLToPath(new URL("..", import.meta.url)),
+      ...{ introspect: true, platforms: ["android"] },
+    });
+    expect(made.permissions).toEqual(["android.permission.CAMERA"]);
+    const { manifest, gradleProperties } = _internal.modResults.android;
+    expect(gradleProperties).toContainEqual({
+      ...{ type: "property", key: "expo.camera.barcode-scanner-enabled", value: "false" },
+    });
+    expect(manifest.manifest.application[0]["meta-data"]).toContainEqual({
+      $: { "android:name": "com.google.mlkit.vision.DEPENDENCIES", "tools:node": "remove" },
+    });
+  });
+
+  it("CI finds ML Kit in a finished app, if it ever comes back", () => {
+    expect(codeReaderIn(["classes.dex", "lib/arm64-v8a/libreactnative.so"], "")).toEqual([]);
+    expect(codeReaderIn(["lib/arm64-v8a/libbarhopper_v3.so"], "")).toHaveLength(1);
+    expect(codeReaderIn(["assets/mlkit_barcode_models/oned.tflite"], "")).toHaveLength(1);
+    expect(
+      codeReaderIn([], 'name="com.google.mlkit.common.internal.MlKitInitProvider"'),
+    ).toHaveLength(1);
   });
 
   it("has an answer to each permission that expo-notifications wants", () => {
