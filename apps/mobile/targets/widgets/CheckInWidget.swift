@@ -75,7 +75,10 @@ private struct InSky: View {
       VStack(alignment: .leading, spacing: 0) {
         WholeWords(words.words, Letters.h3.sized(scale))
         if let time = words.time {
+          // The sky takes all the room that it can get. Without a height of its own, the time would
+          // become tiny.
           Text(time).font(Letters.body.sized(scale)).lineLimit(1).minimumScaleFactor(0.4)
+            .fixedSize(horizontal: false, vertical: true)
         }
         if hasStart { start.padding(.top, 8) }
       }
