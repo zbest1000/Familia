@@ -1,6 +1,7 @@
 "use client";
 
-import { type CopyKey, t } from "@familia/copy";
+import { t } from "@familia/copy";
+import { familyNews } from "@familia/records";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -22,7 +23,6 @@ import { useRefocus } from "@/lib/refocus";
 import { Settled } from "@/lib/settled";
 import { whyNotSaved } from "@/lib/why-failed";
 
-import type { NoticeKind } from "@familia/domain";
 import type { Family, Notice } from "@familia/sdk";
 import type { Route } from "next";
 
@@ -105,20 +105,6 @@ export function FamilyNewsProvider({ children }: { children: ReactNode }) {
   return <NewsContext value={value}>{children}</NewsContext>;
 }
 
-/** What a notice says if it needs nothing but being read. The others lead to an answer. */
-const TO_READ: Partial<Record<NoticeKind, CopyKey>> = {
-  joined: "family.news.joined",
-  now_creator: "family.news.nowCreator",
-  handover_declined: "family.news.offerDeclined",
-  blocked_person_joined: "family.news.blockedJoined",
-  blocked_person_creator: "family.news.blockedCreator",
-};
-/** The same for one that is about no family that this person is in. */
-const WITHOUT_FAMILY: Partial<Record<NoticeKind, CopyKey>> = {
-  not_accepted: "family.news.notAccepted",
-  family_closed: "family.news.closed",
-};
-
 /** What is new in this person's families, for Home and the Family page. */
 export function FamilyNews() {
   const { notices, families, alerts, see } = useFamilyNews();
@@ -144,58 +130,7 @@ function News({
   const [error, setError] = useState<string | null>(null);
   const { area, refocus } = useRefocus<HTMLElement>();
 
-  const toAnswer = families.flatMap(({ id, name, openRequests, offerId, creatorFirstName }) => [
-    ...(openRequests
-      ? [
-          {
-            id: `requests-${id}`,
-            href: `/family/${id}` as Route,
-            text: t("en", openRequests === 1 ? "family.news.request" : "family.news.requests", {
-              name,
-              count: openRequests,
-            }),
-          },
-        ]
-      : []),
-    ...(offerId
-      ? [
-          {
-            id: offerId,
-            href: `/family/${id}` as Route,
-            text: t("en", "family.news.offer", { name, creator: creatorFirstName }),
-          },
-        ]
-      : []),
-  ]);
-
-  // Not what they are about, nor that one is urgent, because someone else may see the screen.
-  // An urgent one is only in the first place.
-  const newAlerts = alerts.unread
-    ? [
-        {
-          id: "alerts",
-          href: "/inbox" as Route,
-          text: t("en", alerts.unread === 1 ? "family.news.alert" : "family.news.alerts", {
-            count: alerts.unread,
-          }),
-        },
-      ]
-    : [];
-
-  const toRead: { id: string; text: string; href?: Route }[] = [];
-  /** Answered already, or about a family that this person has left. Nothing to say. */
-  const over: string[] = [];
-  for (const { id, kind, familyId } of notices) {
-    const family = families.find((one) => one.id === familyId);
-    // eslint-disable-next-line security/detect-object-injection -- one of a few names
-    const [about, alone] = [TO_READ[kind], WITHOUT_FAMILY[kind]];
-    if (alone) toRead.push({ id, text: t("en", alone) });
-    else if (about && family) {
-      const text = t("en", about, { name: family.name });
-      toRead.push({ id, text, href: `/family/${family.id}` as Route });
-    } else if (!isOpen(kind, family)) over.push(id);
-  }
-
+  const { news: all, over } = familyNews({ families, notices, alerts });
   const overIds = over.join();
   useEffect(() => {
     // If it fails, the next page tries again.
@@ -214,8 +149,6 @@ function News({
     refocus();
   }
 
-  const others = [...toAnswer, ...toRead];
-  const all = alerts.urgent ? [...newAlerts, ...others] : [...others, ...newAlerts];
   if (all.length === 0) {
     // The last one was read just now, and the keyboard goes on from here.
     return <section ref={area} />;
@@ -237,23 +170,26 @@ function News({
         </Text>
       ) : null}
       <ul className="mt-2 space-y-2">
-        {all.map(({ id, text, href }) => (
+        {all.map(({ id, text, opens, noticeId }) => (
           <li key={id}>
             <Card className="break-words">
               <Text>{text}</Text>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-                {href ? (
-                  <Link href={href} className="inline-flex min-h-11 items-center underline">
-                    {t("en", id === "alerts" ? "family.news.toInbox" : "family.news.open")}
+                {opens ? (
+                  <Link
+                    href={(opens === "alerts" ? "/inbox" : `/family/${opens}`) as Route}
+                    className="inline-flex min-h-11 items-center underline"
+                  >
+                    {t("en", opens === "alerts" ? "family.news.toInbox" : "family.news.open")}
                   </Link>
                 ) : null}
-                {toRead.some((one) => one.id === id) ? (
+                {noticeId ? (
                   // A new one when an item goes, because the next one moves to where it was.
-                  <Settled key={toRead.length}>
+                  <Settled key={all.length}>
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => void onRead(id)}
+                      onClick={() => void onRead(noticeId)}
                       aria-label={`${t("en", "family.news.read")}: ${text}`}
                       className={SECOND_BUTTON}
                     >
@@ -269,7 +205,3 @@ function News({
     </section>
   );
 }
-
-const isOpen = (kind: NoticeKind, family: Family | undefined) =>
-  (kind === "request_waiting" && Boolean(family?.openRequests)) ||
-  (kind === "handover_offered" && Boolean(family?.offerId));

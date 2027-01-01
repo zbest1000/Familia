@@ -1,4 +1,5 @@
-import { cleanText, hasHiddenCharacters, shownName } from "@familia/domain";
+import { hasHiddenCharacters, shownName } from "@familia/domain";
+import { isAboutFamilies, shownNamesIn } from "@familia/records";
 
 export { shownName };
 
@@ -14,10 +15,6 @@ export function isHiddenIn(name: string): boolean {
 export const fullName = (person: { firstName: string | null; lastName: string | null }) =>
   shownName([person.firstName, person.lastName].filter(Boolean).join(" "));
 
-/** What families and the people in them are called in the API's answers. */
-const NAMES = new Set(["firstName", "lastName", "creatorFirstName", "familyName", "name"]);
-const ABOUT_FAMILIES = /\/api\/(families|family|blocks|guardians|sharing)(\/|\?|$)/;
-
 /**
  * `fetch` for the API client. Names of other people and of families arrive ready to be shown,
  * so that no page can forget it. This person's own name isn't among them: they can edit it.
@@ -28,23 +25,8 @@ export async function fetchWithShownNames(
 ): Promise<Response> {
   const response = await fetch(request, init);
   const url = request instanceof Request ? request.url : String(request);
-  if (!response.ok || response.status === 204 || !ABOUT_FAMILIES.test(url)) return response;
+  if (!response.ok || response.status === 204 || !isAboutFamilies(url)) return response;
   const text = await response.text();
   const { status, statusText, headers } = response;
-  return new Response(text && withShownNames(text), { status, statusText, headers });
-}
-
-function withShownNames(json: string): string {
-  try {
-    const shown: unknown = JSON.parse(json, (key, value: unknown) => {
-      if (typeof value !== "string") return value;
-      if (NAMES.has(key)) return shownName(value);
-      // Our sentence about an alert, with the sender's name in it.
-      return key === "renderedMessage" ? cleanText(value) : value;
-    });
-    return JSON.stringify(shown);
-  } catch {
-    // Not from the API. Whoever asked says that it failed.
-    return json;
-  }
+  return new Response(shownNamesIn(url, text), { status, statusText, headers });
 }

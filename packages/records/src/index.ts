@@ -22,6 +22,14 @@ export {
   type TimesForm,
   timesFormOf,
 } from "./doses.js";
+export {
+  familyNews,
+  type FamilyNewsItem,
+  isAboutFamilies,
+  SHOWN_BY_FAMILY,
+  shownNamesIn,
+  WHY_NO_FAMILY,
+} from "./families.js";
 export { type Choice, type FieldSpec, RECORD_FIELDS } from "./fields.js";
 export {
   carryOver,
