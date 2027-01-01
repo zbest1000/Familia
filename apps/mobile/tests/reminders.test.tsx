@@ -197,10 +197,14 @@ describe("the list", () => {
     expect(words()).toContain("a notification never says what is in your records");
     expect(words()).toContain("A checkup is due from 60 days before its date");
     expect(words()).not.toContain(about);
+    expect(words()).not.toContain("On a new phone");
     Platform.OS = "android";
     await show(<Screen />);
     await press("How this phone keeps them");
     expect(words()).toContain(about);
+    expect(words()).toContain(
+      "On a new phone, sign in once. Your reminders are then planned there.",
+    );
   });
 });
 

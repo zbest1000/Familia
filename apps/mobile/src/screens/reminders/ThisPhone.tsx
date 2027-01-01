@@ -172,8 +172,13 @@ export function PhoneLimits() {
           onceDays: MOST_ONCE_PLAN_DAYS,
         })}
       </Text>
-      {/* An iPhone goes by its own clock without the app. */}
-      {Platform.OS === "android" ? <Text>{t("en", "reminders.phone.keeps.zone")}</Text> : null}
+      {/* An iPhone goes by its own clock without the app, and may bring them from a backup. */}
+      {Platform.OS === "android" ? (
+        <>
+          <Text>{t("en", "reminders.phone.keeps.zone")}</Text>
+          <Text>{t("en", "reminders.phone.keeps.newPhone")}</Text>
+        </>
+      ) : null}
       <Text>{t("en", "reminders.phone.keeps.signOut")}</Text>
     </Fold>
   );

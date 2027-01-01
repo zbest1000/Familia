@@ -38,6 +38,8 @@ export const mobileReminders = {
     "It plans up to {most} reminders ahead, for {days} days at most. Checkups and visits are planned for up to {onceDays} days. It plans the next ones each time you open the app, so open it now and then. It can't know what you changed on the website until then.",
   "reminders.phone.keeps.zone":
     "Reminders go by the clock of this phone. When you travel to another time zone, they move with it. Open the app once after you arrive, to be sure.",
+  "reminders.phone.keeps.newPhone":
+    "On a new phone, sign in once. Your reminders are then planned there.",
   "reminders.phone.keeps.signOut": "When you sign out, this phone stops reminding you.",
 
   "reminders.phone.text.hint":

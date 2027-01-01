@@ -15,7 +15,7 @@ const PIN_KEY = "familia.lock.pin";
 const TRIES_KEY = "familia.lock.tries";
 const GRACE_KEY = "familia.lock.grace";
 const QUICK_KEY = "familia.lock.quick";
-/** Who has a PIN here. Tokens may come to a new phone in a backup, and the PIN never does. */
+/** Who has a PIN here. On an iPhone, tokens may come to a new one in a backup, and the PIN never does. */
 const HAS_KEY = "familia.lock.has";
 
 /** `owner`: whose it is. `quick`: the SHA-256 of the secret behind the quick way, if it is on. */

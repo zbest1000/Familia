@@ -245,6 +245,52 @@ describe("on Android", () => {
     expect(android.allowBackup).toBe(false);
   });
 
+  it("gives nothing to a new phone, such as the reminders of someone who never signed in there", async () => {
+    // Since Android 12, `allowBackup` no longer stops a transfer from one phone to another.
+    const { compileModsAsync, withAndroidManifest } = require("expo/config-plugins");
+    const { default: secureStore } = require("expo-secure-store/app.plugin.js");
+    const [, options] = expo.plugins.find(([name]) => name === "expo-secure-store");
+    expect(options).toEqual({ configureAndroidBackup: false });
+    expect(expo.plugins).toContain("./plugins/with-no-transfer");
+    const withNoTransfer = require("../plugins/with-no-transfer");
+    const bare = () => ({ name: "a", slug: "a", android: { package: "a.b" } });
+    const config = withNoTransfer(bare());
+    const write = config.mods.android.dangerous;
+    // As a project that was made before, with the rules of the library.
+    const old = withAndroidManifest(secureStore(config, options), (mod) => {
+      Object.assign(mod.modResults.manifest.application[0].$, {
+        "android:fullBackupContent": "@xml/secure_store_backup_rules",
+        "android:dataExtractionRules": "@xml/secure_store_data_extraction_rules",
+      });
+      return mod;
+    });
+    const root = fileURLToPath(new URL("..", import.meta.url));
+    const { _internal } = await compileModsAsync(old, {
+      ...{ projectRoot: root, introspect: true, platforms: ["android"] },
+    });
+    expect(_internal.modResults.android.manifest.manifest.application[0].$).toMatchObject({
+      "android:fullBackupContent": "@xml/no_backup",
+      "android:dataExtractionRules": "@xml/no_transfer",
+    });
+
+    const made = mkdtempSync(join(tmpdir(), "familia-"));
+    await write({ ...bare(), modRequest: { platformProjectRoot: made } });
+    const read = (file) => readFileSync(join(made, `app/src/main/res/xml/${file}.xml`), "utf8");
+    // All that Android knows, so that nothing of a later library is left out either.
+    const here = ["root", "file", "database", "sharedpref"];
+    const all = [...here, "external", ...here.map((domain) => `device_${domain}`)];
+    const excluded = (xml) =>
+      [...xml.matchAll(/<exclude domain="(\w+)" path="\." \/>/g)].map(([, domain]) => domain);
+    const [backup, transfer] = [read("no_backup"), read("no_transfer")];
+    expect(excluded(backup)).toEqual(all);
+    for (const part of ["cloud-backup", "device-transfer"]) {
+      const inside = transfer.split(`<${part}>`)[1]?.split(`</${part}>`)[0] ?? "";
+      expect(excluded(inside), part).toEqual(all);
+    }
+    expect(backup + transfer).not.toContain("<include");
+    rmSync(made, { recursive: true });
+  });
+
   it("has all its pictures", () => {
     const { foregroundImage, monochromeImage } = android.adaptiveIcon;
     const pictureOf = (plugin, key) => expo.plugins.find(([name]) => name === plugin)[1][key];
