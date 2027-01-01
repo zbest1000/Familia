@@ -208,6 +208,40 @@ final class WhatABystanderSees: XCTestCase {
     XCTAssertEqual(DoseWords.old.seen, ["Today", Words.widgetOld])
   }
 
+  /// With any letters: what is left must still be true.
+  func testWithoutRoomItNeverSaysLessThanTheTruth() throws {
+    let layoutDay = [("08:00", 2, 0), ("13:00", 2, 2), ("2027-01-05T08:00", 2, 2)]
+    let all = { (one: DoseWords) in one.layouts.map { ($0.above, $0.below) } }
+    let today = Made.says(layoutDay, at: "10:00")
+    let waiting = Made.says(layoutDay, at: "13:10", waiting: ["13:00"])
+    let tomorrow = Made.says(layoutDay, at: "23:30")
+
+    XCTAssertFalse(today.isWaiting || today.isOfAnotherDay)
+    XCTAssertTrue(all(today).contains { $0 == (.nothing, .nothing) })
+    XCTAssertTrue(waiting.isWaiting)
+    XCTAssertTrue(all(waiting).allSatisfy { $0 == (.label, .note) || $0 == (.waiting, .nothing) })
+    XCTAssertEqual(waiting.note, Words.widgetWaiting)
+    XCTAssertTrue(tomorrow.isOfAnotherDay)
+    XCTAssertEqual(tomorrow.label, Words.phoneUiTomorrow)
+    XCTAssertTrue(all(tomorrow).allSatisfy { $0.0 == .label })
+    for words in [today, waiting, tomorrow, .hidden, .old] {
+      // All of it comes first, and a label in smaller letters before none at all.
+      XCTAssertEqual(words.layouts.first?.above, .label)
+      XCTAssertEqual(words.layouts.first?.scale, 1)
+      let without = words.layouts.firstIndex { $0.above == .nothing } ?? words.layouts.count
+      XCTAssertTrue(words.layouts.dropFirst(without).allSatisfy { $0.above == .nothing })
+    }
+  }
+
+  /// Just after midnight it is one of yesterday: both words stay.
+  func testOneOfYesterdayThatWaits() {
+    let late = GlanceTime(at: Made.wall("23:45"), all: 1, open: 1)
+    let words = DoseWords.of(
+      GlanceTimes(hasTimes: true, times: [late]), waiting: [late.at], Made.here("2027-01-05T00:10"))
+    XCTAssertEqual(words.label, Words.phoneUiYesterday)
+    XCTAssertTrue(words.layouts.allSatisfy { $0.above == .label && $0.below != .nothing })
+  }
+
   func testOnALockScreenOldLooksLikeTurnedOff() {
     for words in [DoseWords.start, .hidden, .old] {
       XCTAssertEqual(words.outside.seen, [Words.appName, "Open to see your day."])
@@ -234,7 +268,8 @@ final class TheLineOfTheDay: XCTestCase {
   func testBetweenTwoTimes() throws {
     let line = try XCTUnwrap(Made.says(day, at: "10:00").day)
     XCTAssertEqual(line.marked, "2 of 4 marked")
-    XCTAssertEqual(seen(line.places), ["* \(eight) 2 marked", "o \(one) 1 dose", "o \(nine) 1 dose"])
+    XCTAssertEqual(
+      seen(line.places), ["* \(eight) 2 marked", "o \(one) 1 dose", "o \(nine) 1 dose"])
     XCTAssertEqual(line.places.map(\.when), [.past, .next, .next])
     XCTAssertNil(line.after)
     XCTAssertEqual(
@@ -254,7 +289,8 @@ final class TheLineOfTheDay: XCTestCase {
     XCTAssertEqual(line.places.map(\.when), [.past, .past, .next])
     XCTAssertEqual(
       line.said,
-      "Today, 2 of 4 marked. \(eight), 2 marked. \(one), waiting to be saved. Now. \(nine), 1 dose.")
+      "Today, 2 of 4 marked. \(eight), 2 marked. \(one), waiting to be saved. Now. \(nine), 1 dose."
+    )
   }
 
   func testDoneForTodayHasTomorrowBelow() throws {
@@ -272,7 +308,10 @@ final class TheLineOfTheDay: XCTestCase {
     XCTAssertEqual(line.places.count, 8)
     XCTAssertEqual(
       seen(line.places(atMost: 4)),
-      ["* 4 earlier times", "o (Now) 10:00\u{a0}AM 1 to mark", "o 11:00\u{a0}AM 1 dose", "o 2 later"])
+      [
+        "* 4 earlier times", "o (Now) 10:00\u{a0}AM 1 to mark", "o 11:00\u{a0}AM 1 dose",
+        "o 2 later",
+      ])
     XCTAssertEqual(
       seen(line.places(atMost: 3)),
       ["* 4 earlier times", "o (Now) 10:00\u{a0}AM 1 to mark", "o 3 later"])

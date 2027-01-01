@@ -28,9 +28,13 @@ struct OnGround: DynamicProperty {
 
 /// The disc beside the word "Now". Nobody hears of it: the word says it.
 struct Sun: View {
+  let scale: CGFloat
   @Environment(\.widgetRenderingMode) private var mode
   @Environment(\.colorScheme) private var scheme
-  @ScaledMetric(relativeTo: .footnote) private var size: CGFloat = 14
+  @ScaledMetric(relativeTo: .footnote) private var whole: CGFloat = 14
+  private var size: CGFloat { whole * scale }
+
+  init(scale: CGFloat = 1) { self.scale = scale }
 
   var body: some View {
     Group {
@@ -55,17 +59,31 @@ struct Sun: View {
 /// An icon of the app, in the colour of the words around it: `IconLines.clock`. Nobody hears of it.
 struct Icon: View {
   let lines: String
-  @ScaledMetric private var size: CGFloat
+  let scale: CGFloat
+  @ScaledMetric private var whole: CGFloat
+  private var size: CGFloat { whole * scale }
 
-  init(_ lines: String, size: CGFloat = 24) {
+  init(_ lines: String, size: CGFloat = 24, scale: CGFloat = 1) {
     self.lines = lines
-    _size = ScaledMetric(wrappedValue: size, relativeTo: .headline)
+    self.scale = scale
+    _whole = ScaledMetric(wrappedValue: size, relativeTo: .headline)
   }
 
   var body: some View {
     Drawn(lines, on: CGSize(width: 24, height: 24))
       .stroke(style: StrokeStyle(lineWidth: size / 24 * 1.75, lineCap: .round, lineJoin: .round))
       .frame(width: size, height: size)
+      .widgetAccentable()
+      .accessibilityHidden(true)
+  }
+}
+
+/// The sun above the hill, as on the icon of the app. Nothing is behind it. Nobody hears of it.
+struct Sign: View {
+  var body: some View {
+    Drawn(SignLines.sign, on: CGSize(width: 400, height: 400))
+      .fill()
+      .aspectRatio(1, contentMode: .fit)
       .widgetAccentable()
       .accessibilityHidden(true)
   }

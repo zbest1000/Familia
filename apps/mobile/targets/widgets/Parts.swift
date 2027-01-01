@@ -99,10 +99,11 @@ private struct OnlyIfEachFits: Layout {
 /// The sun, and the word without which it never stands.
 struct NowWord: View {
   let font: Font
+  var scale: CGFloat = 1
 
   var body: some View {
     HStack(spacing: 6) {
-      Sun()
+      Sun(scale: scale)
       Text(Words.phoneUiNow).font(font).lineLimit(1)
     }
   }

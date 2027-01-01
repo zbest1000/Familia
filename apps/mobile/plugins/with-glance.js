@@ -163,7 +163,7 @@ const COPIES = "Shared.generated";
 const SHARED = "native/ios/shared";
 /** It needs iOS 17, and the app itself starts at 16.4. */
 const ONLY_FOR_TARGETS = "Look.swift";
-const FONTS = ["MonaSans-Regular.ttf", "MonaSans-Medium.ttf"];
+const FONTS = ["MonaSans-Regular.ttf", "MonaSans-Medium.ttf", "MonaSans-SemiBold.ttf"];
 
 /** @param {string} projectRoot */
 const sharedFiles = (projectRoot) =>

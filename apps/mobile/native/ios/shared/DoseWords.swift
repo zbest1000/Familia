@@ -58,6 +58,16 @@ struct ClockWords {
   }
 }
 
+/// What a widget shows when it has little room or large letters. The time is always in it.
+struct DoseLayout: Equatable {
+  enum Above: Equatable { case label, waiting, nothing }
+  enum Below: Equatable { case note, waiting, nothing }
+  let above: Above
+  let below: Below
+  /// How large all of it is, compared with the letters that the person wants.
+  let scale: Double
+}
+
 struct DoseWords: Equatable {
   enum Lead: Equatable {
     case words(String)
@@ -77,10 +87,16 @@ struct DoseWords: Equatable {
   let line: String
   /// For the wide one. Nil if there is nothing of today to show.
   let day: DayLine?
+  /// The time is pressed already, and not saved. It never stands without a word for that, or it would
+  /// ask for it again.
+  let isWaiting: Bool
+  /// The time is not one of today. It never stands without its day.
+  let isOfAnotherDay: Bool
 
   private init(
     label: String, isNow: Bool = false, lead: Lead, note: String? = nil, said: String,
-    line: String = Words.appName, day: DayLine? = nil
+    line: String = Words.appName, day: DayLine? = nil,
+    isWaiting: Bool = false, isOfAnotherDay: Bool = false
   ) {
     self.label = label
     self.isNow = isNow
@@ -89,10 +105,33 @@ struct DoseWords: Equatable {
     self.said = said
     self.line = line
     self.day = day
+    self.isWaiting = isWaiting
+    self.isOfAnotherDay = isOfAnotherDay
   }
 
   private static func sentence(_ words: String, said: String, day: DayLine? = nil) -> DoseWords {
     DoseWords(label: Words.phoneUiToday, lead: .words(words), said: said, day: day)
+  }
+
+  /// From all of it down to the least that still says the truth. A view takes the first that has room.
+  /// The last one is drawn in any case, as small as it has to be.
+  var layouts: [DoseLayout] {
+    let smaller = [1, 0.8, 0.6, 0.45]
+    func all(
+      _ above: DoseLayout.Above, _ below: DoseLayout.Below, _ scales: [Double]
+    ) -> [DoseLayout] {
+      scales.map { DoseLayout(above: above, below: below, scale: $0) }
+    }
+    guard case .time = lead else {
+      // The sentence says all of it.
+      return all(.label, .nothing, [1]) + all(.nothing, .nothing, smaller)
+    }
+    if isWaiting {
+      return all(.label, .note, [1, 0.8, 0.6])
+        + (isOfAnotherDay ? all(.label, .waiting, smaller) : all(.waiting, .nothing, smaller))
+    }
+    return all(.label, .note, [1]) + all(.label, .nothing, smaller)
+      + (isOfAnotherDay ? [] : all(.nothing, .nothing, smaller))
   }
 
   /// Nobody is signed in, or the app was never opened.
@@ -157,7 +196,8 @@ struct DoseWords: Equatable {
     ) -> DoseWords {
       DoseWords(
         label: label, isNow: isNow, lead: .time(clock), note: note,
-        said: said.compactMap { $0 }.joined(separator: " "), line: line, day: day)
+        said: said.compactMap { $0 }.joined(separator: " "), line: line, day: day,
+        isWaiting: time.isWaiting, isOfAnotherDay: time.at.day != now.day)
     }
 
     if time.isWaiting {

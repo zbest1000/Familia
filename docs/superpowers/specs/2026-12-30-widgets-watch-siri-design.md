@@ -498,6 +498,7 @@ If another time waits than the one that is shown, the last line is "1 waiting to
 - A time that waits has an empty point and "Waiting" below it.
 - Done for today: the line with all points filled, "4 of 4 marked", and below it "Tomorrow, 8:00 AM".
 - The other states use the words of the small one, over the full width.
+- The line goes on to the right edge, and stands at the same height in every state. Only if that has no room does it move.
 - From the first accessibility text size on, medium uses the small layout.
 
 **Lock screen:**
@@ -579,6 +580,7 @@ It has the look of the card itself: white with a 2 pt ink edge, so it is known a
 - **Allergies are never cut.** Either all of them fit, or only their number is shown. Half a list is more dangerous than none. Android can't measure text before it draws it, so there a careful limit of letters decides, smaller when the phone's text is larger.
 - **A sensitive allergy is never named here.** Saying yes to it for the card was not a yes for the lock screen. Then no name is shown at all, only the number of all of them. It doesn't say why. `EmergencyView` doesn't know which record is sensitive, and must not: a stranger gets it. So the API tells only the owner (7.4).
 - The date is always there, at any age, on every size that shows a name or a number.
+- With very large letters, medium has the number and the short date alone, in smaller letters if it must be. The names are never smaller than the person wants them: then the number stands there. "None on this card" has no short form, so there it becomes the way to the card.
 - The small one never shows details: it has no room for "not verified".
 - **What it can't do, said plainly:** a stranger can't open the card from a locked phone, because the phone asks to be unlocked first. The app says so (5.5) and points to the phone's own medical card.
 
@@ -771,17 +773,18 @@ A watch that is off the wrist and locked may still show its face. Our complicati
 
 One complication, "Next dose", with **its own switch**, apart from the phone's widgets: a wrist is seen by other people than a phone.
 
-| State                                 | Circle and corner    | Rectangle                                   | One line          |
-| ------------------------------------- | -------------------- | ------------------------------------------- | ----------------- |
-| Signed out, private, old, nothing due | the app's sign       | {app} / Open to see your day.               | {app}             |
-| Next                                  | 1:00, clock icon     | Next dose / **1:00 PM** / 2 doses           | Next dose 1:00 PM |
-| Now                                   | 1:00 in the sun ring | sun, Now / **1:00 PM** / 2 to mark          | Now: 1:00 PM      |
-| Done                                  | 8:00, clock icon     | Tomorrow / **8:00 AM** / Nothing left today | Tomorrow 8:00 AM  |
+| State                                 | Circle and corner      | Rectangle                                   | One line          |
+| ------------------------------------- | ---------------------- | ------------------------------------------- | ----------------- |
+| Signed out, private, old, nothing due | the app's sign         | {app} / Open to see your day.               | {app}             |
+| Next                                  | 1:00, clock icon\*     | Next dose / **1:00 PM** / 2 doses           | Next dose 1:00 PM |
+| Now                                   | 1:00 in the sun ring\* | sun, Now / **1:00 PM** / 2 to mark          | Now: 1:00 PM      |
+| Done                                  | 8:00, clock icon\*     | Tomorrow / **8:00 AM** / Nothing left today | Tomorrow 8:00 AM  |
 
+- \* In the corner there is no icon and no ring: only text can follow the bend there. The time stands alone, in the colour of the sun if it is now, and "Next dose", "Now" or "Tomorrow" bends around it.
 - Press: opens Doses. With the private look it opens the first page.
 - Where the face has one colour, the ring and "Now" say it.
 - It reads `redactionReasons` and draws the private look itself, so the watch's own setting for hiding sensitive complications works without a grey blur **[check]**.
-- The face is as new as the last time the watch app ran. If a real watch shows that it is often empty or behind, the watch face is left out (phase 11).
+- The face is as new as the last time the watch app ran. If a real watch shows that it is often empty or behind, the watch face is left out (phase 11). **Open:** nobody has seen it on a real watch yet. The face is built, and its switch is there, off at first. Before the first release, a real watch must show that a closed watch app gets new states often enough. Otherwise the switch and the target go.
 
 ### 5.5 The page in the phone app
 
@@ -926,6 +929,7 @@ So at 8:55 PM, with 8:00 AM unmarked and a dose at 9:00 PM, it asks "Which time?
 
 - **"Dose logged" is only said once the API has saved it.** Siri waits up to 8 seconds for that **[check]**, then says that it is kept or unknown. In both cases the action stays in the outbox and is sent again.
 - The time is said in the question, not in the answer. Undo is on the page that opens.
+- While Siri asks, the system shows the question and its choices in its own look. Our small card comes with the answer **[open: what the system shows with the question was not seen yet, neither on a Simulator nor on an iPhone]**.
 - It can't log a skipped dose or an "as needed" one. The app does that.
 - **Yes and No are a choice of two values** (`requestDisambiguation`), not the system's confirmation: a "no" to that ends the shortcut with an error, and "Nothing is logged." might not be said **[check]**.
 - "Open today's medications" is a button from iOS 17 on (`Button(intent:)`). On iOS 16.4 the card has only the words.
@@ -986,7 +990,9 @@ Widgets and shortcuts open `familia://check-in`, `familia://card` and `familia:/
 
 **Large text**
 
-- What goes first when there is no room: the last line, then the label. **The time never goes, is never cut and never gets dots.** If "10:30 PM" doesn't fit, "PM" goes below it. The spoken name always has everything.
+- The steps are in `DoseWords.layouts`, and a view takes the first that fits. What goes first when there is no room: the last line, then all gets smaller (0.8, 0.6, 0.45 of the wanted size), and the label goes only after that. **The time never goes, is never cut and never gets dots.** If "10:30 PM" doesn't fit, "PM" goes below it. The spoken name always has everything.
+- **Two words never go**, also on the watch face: that a time is waiting, or a person could take it again, and the day of a time that isn't one of today. "Waiting to be saved" gets smaller first. Then "Waiting" takes the place of "Today".
+- The small emergency card keeps its icon and gets smaller with it, down to 0.42. Only then does the icon go.
 - "Now" and the sun go or stay together.
 - Watch: at the largest size the cells are two in a line, buttons wrap to two lines, and values stand below their names.
 - Android draws text in `sp`, so it grows with the phone's setting **[read]**. The danger is that it no longer fits the picture. So the layout is chosen by `fontScale`, which the drawing is told: from 1.3 on the next smaller layout, and fewer letters for allergies.
@@ -1153,7 +1159,6 @@ module.exports = (config) => ({
   displayName: APP_NAME,
   bundleIdentifier: ".widgets",
   deploymentTarget: "17.0",
-  images: { sign: "../../src/assets/monochrome-icon.png" },
   entitlements: {
     [GROUPS]: config.ios.entitlements[GROUPS],
     "com.apple.developer.default-data-protection":
@@ -1187,7 +1192,6 @@ module.exports = (config) => ({
   displayName: APP_NAME,
   bundleIdentifier: ".watchkitapp.face",
   deploymentTarget: "10.0",
-  images: { sign: "../../src/assets/monochrome-icon.png" },
   entitlements: {
     [GROUPS]: config.ios.entitlements[GROUPS],
     "com.apple.developer.default-data-protection":
@@ -1196,7 +1200,7 @@ module.exports = (config) => ({
 });
 ```
 
-`targets/watch/icon.png` is 1024 × 1024 without transparency. The icons for doses, check-in and card are drawn in `Look.swift` as shapes, from the paths of `Icon.tsx`, so they need no pictures. Whether the paths of the pictures are read from the target's folder is checked by the project test, which looks for the pictures in what is made.
+`targets/watch/icon.png` is 1024 × 1024 without transparency. It is the only picture. The icons for doses, check-in and card are drawn in `Look.swift` as shapes, from the paths of `Icon.tsx`, and so is the sign of the app, from the middle hill of `Sky.tsx`. A picture of 1024 × 1024 in a widget can make iOS refuse to draw it, and Apple the upload. The project test looks that widgets and watch face have none.
 
 ### 8.2 The config plugin
 
@@ -1218,7 +1222,7 @@ The module `modules/glance` compiles as a pod of its own, so **it can't see the 
 
 ### 8.3 iPhone and watch
 
-- Each target needs its own copy of Mona Sans Regular and Medium (about 100 KB each) and `UIAppFonts` in its `Info.plist`.
+- Each target needs its own copy of Mona Sans Regular, Medium and SemiBold (about 100 KB each) and `UIAppFonts` in its `Info.plist`.
 - `tools/glance-words.mjs` writes the words from `packages/copy` to `native/ios/shared/Words.generated.swift`, which is committed. A test fails if the two differ. The Swift parts have no words of their own.
 - The timeline has an entry at each dose time, one hour later, at midnight, at the hours when the sky changes, at `freshUntil` and at `until`. These entries are made ahead, so they don't notice **another time zone**. The app asks for a reload on `NSSystemTimeZoneDidChange`, which it hears only while it runs. Whether iOS makes the timeline anew by itself is **[check]**, with the app closed. If it doesn't, a timeline reaches only 6 hours ahead, so that the zone is looked at again sooner.
 - Times, counts and allergies are left out when `redactionReasons` says so (section 6).

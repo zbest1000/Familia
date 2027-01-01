@@ -46,13 +46,15 @@ enum Letters {
 
   var font: Font { sized(1) }
 
+  /// For times: each figure is as wide as any other.
+  func figures(_ scale: CGFloat = 1) -> Font { sized(scale).monospacedDigit() }
+
   /// Smaller than that, for something that must never be cut.
   func sized(_ scale: CGFloat) -> Font {
     switch self {
     case .display: return .custom(Self.medium, size: 30 * scale, relativeTo: .title)
     case .h2: return .custom(Self.medium, size: 20 * scale, relativeTo: .title3)
-    // SemiBold in the app. Widgets and watch have only the two files, to stay small.
-    case .h3: return .custom(Self.medium, size: 17 * scale, relativeTo: .headline)
+    case .h3: return .custom(Self.semiBold, size: 17 * scale, relativeTo: .headline)
     case .body: return .custom(Self.regular, size: 16 * scale, relativeTo: .body)
     case .bodySmall: return .custom(Self.regular, size: 14 * scale, relativeTo: .subheadline)
     case .label: return .custom(Self.medium, size: 13 * scale, relativeTo: .footnote)
@@ -63,6 +65,7 @@ enum Letters {
 
   private static let regular = "MonaSans-Regular"
   private static let medium = "MonaSans-Medium"
+  private static let semiBold = "MonaSans-SemiBold"
 }
 
 /// Lines of Shapes.generated.swift, as large as there is room for.

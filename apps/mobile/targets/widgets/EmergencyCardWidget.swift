@@ -46,48 +46,58 @@ extension View {
   }
 }
 
-/// "Emergency card", "Open".
+/// "Emergency card", "Open". With little room all of it gets smaller, then "Open" goes, and the icon last.
 private struct ToCard: View {
   let isWide: Bool
   let ground: Look.Ground
 
   var body: some View {
     ViewThatFits(in: .vertical) {
-      if isWide {
-        HStack(alignment: .top, spacing: 12) {
-          Icon(IconLines.card).foregroundStyle(ground.words)
-          names(hasOpen: true, 1)
-        }
+      ForEach([1, 0.9, 0.7, 0.55, 0.42], id: \.self) { (scale: CGFloat) in
+        if isWide { beside(scale) }
+        below(hasOpen: true, scale)
+        below(hasOpen: false, scale)
       }
-      VStack(alignment: .leading, spacing: 0) {
-        Icon(IconLines.card).foregroundStyle(ground.words)
-        Spacer(minLength: 4)
-        names(hasOpen: true, 1)
-      }
-      names(hasOpen: true, 1)
-      names(hasOpen: false, 1)
-      names(hasOpen: false, 0.8)
       names(hasOpen: false, 0.6)
-      Text(Words.emergencyCardTitle).font(Letters.h3.sized(0.4)).foregroundStyle(ground.words)
+      names(hasOpen: false, 0.42)
+      Text(Words.emergencyCardTitle).font(Letters.h3.sized(0.4)).minimumScaleFactor(0.5)
+        .foregroundStyle(ground.words)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     .says(Words.widgetSaidCard)
+  }
+
+  private func icon(_ scale: CGFloat) -> some View {
+    Icon(IconLines.card, scale: scale).foregroundStyle(ground.words)
+  }
+  private func beside(_ scale: CGFloat) -> some View {
+    HStack(alignment: .top, spacing: 12) {
+      icon(scale)
+      names(hasOpen: true, scale)
+    }
+  }
+  private func below(hasOpen: Bool, _ scale: CGFloat) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      icon(scale)
+      Spacer(minLength: 4)
+      names(hasOpen: hasOpen, scale)
+    }
   }
 
   private func names(hasOpen: Bool, _ scale: CGFloat) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       WholeWords(Words.emergencyCardTitle, Letters.h3.sized(scale)).foregroundStyle(ground.words)
       if hasOpen {
-        Text(Words.widgetCardOpen).font(Letters.bodySmall.font).foregroundStyle(ground.notes)
-          .lineLimit(1)
+        Text(Words.widgetCardOpen).font(Letters.bodySmall.sized(scale))
+          .foregroundStyle(ground.notes).lineLimit(1)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
-/// All allergies, or only how many: half a list is more dangerous than none. Their letters are never
-/// smaller than the person wants them.
+/// All allergies, or only how many: half a list is more dangerous than none. The letters of the names are
+/// never smaller than the person wants them. How many there are can be smaller, with the short date.
 private struct WideCard: View {
   let words: CardWords?
   let ground: Look.Ground
@@ -102,11 +112,25 @@ private struct WideCard: View {
           words.count,
           words.hasNone ? [Words.emergencyCardNotVerified, words.updated] : [words.updated],
           words.saidCount)
+        // "None on this card" needs its second sentence, so it has no short one.
+        if !words.hasNone {
+          ForEach([1, 0.8, 0.6, 0.45], id: \.self) { (scale: CGFloat) in short(words, scale) }
+        }
         ToCard(isWide: true, ground: ground)
       }
     } else {
       ToCard(isWide: true, ground: ground)
     }
+  }
+
+  private func short(_ words: CardWords, _ scale: CGFloat) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      WholeWords(words.count, Letters.h3.sized(scale)).foregroundStyle(ground.words)
+      Spacer(minLength: 4)
+      WholeWords(words.updatedShort, Letters.bodySmall.sized(scale)).foregroundStyle(ground.notes)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .says(words.saidCount)
   }
 
   private func details(_ lead: String, _ notes: [String], _ said: String) -> some View {

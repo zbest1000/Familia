@@ -212,7 +212,7 @@ describe("the Xcode project", () => {
     const shared = readdirSync(join(app, "native/ios/shared"));
     for (const [folder, { name }] of Object.entries(TARGETS)) {
       const copies = join(root, "targets", folder, "Shared.generated");
-      const fonts = ["MonaSans-Medium.ttf", "MonaSans-Regular.ttf"];
+      const fonts = ["MonaSans-Medium.ttf", "MonaSans-Regular.ttf", "MonaSans-SemiBold.ttf"];
       expect(readdirSync(copies).sort()).toEqual(
         ["Group.generated.swift", ...fonts, ...shared].sort(),
       );
@@ -250,11 +250,14 @@ describe("the Xcode project", () => {
     }
   });
 
-  it("has the pictures: an icon for the watch, and the sign for widgets and face", () => {
+  it("has one picture, the icon of the watch. All else is drawn", () => {
+    // The App Store doesn't take a large picture in a widget: it is drawn as large as it is.
     for (const folder of Object.keys(TARGETS)) {
-      const name = folder === "watch" ? "AppIcon.appiconset" : "sign.imageset";
-      const pictures = readdirSync(join(root, "targets", folder, "Assets.xcassets", name));
-      expect(pictures.filter((one) => one.endsWith(".png"))).not.toEqual([]);
+      const pictures = join(root, "targets", folder, "Assets.xcassets");
+      const all = existsSync(pictures) ? readdirSync(pictures, { recursive: true }) : [];
+      const ours = all.filter((one) => one.endsWith(".png"));
+      if (folder === "watch") expect(ours).not.toEqual([]);
+      else expect(ours).toEqual([]);
     }
     // Width and height stand in the file itself. Apple refuses one that can be seen through: 2 is
     // without, 6 is with.
@@ -317,7 +320,7 @@ describe("the parts in Swift that can't see each other", () => {
       .filter((line) => !line.trim().startsWith("//"))
       .join("\n");
     const texts = [...code.matchAll(/"([^"]*)"/g)].map(([, text]) => text);
-    const allowed = ["NextDose", "CheckIn", "EmergencyCard", "sign", " "];
+    const allowed = ["NextDose", "CheckIn", "EmergencyCard", " "];
     // The names of what goes to the phone and comes from it.
     if (name === "targets/watch/PhoneLink.swift") {
       allowed.push("turn", "state", "card", "actions", "says", "kept", "known");

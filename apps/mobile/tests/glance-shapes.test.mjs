@@ -19,7 +19,7 @@ describe("the shapes in Swift", () => {
 
   it("have only the steps that Swift reads", () => {
     const lines = [...current().matchAll(/static let \w+ = "([^"]+)"/g)].map(([, path]) => path);
-    expect(lines).toHaveLength(8);
+    expect(lines).toHaveLength(9);
     for (const path of lines) {
       for (const one of path.split(" ")) expect(one).toMatch(/^([MLCZ]|-?\d+(\.\d+)?)$/);
     }

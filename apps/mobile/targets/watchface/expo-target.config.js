@@ -13,7 +13,6 @@ module.exports = (config) => ({
   // Comes after the one of the app.
   bundleIdentifier: ".watchkitapp.face",
   deploymentTarget: "10.0",
-  images: { sign: "../../src/assets/monochrome-icon.png" },
   entitlements: {
     [GROUPS]: config.ios.entitlements[GROUPS],
     "com.apple.developer.default-data-protection":

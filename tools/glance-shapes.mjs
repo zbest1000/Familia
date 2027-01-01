@@ -191,6 +191,24 @@ const iconsOf = (icons, kinds) => ({
   tick: icons.tick,
 });
 
+/**
+ * The sign of the app: the sun above a hill of Home, in a picture of 400 x 400, as in
+ * src/assets/monochrome-icon.png. The hill goes down to the lower edge.
+ */
+const signOf = (hill) => {
+  const [low, bottom] = [177.5, 121];
+  let at = 0;
+  const lower = simple(hill)
+    .split(" ")
+    .map((one) => {
+      if (one.toUpperCase() !== one.toLowerCase()) return one;
+      const isY = at++ % 2 === 1;
+      return isY ? String(Number(one) === bottom ? 400 : Number(one) + low) : one;
+    });
+  const sun = "M179.688 156.25a39.063 39.063 0 1 0 78.125 0a39.063 39.063 0 1 0 -78.125 0Z";
+  return `${sun} ${lower.join(" ")}`;
+};
+
 /** @param {{ icons: string, sky: string }} sources what is in Icon.tsx and Sky.tsx */
 export function swiftFor({ icons, sky }) {
   const lines = iconsOf(constantIn(icons, "ICONS"), constantIn(icons, "LOOKS"));
@@ -217,6 +235,11 @@ export function swiftFor({ icons, sky }) {
     "/// From the one at the back to the one in front, in a picture of 400 x 120.",
     "enum HillLines {",
     ...Object.entries(hills).map(shape),
+    "}",
+    "",
+    "/// The sun above a hill, in a picture of 400 x 400.",
+    "enum SignLines {",
+    shape(["sign", signOf(hills.middle)]),
     "}",
     "",
     "extension SkyTime {",

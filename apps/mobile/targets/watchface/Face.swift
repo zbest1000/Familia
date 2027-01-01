@@ -123,7 +123,7 @@ private struct InCircle: View {
           } else {
             Icon(IconLines.clock, size: 13)
           }
-          Text(time.digits).font(Letters.value.font)
+          Text(time.digits).font(Letters.value.figures())
         }
         .lineLimit(1)
         .minimumScaleFactor(0.5)
@@ -146,7 +146,7 @@ private struct InCorner: View {
   var body: some View {
     if case .time(let time) = words.lead {
       Text(time.digits)
-        .font(Letters.h2.font)
+        .font(Letters.h2.figures())
         .lineLimit(1)
         .minimumScaleFactor(0.5)
         .foregroundStyle(words.isNow ? Look.sun : Look.Ground.dark.words)
@@ -159,41 +159,42 @@ private struct InCorner: View {
   }
 }
 
-/// Three lines. Without room the last one goes first. The time never goes.
+/// Three lines. What goes without room is decided in `DoseWords.layouts`. The time never goes.
 private struct InRectangle: View {
   let words: DoseWords
 
   var body: some View {
+    let all = words.layouts
     ViewThatFits(in: .vertical) {
-      lines(hasNote: true)
-      lines(hasNote: false)
-      lead.minimumScaleFactor(0.3)
+      ForEach(Array(all.enumerated()), id: \.offset) { _, layout in lines(layout) }
+      if let least = all.last { lines(least).minimumScaleFactor(0.3) }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  private func lines(hasNote: Bool) -> some View {
+  private func lines(_ layout: DoseLayout) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 6) {
-        if words.isNow { Sun() }
-        Text(words.label).font(Letters.label.font).lineLimit(1)
+      if layout.above != .nothing {
+        HStack(spacing: 6) {
+          if words.isNow { Sun(scale: layout.scale) }
+          Text(layout.above == .waiting ? Words.widgetWaitingShort : words.label)
+            .font(Letters.label.sized(layout.scale)).lineLimit(1)
+        }
       }
-      lead
-      if hasNote, let note = words.note { Text(note).font(Letters.bodySmall.font).lineLimit(1) }
+      switch words.lead {
+      case .words(let text): Text(text).font(Letters.bodySmall.sized(layout.scale))
+      case .time(let time): Text(time.text).font(Letters.h2.figures(layout.scale)).lineLimit(1)
+      }
+      if let note = note(layout) {
+        Text(note).font(Letters.bodySmall.sized(layout.scale)).lineLimit(1)
+      }
     }
   }
-
-  @ViewBuilder private var lead: some View {
-    switch words.lead {
-    case .words(let text): Text(text).font(Letters.bodySmall.font)
-    case .time(let time): Text(time.text).font(Letters.h2.font).lineLimit(1)
+  private func note(_ layout: DoseLayout) -> String? {
+    switch layout.below {
+    case .note: words.note
+    case .waiting: Words.widgetWaitingShort
+    case .nothing: nil
     }
-  }
-}
-
-/// The sun above the hill, as on the icon of the app.
-private struct Sign: View {
-  var body: some View {
-    Image("sign").resizable().scaledToFit().widgetAccentable()
   }
 }
