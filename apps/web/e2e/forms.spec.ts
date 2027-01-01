@@ -229,6 +229,8 @@ test("two devices of the same kind have buttons with different names", async ({
   await page.goto("/me/sessions");
   const buttons = page.getByRole("listitem").getByRole("button");
   await expect(buttons).toHaveCount(3);
+  // What a lost phone may still show can't be taken back from here.
+  await expect(page.getByText("If you lost a phone, its widgets")).toBeVisible();
   const names = await buttons.evaluateAll((all) => all.map((b) => b.getAttribute("aria-label")));
   expect(new Set(names).size).toBe(3);
   await expect(page.getByRole("button", { name: /, this device$/ })).toHaveCount(1);
