@@ -325,6 +325,10 @@ The rules need neither Xcode nor a Simulator: `swift test --package-path apps/mo
 `targets/widgets/Previews.swift` shows every state of the widgets in the canvas of Xcode. Look at them
 also in the dark, tinted, and with the largest letters. Nobody has seen them yet.
 
+To try Siri's shortcuts, open the app once and sign in, then look for them in the Shortcuts app, which
+can also run them in the Simulator. "Log a dose" needs its switch: Me, then Widgets, watch and Siri.
+Nobody has tried them yet.
+
 **Not done yet:** a build for a real iPhone, a build by EAS, and TestFlight. They need the Apple
 Developer account.
 

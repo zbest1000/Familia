@@ -145,6 +145,32 @@ final class TheFiles: XCTestCase {
     XCTAssertNil(try files.actions().first?.triedAt)
   }
 
+  func testTheNextNumberOfSiriComesAfterWhatStillWaits() throws {
+    try signIn()
+    XCTAssertEqual(files.nextNumber(), 1)
+    func keep(_ last: Int, from: String, n: Int) throws {
+      let id = "00000000-0000-4000-8000-00000000000\(last)"
+      _ = try files.take(
+        json(["id": id, "owner": owner, "is": "undo", "of": id, "from": from, "n": n]))
+    }
+    try keep(1, from: "siri", n: 4)
+    try keep(2, from: "siri", n: 2)
+    try keep(3, from: "watch", n: 90)
+    XCTAssertEqual(files.nextNumber(), 5)
+  }
+
+  func testOnlyOneThatNobodyHasBegunToSendIsUnsent() throws {
+    try signIn()
+    let uuid = try XCTUnwrap(UUID(uuidString: id))
+    XCTAssertFalse(files.isUnsent(uuid))
+    _ = try files.take(mark())
+    XCTAssertTrue(files.isUnsent(uuid))
+    try files.noteTry(id)
+    XCTAssertFalse(files.isUnsent(uuid))
+    try files.removeAction(id)
+    XCTAssertFalse(files.isUnsent(uuid))
+  }
+
   func testANameNeverLeadsOutOfTheFolder() throws {
     try signIn()
     for name in ["../whose", "a/b", "", "..", ".hidden"] {

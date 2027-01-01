@@ -28,6 +28,8 @@ const plist = createRequire(require.resolve("expo/config-plugins"))("@expo/plist
 
 const app = fileURLToPath(new URL("..", import.meta.url));
 const NOT_COPIED = ["node_modules", "ios", "android", ".expo", ".build"];
+/** Only in the app itself. */
+const SIRI = ["FamiliaShortcuts.swift", "SiriCard.swift"];
 const GROUP = "com.apple.security.application-groups";
 /** Each folder in `targets`, and what becomes of it. */
 const TARGETS = {
@@ -234,13 +236,16 @@ describe("the Xcode project", () => {
     }
   });
 
-  it("gives the app Siri's shortcuts and the shared files, but nothing that draws", () => {
+  it("gives the app Siri's shortcuts and the shared files, but not what needs iOS 17", () => {
     const { phases } = projectOf(root).FAMILIA;
     const shared = readdirSync(join(app, "native/ios/shared")).filter((n) => n !== "Look.swift");
-    expect(phases.Sources).toEqual(expect.arrayContaining(["FamiliaShortcuts.swift", ...shared]));
+    expect(phases.Sources).toEqual(expect.arrayContaining([...SIRI, ...shared]));
+    for (const { name } of Object.values(TARGETS)) {
+      for (const one of SIRI) expect(projectOf(root)[name].phases.Sources ?? []).not.toContain(one);
+    }
     expect(phases.Sources).not.toContain("Look.swift");
     const text = read("ios/FAMILIA.xcodeproj/project.pbxproj");
-    for (const file of ["FamiliaShortcuts.swift", "shared/Glance.swift"]) {
+    for (const file of [...SIRI, "shared/Glance.swift"]) {
       expect(text).toContain(`path = ../native/ios/${file};`);
     }
   });
@@ -278,8 +283,8 @@ describe("the parts in Swift that can't see each other", () => {
 
   it("open only the addresses that the app knows, each from one widget", () => {
     const known = swift("src/navigation/open-from.ts");
-    const views = swift("targets/widgets/Parts.swift");
-    const all = [...views.matchAll(/static let (\w+) = URL\(string: "(familia:[^"]+)"\)/g)];
+    const addresses = swift("native/ios/shared/Address.swift");
+    const all = [...addresses.matchAll(/static let (\w+) = URL\(string: "(familia:[^"]+)"\)/g)];
     expect(all).toHaveLength(3);
     for (const [, name, address] of all) {
       expect(known).toContain(address.slice("familia://".length));
@@ -326,7 +331,7 @@ describe("the parts in Swift that can't see each other", () => {
     for (const name of names.filter((one) => one !== "addListener")) {
       expect(module).toContain(`AsyncFunction("${name}")`);
     }
-    for (const event of ["action", "fromWatch", "unlocked", "zoneChanged"]) {
+    for (const event of ["action", "fromWatch", "opened", "unlocked", "zoneChanged"]) {
       expect(module).toContain(`OnStartObserving("${event}")`);
     }
     const { apple } = JSON.parse(swift("modules/glance/expo-module.config.json"));
@@ -334,7 +339,7 @@ describe("the parts in Swift that can't see each other", () => {
   });
 
   it("use the colors of the app", () => {
-    const look = swift("native/ios/shared/Look.swift");
+    const look = swift("native/ios/shared/Ink.swift");
     const colors = swift("src/ui/looks.ts");
     const all = [...look.matchAll(/static let (\w+) = color\(0x(\w{6})\)/g)];
     expect(all.length).toBeGreaterThan(5);

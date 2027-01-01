@@ -4,8 +4,8 @@
 // A file that isn't there, is broken, is of another version or has a field that nobody knows is
 // nothing. Whoever reads nothing shows nothing about health. Nobody guesses.
 //
-// Everything in this folder but Look.swift needs only Foundation, so that it can be tested without
-// an iPhone: `swift test` in apps/mobile.
+// Everything in this folder but Ink.swift and Look.swift needs only Foundation, so that it can be
+// tested without an iPhone: `swift test` in apps/mobile.
 
 import Foundation
 

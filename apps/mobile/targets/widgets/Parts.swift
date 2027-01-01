@@ -3,13 +3,6 @@
 import SwiftUI
 import WidgetKit
 
-/// The addresses that a press opens. The same as in src/navigation/open-from.ts.
-enum Address {
-  static let doses = URL(string: "familia://doses")
-  static let checkIn = URL(string: "familia://check-in")
-  static let card = URL(string: "familia://card")
-}
-
 /// Around every widget. It is one place to press, with one name.
 struct Whole<Saying, Page: View, Inside: View>: View {
   let saying: Saying

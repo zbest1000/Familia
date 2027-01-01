@@ -3,7 +3,7 @@
 // docs/superpowers/specs/2026-12-30-widgets-watch-siri-design.md.
 //
 // This module is a part of its own, so it can't see the types in native/ios/shared. It moves whole
-// files, and of an action it reads only four fields: `id`, `owner`, `is` and `at`.
+// files, and of an action it reads only these fields: `id`, `owner`, `is`, `at`, `from` and `n`.
 //
 // Only Foundation here, so that this is tested without an iPhone: `swift test` in apps/mobile.
 
@@ -207,6 +207,22 @@ struct GlanceFiles {
     }
   }
 
+  /// The `n` of the next action of Siri. Only the order of those that still wait counts, so nothing
+  /// has to be kept for it.
+  func nextNumber() -> Int {
+    let all = ((try? actions()) ?? []).map { Fields(Data($0.json.utf8)) }
+    return (all.filter { $0.text("from") == "siri" }.compactMap { $0.number("n") }.max() ?? 0) + 1
+  }
+
+  /// Whether an action is still there and nobody has begun to send it. False if that can't be read.
+  func isUnsent(_ id: UUID) -> Bool {
+    let name = id.uuidString.lowercased()
+    guard let isThere = try? read(url(ofAction: name, "json")) != nil,
+      let isTried = try? read(url(ofAction: name, "tried")) != nil
+    else { return false }
+    return isThere && !isTried
+  }
+
   /// What became of an action, if that is known already.
   func result(of id: UUID) -> String? {
     guard let settled = try? read(.settled) else { return nil }
@@ -224,6 +240,7 @@ private struct Fields {
   private init(_ all: [String: Any]) { self.all = all }
 
   func text(_ name: String) -> String? { all[name] as? String }
+  func number(_ name: String) -> Int? { all[name] as? Int }
   func uuid(_ name: String) -> UUID? { text(name).flatMap { UUID(uuidString: $0) } }
   func has(_ name: String) -> Bool { all[name] is [String: Any] }
   func list(_ name: String) -> [Fields] {

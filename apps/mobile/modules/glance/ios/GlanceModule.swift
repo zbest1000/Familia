@@ -19,6 +19,8 @@ public final class GlanceModule: Module {
     OnStopObserving("action") { GlanceEvents.set(.action, isHeard: false) }
     OnStartObserving("fromWatch") { GlanceEvents.set(.fromWatch, isHeard: true) }
     OnStopObserving("fromWatch") { GlanceEvents.set(.fromWatch, isHeard: false) }
+    OnStartObserving("opened") { GlanceEvents.set(.opened, isHeard: true) }
+    OnStopObserving("opened") { GlanceEvents.set(.opened, isHeard: false) }
     OnStartObserving("unlocked") { GlanceEvents.set(.unlocked, isHeard: true) }
     OnStopObserving("unlocked") { GlanceEvents.set(.unlocked, isHeard: false) }
     OnStartObserving("zoneChanged") { GlanceEvents.set(.zoneChanged, isHeard: true) }

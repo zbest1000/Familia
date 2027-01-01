@@ -2,6 +2,7 @@
 // so they use the same files as JavaScript and the watch, and one after the other.
 
 import Foundation
+import Network
 import WidgetKit
 
 public enum GlanceStore {
@@ -50,6 +51,36 @@ public enum GlanceStore {
         return nil
       }
     }
+  }
+
+  /// The `n` of a new action of Siri.
+  public static func nextNumber() -> Int {
+    (try? use { $0.nextNumber() }) ?? 1
+  }
+
+  /// Whether an action is kept and nobody has begun to send it. False if nobody can tell.
+  public static func isUnsent(_ id: UUID) -> Bool {
+    (try? use { $0.isUnsent(id) }) ?? false
+  }
+
+  /// Whether the iPhone has no connection at all now.
+  public static func isOffline() async -> Bool {
+    let monitor = NWPathMonitor()
+    return await withCheckedContinuation { answer in
+      monitor.pathUpdateHandler = { path in
+        // It tells once by itself, and then of each change. Only the first one counts.
+        monitor.pathUpdateHandler = nil
+        monitor.cancel()
+        answer.resume(returning: path.status == .unsatisfied)
+      }
+      monitor.start(queue: DispatchQueue(label: "glance.connection"))
+    }
+  }
+
+  /// Opens one of the three addresses of src/navigation/open-from.ts. JavaScript gets it at once, or as
+  /// soon as it listens: a shortcut can be what starts the app.
+  public static func open(_ address: URL?) {
+    if let address { GlanceEvents.send(.opened, address.absoluteString) }
   }
 
   // ---- For this module only ----

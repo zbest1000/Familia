@@ -8,8 +8,9 @@ let package = Package(
   name: "GlanceCore",
   platforms: [.macOS(.v13), .iOS(.v16), .watchOS(.v10)],
   targets: [
-    // The same files as in the app, the widgets and the watch. Look.swift needs SwiftUI.
-    .target(name: "GlanceCore", path: "native/ios/shared", exclude: ["Look.swift"]),
+    // The same files as in the app, the widgets and the watch. The two that draw need SwiftUI.
+    .target(
+      name: "GlanceCore", path: "native/ios/shared", exclude: ["Ink.swift", "Look.swift"]),
     .testTarget(name: "GlanceCoreTests", dependencies: ["GlanceCore"], path: "native/ios/tests"),
     // Only the files that the module keeps. The rest of it needs Expo.
     .target(name: "GlanceFiles", path: "modules/glance/ios", sources: ["GlanceFiles.swift"]),

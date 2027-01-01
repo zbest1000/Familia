@@ -161,7 +161,7 @@ const TARGETS = ["watchface", "watch", "widgets"];
 /** Made at each prebuild, in each target. Never change a file in there. */
 const COPIES = "Shared.generated";
 const SHARED = "native/ios/shared";
-/** It needs iOS 17, and the app itself draws nothing in Swift. */
+/** It needs iOS 17, and the app itself starts at 16.4. */
 const ONLY_FOR_TARGETS = "Look.swift";
 const FONTS = ["MonaSans-Regular.ttf", "MonaSans-Medium.ttf"];
 
@@ -201,6 +201,14 @@ const withCopies = (config, group) =>
     },
   ]);
 
+/** Siri's shortcuts, and the card below them. Only the app itself has them. */
+const SIRI = "native/ios";
+/** @param {string} projectRoot */
+const siriFiles = (projectRoot) =>
+  readdirSync(join(projectRoot, SIRI))
+    .filter((name) => name.endsWith(".swift"))
+    .sort();
+
 /**
  * Siri's shortcuts run in the app itself. Its files are not copied: a change in Xcode changes them.
  * @param {import("expo/config").ExpoConfig} config
@@ -212,7 +220,7 @@ const withShortcuts = (config) =>
     IOSConfig.XcodeUtils.ensureGroupRecursively(context.modResults, "Siri");
     const [targetUuid] = IOSConfig.Target.findFirstNativeTarget(context.modResults);
     for (const file of [
-      "native/ios/FamiliaShortcuts.swift",
+      ...siriFiles(projectRoot).map((n) => `${SIRI}/${n}`),
       ...shared.map((n) => `${SHARED}/${n}`),
     ]) {
       // Does nothing if the file is there already.
