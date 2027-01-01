@@ -7,10 +7,10 @@
 
 import {
   ForWatch,
-  FromWatch,
   GlanceSettled,
   readGlanceFile,
   type EmergencyView,
+  type FromWatch,
 } from "@familia/domain";
 import * as SecureStore from "expo-secure-store";
 
@@ -19,8 +19,8 @@ import { onlyHere } from "../in-parts";
 
 import { makeWatchCard, NOBODY, resultsFor, type WatchState } from "./for-watch";
 
-import type { WhyOver } from "../at-sign-out";
 import type { SwitchName } from "./switches";
+import type { WhyOver } from "../at-sign-out";
 
 const KEY = "familia.glance.watch";
 

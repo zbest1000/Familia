@@ -23,6 +23,9 @@ late: EAS reads `app.config.js` before it. It works in a clean copy, but
 
 ### 1. Apple Developer account
 
+The whole order, also for someone who doesn't write code, is in
+[docs/apple-account-steps.md](docs/apple-account-steps.md).
+
 - Enroll in the **Apple Developer Program** ($99/year).
 - In [App Store Connect](https://appstoreconnect.apple.com/), create a new
   app with bundle id `com.familia.app` (matches `app.json:ios.bundleIdentifier`).
@@ -329,8 +332,13 @@ To try Siri's shortcuts, open the app once and sign in, then look for them in th
 can also run them in the Simulator. "Log a dose" needs its switch: Me, then Widgets, watch and Siri.
 Nobody has tried them yet.
 
+`targets/watch/Previews.swift` does the same for the pages of the watch. In the Simulator, pair a watch
+with the iPhone. Apple says that `transferUserInfo` doesn't work there, so a press only arrives while
+the app on the iPhone is in reach. Nobody has tried the watch yet.
+
 **Not done yet:** a build for a real iPhone, a build by EAS, and TestFlight. They need the Apple
-Developer account.
+Developer account. [docs/apple-account-steps.md](docs/apple-account-steps.md) has the order, and what to
+try on a real iPhone and a real watch.
 
 ### What the app does on iPhone
 
