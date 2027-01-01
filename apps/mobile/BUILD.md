@@ -322,6 +322,9 @@ is in [README.md](README.md#the-parts-in-swift).
 
 The rules need neither Xcode nor a Simulator: `swift test --package-path apps/mobile`.
 
+`targets/widgets/Previews.swift` shows every state of the widgets in the canvas of Xcode. Look at them
+also in the dark, tinted, and with the largest letters. Nobody has seen them yet.
+
 **Not done yet:** a build for a real iPhone, a build by EAS, and TestFlight. They need the Apple
 Developer account.
 

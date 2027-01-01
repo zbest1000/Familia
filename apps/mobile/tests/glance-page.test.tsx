@@ -52,15 +52,33 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-it("no row leads to it until there are widgets", () => {
-  expect(features.some(({ route }) => route === "Glance")).toBe(true);
-  for (const place of ["home", "records", "add", "me"] as const) {
-    expect(
+type Features = { entriesOf: typeof entriesOf };
+describe("the row that leads to it", () => {
+  const placesIn = ({ entriesOf }: Features) =>
+    (["home", "records", "add", "me"] as const).filter((place) =>
       entriesOf(place)
         .flat()
         .some(({ key }) => key === "glance"),
-    ).toBe(false);
-  }
+    );
+
+  it("is in Me, and nowhere else", () => {
+    expect(features.some(({ route }) => route === "Glance")).toBe(true);
+    expect(placesIn({ entriesOf })).toEqual(["me"]);
+  });
+
+  it("isn't there in a build without the part that the widgets read from", async () => {
+    vi.resetModules();
+    vi.doMock("../modules/glance", async (original) => ({
+      ...(await original<object>()),
+      canKeep: false,
+    }));
+    try {
+      expect(placesIn(await import("../src/features"))).toEqual([]);
+    } finally {
+      vi.doUnmock("../modules/glance");
+      vi.resetModules();
+    }
+  });
 });
 
 describe("the switches", () => {

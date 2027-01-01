@@ -57,7 +57,7 @@ To make an app that can be installed, see [BUILD.md](BUILD.md).
 
 ## Widgets, watch and Siri
 
-The [design](../../docs/superpowers/specs/2026-12-30-widgets-watch-siri-design.md) has the whole plan. Android has its widgets. For an iPhone and the watch the project, the module and the rules are there, and each target has a first view that only shows the private look. **All that needs Apple's own parts has never been compiled.** Until the widgets are done, no row on an iPhone leads to the page (`src/features/glance.ts`).
+The [design](../../docs/superpowers/specs/2026-12-30-widgets-watch-siri-design.md) has the whole plan. Android has its widgets. Those of the iPhone are written, and for the watch the project, the module and the rules are there, with a first view that only shows the private look. **All that is in Swift has never been compiled or run.** The row in Me that leads to the page is only there if the app has the native part (`src/features/glance.ts`).
 
 - `src/lib/glance/keep.ts` writes what they show and wipes it. Other people see them, so everything about health is off until the person turns it on, and nothing ever has the name of a medicine. The shape of the files is in `packages/domain/src/glance.ts`, with examples in `packages/domain/fixtures/glance` that the types in Swift are tested with too. A new field needs a new version.
 - `src/widgets` draws the three widgets of Android, with `react-native-android-widget`. That makes a picture out of a tree of its own parts: no hooks, nothing of React Native, and one name for a screen reader that says all of it. A picture may stay for hours longer than it should, so **each time has the name of its day beside it**, never "today". Android doesn't say if words fit, so `fit.ts` reckons it: nothing may ever be cut off. The sky of the check-in is made in `sky-picture.ts`, for any size. **A wide or high `svg` needs its own `width` and `height`**: without them the library makes a square of it, and Android puts that in the middle.
@@ -92,6 +92,8 @@ The [design](../../docs/superpowers/specs/2026-12-30-widgets-watch-siri-design.m
   swift test --package-path apps/mobile
   ```
 
+- **The widgets of the iPhone**: `DoseWords.swift` and `WidgetWords.swift` decide what each says and when it changes, with tests. `targets/widgets` only draws that. `Previews.swift` there has every state for the canvas of Xcode. Without room, `ViewThatFits` takes the next smaller layout: the note goes first, then the label, and a time or an allergy is never cut. Where iOS asks for nothing private (`redactionReasons`), they show the private look. Nobody knows yet if iOS draws them anew by itself in another time zone, so they look again after 6 hours.
+- The icons and the sky in Swift come from `src/ui/Icon.tsx` and `src/ui/Sky.tsx`. After a change of one: `node tools/glance-shapes.mjs` in the top folder.
 - `tests/glance-build.test.mjs` runs prebuild in a copy and looks at the project that it makes. It needs no Mac, and it can't say if Xcode builds it.
 
 ## Health apps

@@ -276,6 +276,47 @@ describe("the parts in Swift that can't see each other", () => {
     expect(swift("native/ios/shared/Folder.swift")).toContain('static let name = "Glance"');
   });
 
+  it("open only the addresses that the app knows, each from one widget", () => {
+    const known = swift("src/navigation/open-from.ts");
+    const views = swift("targets/widgets/Parts.swift");
+    const all = [...views.matchAll(/static let (\w+) = URL\(string: "(familia:[^"]+)"\)/g)];
+    expect(all).toHaveLength(3);
+    for (const [, name, address] of all) {
+      expect(known).toContain(address.slice("familia://".length));
+      const using = ["NextDose", "CheckIn", "EmergencyCard"].filter((widget) =>
+        swift(`targets/widgets/${widget}Widget.swift`).includes(`address: Address.${name}`),
+      );
+      expect(using, name).toHaveLength(1);
+    }
+  });
+
+  it("have the same three widgets as Android, by the same names", () => {
+    const bundle = swift("targets/widgets/AllWidgets.swift");
+    for (const name of ["NextDose", "CheckIn", "EmergencyCard"]) {
+      expect(bundle).toContain(`${name}Widget()`);
+      expect(swift(`targets/widgets/${name}Widget.swift`)).toContain(`kind: "${name}"`);
+      expect(swift("plugins/with-glance.js")).toContain(`name: "${name}"`);
+    }
+  });
+
+  it("have no words or colors of their own in the widgets", () => {
+    for (const name of ["AllWidgets", "Parts", "NextDoseWidget", "CheckInWidget"].concat(
+      "EmergencyCardWidget",
+    )) {
+      const code = swift(`targets/widgets/${name}.swift`)
+        .split("\n")
+        .filter((line) => !line.trim().startsWith("//"))
+        .join("\n");
+      const texts = [...code.matchAll(/"([^"]*)"/g)].map(([, text]) => text);
+      const allowed = ["NextDose", "CheckIn", "EmergencyCard", "sign", " "];
+      expect(
+        texts.filter((text) => !allowed.includes(text) && !text.startsWith("familia://")),
+        name,
+      ).toEqual([]);
+      expect(code, name).not.toMatch(/0x[0-9A-F]{6}|Color\(|\.system\(/);
+    }
+  });
+
   it("have all that JavaScript calls, with the same names", () => {
     const [, native] = swift("modules/glance/index.ts").split("export type Native = {");
     const lines = native.split("\n};")[0].split("\n");
