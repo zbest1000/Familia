@@ -33,7 +33,7 @@ import {
 } from "./switches";
 import { beginTurn, ownerOf, readWhose, removeWhose } from "./whose";
 
-/** Whether this build has widgets. An iPhone needs the module, which is not there yet. */
+/** Whether this build can have widgets. An iPhone needs the module. */
 export const hasWidgets = (): boolean => phone.canKeep || Platform.OS === "android";
 
 const ON_IPHONE: InParts = {

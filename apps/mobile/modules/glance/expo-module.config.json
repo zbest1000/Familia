@@ -1,5 +1,9 @@
 {
-  "platforms": ["android"],
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["GlanceModule"],
+    "appDelegateSubscribers": ["GlanceLaunch"]
+  },
   "android": {
     "modules": ["com.familia.glance.GlanceModule"]
   }

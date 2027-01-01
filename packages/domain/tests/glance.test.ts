@@ -15,6 +15,7 @@ import {
   GlanceSettled,
   GlanceWaiting,
   GlanceWhose,
+  firstOpenDoseDay,
   isUpToDate,
   readGlanceFile,
   shownDose,
@@ -81,4 +82,18 @@ describe("whether times and counts may be shown", () => {
   it.each(cases)("$says: $isUpToDate", ({ now, timeZone, isUpToDate: is }) => {
     expect(isUpToDate(head, new Date(now), timeZone)).toBe(is);
   });
+});
+
+// The watch and Siri are only in Swift, and so are their lists. Here is what both sides share: the
+// files that the lists come from, and the day from which a dose is open.
+describe("which doses can be marked on a watch or with Siri", () => {
+  type Case = { says: string; now: string; times: unknown[]; expect: { firstOpenDay: string } };
+  const head = JSON.parse(read("doses.some.json")) as GlanceDoses;
+  it.each(JSON.parse(read("rules/to-mark.json")) as Case[])(
+    "$says",
+    ({ now, times, expect: is }) => {
+      expect(GlanceDoses.safeParse({ ...head, times }).success).toBe(true);
+      expect(firstOpenDoseDay(now)).toBe(is.firstOpenDay);
+    },
+  );
 });
