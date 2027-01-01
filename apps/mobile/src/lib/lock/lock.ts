@@ -84,6 +84,8 @@ const subscribe = (heard: () => void) => {
   return () => void hearing.delete(heard);
 };
 export const useLock = (): LockView => useSyncExternalStore(subscribe, () => view);
+/** What was tried wrong since the last right one. */
+export const useTries = (): Tries => useSyncExternalStore(subscribe, () => tries);
 
 /** Whether the lock still belongs to this person, and they are still signed in. */
 const isStill = (person: string | null): person is string =>
@@ -152,10 +154,10 @@ function giveUp(): PinAnswer & { is: "out" } {
   return { is: "out" };
 }
 
-/** On the lock page they also see it. */
+/** Whoever asks for the PIN shows it: the lock page, and the pages in Me. */
 function note(next: Tries): void {
   tries = next;
-  if (view.is === "locked") show({ ...view, tries });
+  show(view.is === "locked" ? { ...view, tries } : view);
 }
 
 /** Only in turn. The try is counted before it is checked, and taken back if it was right. */

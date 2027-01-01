@@ -89,6 +89,7 @@ All through `expo-secure-store`. "Only here" is `onlyHere()` of `src/lib/in-part
 - `WHEN_PASSCODE_SET_THIS_DEVICE_ONLY` is stricter. We don't take it for the PIN: a phone without a code of its own could then keep no PIN at all, and turning that code off would delete it. For the quick secret it is right, because Face ID needs such a code anyway.
 - The own `keychainService` of the quick secret matters. On Android, when a key has become invalid, the library removes everything under the same service that needs a fingerprint **[read]**. Every call for it, also deleting, must name the service.
 - **Why `familia.lock.has`.** The tokens may move to a new iPhone with a backup, and the PIN never does. Without this sign, the new phone would find someone signed in and no PIN, and would let whoever holds it choose one. With it the app knows that a PIN is missing, and signs out. This also covers a broken or half-deleted store.
+- Before a new quick secret is kept, the old one is deleted: on an iPhone, writing over one that is there asks for a face too.
 - Order when a PIN is made: `tries` away, then `pin`, then `has`. When it is removed: `quick`, `grace`, `pin`, `tries`, and `has` last.
 
 What is found at a start, for the person who is signed in:
@@ -155,11 +156,6 @@ function SignedIn() {
   const me = readyOf(account.view); // ReadyMe or null
   return (
     <>
-      {me ? (
-        <SignedInAs me={me} drafts={draftsInMemory(me.id)}>
-          <Workers />
-        </SignedInAs>
-      ) : null}
       <KeptCardOver>
         <LockGate>
           <Notices>
@@ -167,6 +163,11 @@ function SignedIn() {
           </Notices>
         </LockGate>
       </KeptCardOver>
+      {me ? (
+        <SignedInAs me={me} drafts={draftsInMemory(me.id)}>
+          <Workers />
+        </SignedInAs>
+      ) : null}
     </>
   );
 }
@@ -174,11 +175,13 @@ function SignedIn() {
 
 - `LockGate` shows its children only for `open` and `none`. For all others it shows a page of `src/screens/lock` and never makes the children.
 - Inside `ForAccount`, a ready account with `none` gets `MakePinScreen` in place of `Pages`. An account that isn't ready has no health pages, so nobody makes a PIN just to read "Finish setting up on the website". If a PIN is there, it is asked before any of those pages too.
-- `Workers` shows nothing. `SignedInAs` stands there twice. Both use the same box of drafts from memory, so nothing is doubled.
+- The part that shows `MakePinScreen` remembers itself that someone is making a PIN, until the offer of the quick way is over. The PIN is kept before the offer, so the lock is `open` by then, and going by that alone would open the pages behind the offer.
+- `Workers` shows nothing, and stands after the gate, because its effects always ran after those of the pages. `SignedInAs` stands there twice. Both use the same box of drafts from memory, so nothing is doubled.
 - `KeepReminders` is split: `PlansReminders` (a worker) and `OpensReminder` (beside `OpenFrom`, inside `Pages`).
 - `KeptCardOver` stands above the gate. Someone who reads the emergency card keeps it when the grace time ends, and closing it leads to the lock page. Only the kept copy can be there, never the card page of the app.
 - `Notices` moves inside the gate, and stands around `AuthStack` on its own. So a notice never lies over the lock page. One that comes meanwhile waits until the app is open.
 - `useLockWatch()` is in `RootNavigator` itself, and not in `SignedIn`: the cover also comes on the sign-in pages, and someone has to lift it there. Signed out, it only lifts.
+- A session that doesn't say whose it is signs out like `lost`: nobody can tell whose PIN to ask for.
 - `App.tsx` needs no change.
 
 **What is kept in memory while it is locked**: which page was open, and what was typed (`in-memory.ts`). It is in the working memory of the app and nowhere else, as today. Throwing it away would cost people what they typed whenever they look something up in another app for two minutes. Nothing draws it. The state of a page that is in neither of the two is lost: how far it was scrolled, an open fold, a question in a sheet. For two pages that would hurt, and 3.7 has the answer.
@@ -400,6 +403,10 @@ export type PinAnswer =
   | { is: "cantCheck" };
 
 export function useLock(): LockView;
+/** What was tried wrong since the last right one, also for the pages in Me that ask for the PIN. */
+export function useTries(): Tries;
+/** How long they still have to wait now, in milliseconds. */
+export function waitNow(tries: Tries): number;
 export function readLock(owner: string): Promise<void>;
 /** Only from "none". Fails if it can't be kept, and then nothing is left of it. */
 export function makePin(owner: string, pin: string): Promise<void>;
@@ -415,6 +422,7 @@ export function turnQuick(
   pin: string,
 ): Promise<PinAnswer | { is: "refused" }>;
 export function turnQuick(isOn: false): Promise<void>;
+export function isQuickOn(): Promise<boolean>;
 export function readGrace(): Promise<Grace>;
 export function setGrace(grace: Grace): Promise<void>;
 /** Given to `atSignOut` once, at the end of this file. */
@@ -439,20 +447,23 @@ Rules for the builder:
 
 New:
 
-| File                                                                                                                                                                                                                                                                | What                                           |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `apps/mobile/src/lib/lock/{pin,hash,waits,away,kept,quick,lock}.ts`                                                                                                                                                                                                 | 4.1                                            |
-| `apps/mobile/src/navigation/LockGate.tsx`                                                                                                                                                                                                                           | `LockGate({ children })`                       |
-| `apps/mobile/src/navigation/Workers.tsx`                                                                                                                                                                                                                            | The workers, without a picture                 |
-| `apps/mobile/src/screens/lock/LockScreen.tsx`                                                                                                                                                                                                                       | 5.4 to 5.9                                     |
-| `apps/mobile/src/screens/lock/MakePinScreen.tsx`                                                                                                                                                                                                                    | 5.1 to 5.3                                     |
-| `apps/mobile/src/screens/lock/ChangePinScreen.tsx`                                                                                                                                                                                                                  | 5.11                                           |
-| `apps/mobile/src/screens/lock/OpeningTheApp.tsx`                                                                                                                                                                                                                    | The part in Me, 5.10                           |
-| `apps/mobile/src/screens/lock/{PinPad,Dots,LockFrame}.tsx`                                                                                                                                                                                                          | The pad, the six dots, the frame with the sky  |
-| `apps/mobile/modules/lock/{index.ts,expo-module.config.json}`, `ios/LockModule.swift`, `ios/Cover.swift`, `ios/FamiliaLock.podspec`, `android/build.gradle`, `android/src/main/AndroidManifest.xml`, `android/src/main/java/com/familia/lock/{LockModule,Cover}.kt` | 3.10                                           |
-| `apps/mobile/plugins/with-cover.js`                                                                                                                                                                                                                                 | The two switches of Android, in `MainActivity` |
-| `packages/copy/src/features/phone-lock.ts`                                                                                                                                                                                                                          | Section 6                                      |
-| `apps/mobile/tests/{lock-pin,lock-hash,lock-waits,lock-away,lock-quick,lock-gate,lock-screen,lock-me,lock-make}.test.tsx`, `tests/lock-build.test.mjs`, `tests/lock-module.ts`, `tests/local-authentication.ts`                                                     | Section 8 and its stand-ins                    |
+| File                                                                                                                                                                                                                                                                                  | What                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `apps/mobile/src/lib/lock/{pin,hash,waits,away,kept,quick,lock}.ts`                                                                                                                                                                                                                   | 4.1                                                                                                 |
+| `apps/mobile/src/navigation/LockGate.tsx`                                                                                                                                                                                                                                             | `LockGate({ children })`                                                                            |
+| `apps/mobile/src/navigation/when-unlocked.ts`                                                                                                                                                                                                                                         | When something can be read that couldn't be while the phone was locked                              |
+| `apps/mobile/src/navigation/Workers.tsx`                                                                                                                                                                                                                                              | The workers, without a picture                                                                      |
+| `apps/mobile/src/screens/lock/LockScreen.tsx`                                                                                                                                                                                                                                         | 5.4 to 5.9                                                                                          |
+| `apps/mobile/src/screens/lock/MakePinScreen.tsx`                                                                                                                                                                                                                                      | 5.1 to 5.3                                                                                          |
+| `apps/mobile/src/screens/lock/ChangePinScreen.tsx`                                                                                                                                                                                                                                    | 5.11                                                                                                |
+| `apps/mobile/src/screens/lock/OpeningTheApp.tsx`                                                                                                                                                                                                                                      | The part in Me, 5.10                                                                                |
+| `apps/mobile/src/screens/lock/{AskPin,ChoosePin,ForgotPin}.tsx`, `quick-words.ts`                                                                                                                                                                                                     | What the pages share: asking for the PIN, choosing one, the way out, and the names of the quick way |
+| `apps/mobile/src/screens/named-sky.tsx`                                                                                                                                                                                                                                               | The sky with the name of the app, taken out of `SignInScreen.tsx`                                   |
+| `apps/mobile/src/screens/lock/{PinPad,Dots,LockFrame}.tsx`                                                                                                                                                                                                                            | The pad, the six dots, the frame with the sky                                                       |
+| `apps/mobile/modules/lock/{index.ts,expo-module.config.json}`, `ios/LockModule.swift`, `ios/Cover.swift`, `ios/FamiliaLock.podspec`, `android/build.gradle`, `android/src/main/AndroidManifest.xml`, `android/src/main/java/com/familia/lock/{LockModule,Cover}.kt`                   | 3.10                                                                                                |
+| `apps/mobile/plugins/with-cover.js`                                                                                                                                                                                                                                                   | The two switches of Android, in `MainActivity`                                                      |
+| `packages/copy/src/features/phone-lock.ts`                                                                                                                                                                                                                                            | Section 6                                                                                           |
+| `apps/mobile/tests/{lock-pin,lock-hash,lock-waits,lock-away,lock-quick,lock-gate,lock-screen,lock-me,lock-make}.test.tsx`, `tests/lock-kept.test.tsx`, `tests/lock-build.test.mjs`, `tests/lock-module.ts`, `tests/local-authentication.ts`, `tests/unlock.ts`, `tests/lock-page.tsx` | Section 8 and its stand-ins                                                                         |
 
 Changed:
 
@@ -466,11 +477,13 @@ Changed:
 | `src/records/picked.ts`, `src/lib/reminders/phone.ts`, `src/lib/native-health.{ios,android}.ts`, `src/screens/me/EmergencyCodeScreen.tsx`                         | `errand(…)` around what opens something                                                                       |
 | `src/screens/SignOutButton.tsx`                                                                                                                                   | Its asking becomes `useSignOut()`, which "Forgot your PIN?" uses too                                          |
 | `src/screens/me/EmergencyScreen.tsx`                                                                                                                              | One more line beside "Keep it on this phone" (5.12)                                                           |
+| `src/ui/Screen.tsx`                                                                                                                                               | `Foot` can be without its line above (`isPlain`)                                                              |
+| `src/screens/SignInScreen.tsx`                                                                                                                                    | Takes its sky from `named-sky.tsx`                                                                            |
 | `src/ui/Icon.tsx`                                                                                                                                                 | New signs: `face`, `finger`, `erase`. Lines of 1.75, as the others                                            |
 | `app.json`, `package.json`, `pnpm-lock.yaml`                                                                                                                      | The plugin, and `@noble/hashes` 1.8.0                                                                         |
 | `packages/copy/src/en.ts`                                                                                                                                         | Takes in `phone-lock.ts`                                                                                      |
 | `vitest.config.ts`, `tests/secure-store.ts`, `tests/crypto.ts`                                                                                                    | Stand-ins: options with `requireAuthentication`, `getRandomBytes`, `expo-local-authentication`                |
-| `tests/settings.test.mjs`, `tests/session.test.tsx`, `tests/screens.test.tsx`, `tests/open-from*.test.tsx`, `tests/glance-app.test.tsx`, `tests/account.test.tsx` | Tests that open the whole app first unlock it with a helper `unlocked()`. What they check stays word for word |
+| `tests/settings.test.mjs`, `tests/session.test.tsx`, `tests/screens.test.tsx`, `tests/open-from*.test.tsx`, `tests/glance-app.test.tsx`, `tests/account.test.tsx` | Tests that open the whole app first unlock it with the helper `unlock()`. What they check stays word for word |
 | `apps/mobile/README.md`, `docs/08_TRUST_AND_SAFETY.md` 2.7, `docs/03_TASK_FLOWS.md` (row 5 and "Error states")                                                    | Section 9                                                                                                     |
 
 **Not changed**: `src/lib/api.ts`, `src/lib/at-sign-out.ts`, `src/lib/me/card-copy.ts`, `src/lib/me/follow-card.ts`, `src/navigation/open-from.ts`, `src/lib/glance/*`, everything in `targets` and `native`, the API and the website. `forgetLock` comes in by `atSignOut`, as every other feature. `RootNavigator` imports `lock.ts`, so it is known before the first `bootstrapSession`.
@@ -481,7 +494,7 @@ No file in `android/` or `ios/` of the app itself is ever committed.
 
 **The frame** (`LockFrame`, built on `Screen is="alone" head="none"`, as signing in):
 
-- On top the sky of this hour with the name of the app, as on the sign-in page. 200 dp, less if the page needs the room, at least 48. With text of 130 % or more there is no sky, and the name of the app stands in `label`.
+- On top the sky of this hour with the name of the app, as on the sign-in page. 200 dp, less if the page needs the room, at least 48. With large text (`useLargeText`, 130 % or more) there is no sky, the name of the app stands in `label`, and the ways on move from below the pad to the end of the words that scroll, so that the pad has the room.
 - White below. Title in `h1` with the role `header`, in the middle. One line in `textSoft` below it. Then the dots, then the pad.
 - The line has the room of two lines from the start, so nothing jumps when it changes.
 - **Dots**: six, 14 dp, 16 apart, ring 1.5 dp in `edge`. Entered: filled with `text`. They don't move, and nothing shakes when it is wrong.
@@ -564,7 +577,7 @@ Only if `canQuick()` has a name.
 └──────────────────────────────┘
 ```
 
-- Checking: dots full, keys off, the line says "Checking…" after 300 ms.
+- Checking: dots full, keys off, the line says "Checking…", at once. Waiting 300 ms before saying so isn't possible: the hash works in parts on the one thread that also draws.
 - Right: the pages come at once. No tick and no words.
 - "Emergency card" is a `second` button with the sign of the card, first among the ways on, so that help stands before everything else. Without a copy it isn't there, and nothing says that it could be.
 - "Back" on Android leaves the app.
@@ -804,7 +817,7 @@ Written before the code, with vitest. The stand-in for the secure store learns o
 1. `pin`, `hash`, `waits`, `away`, `kept`, with their tests. Only JavaScript.
 2. `modules/lock` and `with-cover.js`. Builds for both phones.
 3. `quick` and `lock`, with the stand-ins.
-4. The gate, the workers, the split reminders. All old tests pass with `unlocked()`.
+4. The gate, the workers, the split reminders. All old tests pass with `unlock()`.
 5. Pages and words. Pictures of every state.
 6. Me, changing the PIN, errands.
 7. README and documents. Then the list by hand of section 8.

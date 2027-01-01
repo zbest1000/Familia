@@ -710,9 +710,10 @@ function usePageParts(
 
 /**
  * What stays at the lower edge of a page: see `foot` of `Screen`. It is only there while something
- * is in it, so a part that has nothing to say gives null and no `Foot`.
+ * is in it, so a part that has nothing to say gives null and no `Foot`. `isPlain`: without the line
+ * above it, where it belongs to what stands there.
  */
-export function Foot({ children }: { children: ReactNode }) {
+export function Foot({ isPlain = false, children }: { isPlain?: boolean; children: ReactNode }) {
   const { bottom } = useSafeAreaInsets();
   const isTyping = useKeyboard();
   const { setFoot } = usePage();
@@ -722,7 +723,13 @@ export function Foot({ children }: { children: ReactNode }) {
   }, [setFoot]);
   // The keyboard covers the lower edge of the phone, so there is nothing to keep clear of.
   return (
-    <View style={[styles.foot, { paddingBottom: space.s3 + (isTyping ? 0 : bottom) }]}>
+    <View
+      style={[
+        styles.foot,
+        { paddingBottom: space.s3 + (isTyping ? 0 : bottom) },
+        isPlain && styles.plainFoot,
+      ]}
+    >
       <View style={styles.footIn}>{children}</View>
     </View>
   );
@@ -763,6 +770,7 @@ const styles = StyleSheet.create({
     paddingTop: space.s3,
     paddingHorizontal: space.s4,
   },
+  plainFoot: { borderTopWidth: 0 },
   footIn: {
     width: "100%",
     maxWidth: MOST_WIDE - 2 * space.s4,

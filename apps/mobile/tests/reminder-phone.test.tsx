@@ -6,7 +6,7 @@ import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { forget, keptNow, refresh, turnedOn } from "../src/lib/reminders/keep";
-import { KeepReminders } from "../src/lib/reminders/KeepReminders";
+import { OpensReminder, PlansReminders } from "../src/lib/reminders/KeepReminders";
 import { permission } from "../src/lib/reminders/phone";
 import { MainNavigator } from "../src/navigation/MainNavigator";
 
@@ -207,7 +207,8 @@ describe("while the app is open", () => {
   const App = () => (
     <>
       <MainNavigator />
-      <KeepReminders />
+      <PlansReminders />
+      <OpensReminder />
     </>
   );
 

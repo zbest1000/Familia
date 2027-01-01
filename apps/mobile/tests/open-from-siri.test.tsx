@@ -8,9 +8,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { RootNavigator } from "../src/navigation/RootNavigator";
 
 import { newPhone, say } from "./glance-module";
-import { close, show, words } from "./helpers";
+import { close, root, show, words } from "./helpers";
 import { outer } from "./navigation";
 import { kept } from "./secure-store";
+import { keepPin, unlock } from "./unlock";
 
 vi.mock("expo", () => import("./glance-module"));
 vi.mock("expo-constants", () => ({
@@ -29,6 +30,7 @@ const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve
 const open = async () => {
   await show(<RootNavigator />);
   await settle();
+  await unlock(root());
 };
 const from = async (address: string | null) => {
   await act(async () => say("opened", address));
@@ -44,6 +46,7 @@ beforeEach(() => {
   kept.set("familia.accessToken", "secret-token");
   kept.set("familia.refreshToken", "secret-refresh");
   kept.set("familia.userId", "ada");
+  keepPin(kept);
   vi.stubGlobal("fetch", async (request: Request) => {
     const path = new URL(request.url).pathname;
     if (request.method !== "GET") sent.push(`${request.method} ${path}`);

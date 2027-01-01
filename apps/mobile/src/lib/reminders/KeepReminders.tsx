@@ -10,10 +10,10 @@ import { isOwn } from "./planning";
 
 /**
  * Plans the reminders when the app opens or comes back to the front, and after each change that
- * is saved: a dose that is marked needs no reminder any more. It shows nothing.
+ * is saved: a dose that is marked needs no reminder any more. It shows nothing, and also works while
+ * the app is locked.
  */
-export function KeepReminders() {
-  const go = useGo();
+export function PlansReminders() {
   useEffect(() => {
     void refresh();
     const front = AppState.addEventListener("change", (state) => {
@@ -25,6 +25,15 @@ export function KeepReminders() {
       stopSaved();
     };
   }, []);
+  return null;
+}
+
+/**
+ * Opens the reminders if one was pressed. It shows nothing. Beside the pages, so a press waits in the
+ * phone while the app is locked.
+ */
+export function OpensReminder() {
+  const go = useGo();
   useEffect(
     () =>
       onOpened(({ id, local, zone }) => {

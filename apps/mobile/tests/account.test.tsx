@@ -14,11 +14,15 @@ import { RootNavigator } from "../src/navigation/RootNavigator";
 
 import { strict } from "./navigation";
 import { phone } from "./notifications";
+import { keepPin, unlock } from "./unlock";
 
 import type { NavigationState } from "@react-navigation/native";
 
 const { kept } = vi.hoisted(() => ({ kept: new Map<string, string>() }));
 vi.mock("expo-secure-store", () => ({
+  canUseBiometricAuthentication: () => false,
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1,
+  WHEN_PASSCODE_SET_THIS_DEVICE_ONLY: 2,
   getItemAsync: async (key: string) => kept.get(key) ?? null,
   setItemAsync: async (key: string, value: string) => void kept.set(key, value),
   deleteItemAsync: async (key: string) => void kept.delete(key),
@@ -34,7 +38,10 @@ vi.mock("expo-constants", () => ({
     },
   },
 }));
-vi.mock("expo-crypto", () => ({ randomUUID: () => "11111111-1111-4111-8111-111111111111" }));
+vi.mock("expo-crypto", () => ({
+  randomUUID: () => "11111111-1111-4111-8111-111111111111",
+  getRandomBytes: (count: number) => new Uint8Array(count).fill(1),
+}));
 vi.mock("../src/navigation/AuthStack", () => ({ AuthStack: "AuthStack" }));
 
 Object.assign(globalThis, {
@@ -79,6 +86,8 @@ beforeEach(() => {
   kept.clear();
   kept.set("familia.accessToken", "secret-token");
   kept.set("familia.refreshToken", "secret-refresh");
+  kept.set("familia.userId", "ada");
+  keepPin(kept);
   hearing.clear();
   vi.spyOn(AppState, "addEventListener").mockImplementation(((_: string, heard: typeof hear) => {
     hearing.add(heard);
@@ -116,6 +125,7 @@ async function start(): Promise<void> {
     shown = create(<RootNavigator />, CONCURRENT);
   });
   await settle();
+  await unlock(shown.root);
 }
 const words = () => JSON.stringify(shown.toJSON());
 /** What Home says of the conditions, medications and allergies: that there is one of each. */
@@ -212,7 +222,8 @@ describe.each(NOT_READY)("an account that is %s", (notReady, title, still) => {
     expect(got).toContain("DELETE /auth/signout");
     expect(words()).toContain("AuthStack");
     expect(kept.has("familia.accessToken")).toBe(false);
-    expect(hearing.size).toBe(0);
+    // Only the one that takes the cover away, which is there for everybody.
+    expect(hearing.size).toBe(1);
   });
 
   it("can check again, and says when nothing has changed", async () => {
@@ -304,6 +315,7 @@ describe("the page that was open before the phone drew the app anew", () => {
       json(200, { id: "ben", email: "b@example.com", firstName: "Ben", accountState: "ready" });
     await act(async () => setSession({ userId: "ben", accessToken: "b", refreshToken: "b" }));
     await settle();
+    await unlock(shown.root);
     expect(words()).toContain("tablist");
     expect(opensWith()).toBeUndefined();
   });
@@ -651,6 +663,7 @@ describe("the kept emergency card", () => {
   it("is of nobody else", async () => {
     keepCard();
     kept.set("familia.userId", "grace");
+    keepPin(kept, "grace");
     state = "restricted";
     await start();
     expect(() => button("Open my emergency card")).toThrow();
