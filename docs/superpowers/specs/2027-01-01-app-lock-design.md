@@ -57,11 +57,19 @@ Measured here on an Intel Xeon at 2.8 GHz with Node, second column without the c
 | scrypt, N = 16384 | 67 ms   | 4350 ms    |
 | PBKDF2, 10,000    | 25 ms   | 990 ms     |
 
-This is **not** a phone. The builder measures on a cheap Android phone and an iPhone, in a release build, and writes the times into this table. If N = 1024 needs more than 1.5 s there, this choice is opened again. **[check]**
+This is **not** a phone. In a release build of the app, on an emulator with Android 17 that runs on a server, `tuneCost()` measured **[measured]**:
+
+| Method           | Android emulator, in the app |
+| ---------------- | ---------------------------- |
+| scrypt, N = 1024 | 201 ms                       |
+| scrypt, N = 2048 | 279 ms                       |
+| scrypt, N = 4096 | 558 ms                       |
+
+So 4096 was taken there. That emulator is no cheap phone either. **Before a version goes to people**, someone measures on a cheap Android phone and an iPhone, in a release build, and writes the times here. If N = 1024 needs more than 1.5 s there, this choice is opened again. **[check]**
 
 **Comparing**: `sameBytes(a, b)` goes through all 32 bytes, collects every difference with `|=` and looks at the result once at the end. Another length is a no.
 
-**In memory**: what was pressed lives only in the state of the pad, and is emptied when the check begins. JavaScript can't wipe a text from memory for certain, so we don't claim it. It is never logged, never in an error, never in a draft and never in a spoken text.
+**In memory**: what was pressed lives only in the page with the pad, and is emptied when the check begins, and when the app goes to the back: nobody who takes the phone then finds five digits entered. Making a PIN and changing it begin again from their first step then. JavaScript can't wipe a text from memory for certain, so we don't claim it. It is never logged, never in an error, never in a draft and never in a spoken text.
 
 ### 3.2 What is too weak
 
@@ -201,6 +209,9 @@ function SignedIn() {
 - Exactly the grace time is too long already: `>=`.
 - **Android says "background" also while it shows a question of its own**, such as for a permission **[read]**. Without 3.7, "At once" would lock the app on each of them.
 - Unlocking, signing in and making a PIN all begin with nothing away.
+- **The app never opens while it isn't in front.** A PIN or a face can turn out right just after they left. Then it stays locked, remembers that, and opens when they are back within the grace time. Otherwise pages would be made at the back with no cover over them.
+- **Android can make the window anew while the app runs**, such as for another size of the text. What hears the phone is therefore there once for the whole run of the app and not for one window, and a new window decides before it makes a page.
+- **A longer time needs the PIN**, on a page of its own, with the same count and waits. It makes the lock weaker, and otherwise whoever holds the open phone for a moment could do it. A shorter one is free.
 
 ### 3.7 Errands
 
@@ -208,7 +219,8 @@ Some pages send people away: the camera, choosing a file, a permission, the webs
 
 - `errand(job)`: around a call that opens something and comes back with an answer. For `getDocumentAsync`, `launchCameraAsync`, `launchImageLibraryAsync`, `requestPermissionsAsync` of notifications, both health apps, `Share.share`, and the question of Android when the quick way is turned on.
 - `useErrand(isOn)`: while a page is there that people leave and come back to. For the second-step setup, new recovery codes, and `Ask` in `fresh-auth.tsx`.
-- While one is on, being away counts as too long only after **5 minutes**, or after the person's own grace time if that is longer. After that it locks like always.
+- While one is on, being away counts as too long only after **5 minutes**, or after the person's own grace time if that is longer. After that it locks like always. It counts if it ran when they left or when they came back.
+- Some answers never come, such as when Android ends the window that waits for one. So an `errand(job)` **excuses one absence** and ends by itself after 5 minutes. A page with `useErrand` excuses each absence for as long as it is there.
 - `Linking.openURL` gets none: nothing is lost there.
 - The cover for the list of recent apps comes up on errands too.
 
@@ -250,12 +262,13 @@ If the app is closed in the middle, `count` stays 10, and the next start goes on
 
 - **Android 13 and later**: `setRecentsScreenshotEnabled(false)`. Android then makes no picture of the app for the list. Screenshots by the person still work.
 - **Android 8 to 12** have no such switch, so there `FLAG_SECURE`, always. Setting it only while leaving is not reliable. The price, in plain words: on these older phones nobody can take a screenshot of the app. React Native gives the flag to its sheets too **[read]**.
-- **The list while it is open.** Who opens that list from the app sees the app itself in it, still running, whatever the two switches above say: no picture was made, and Android hasn't paused the app. This was seen on an emulator with Android 17. All that the app hears is that its window lost the focus. So the cover comes then too. It goes by itself when the focus is back, unless the app has left meanwhile. It doesn't come for a sheet of our own, which takes the focus too, nor beside another app on a split screen. It does come below the drawer with the notifications and behind Android's own question for a finger. A sheet that is open stays in sight in that list.
+- **The list while it is open.** Who opens that list from the app sees the app itself in it, still running, whatever the two switches above say: no picture was made, and Android hasn't paused the app. This was seen on an emulator with Android 17. All that the app hears is that its window lost the focus. So the cover comes then too. It goes by itself when the focus is back, unless the app has left meanwhile. It doesn't come for a sheet of our own, which takes the focus too, nor beside another app on a split screen. It does come below the drawer with the notifications and behind Android's own question for a finger.
+- **Sheets and the large photo of an insurance card are windows of their own on Android**, above that of the app. So each window gets a cover. This needs Android 10. On 8 and 9 nobody can list those windows, and an open sheet stays uncovered while the app comes back; the list of recent apps has no picture there anyway (`FLAG_SECURE`). In the list that is opened from the app, the page is in sight for a fraction of a second, until the cover is there.
 - **iPhone**: a view over the window as soon as the app is no longer in front (`willResignActive`), so it is also in the picture that iOS keeps.
 - **Coming back.** The old page would be seen for a moment before JavaScript decides. So both phones get the cover when the app leaves, and **only JavaScript takes it away**, after the gate has drawn what belongs there. Android gets the view when the window pauses.
 - **How it looks**: white with the sign of the app, the same as the splash screen. No words, so nothing to translate. iPhone uses the splash storyboard, Android its drawable.
-- On the lock page there is nothing to hide, and the cover would flicker behind the question of Face ID. `setNeeded(false)` turns it off there. It is needed until JavaScript says otherwise, and `setNeeded(true)` comes **before** anything else is shown.
-- Pictures of the phone's own assistant, and a window of React Native that is above the cover for an instant when coming back to an open sheet, are **[check]**. A sheet never names anything sensitive (phone design 5.11).
+- On the lock page there is nothing to hide, and the cover would flicker behind the question of Face ID. `setNeeded(false)` turns it off there. It is needed until JavaScript says otherwise, and `setNeeded(true)` comes **before** anything else is shown. If that happens while the app isn't in front, the cover comes at once, as the moment of leaving is over.
+- Pictures of the phone's own assistant are **[check]**, and so is a sheet on an iPhone, which React Native draws in the same window.
 
 ### 3.10 The little native module
 
@@ -278,12 +291,12 @@ export const setNeeded: (isNeeded: boolean) => void;
 export const lift: () => void;
 ```
 
-|        | iPhone                                                                             | Android                                                                                |
-| ------ | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `ms`   | `mach_continuous_time()`                                                           | `SystemClock.elapsedRealtime()`                                                        |
-| `boot` | `sysctl` `kern.bootsessionuuid` **[check]**. Empty is null                         | `Settings.Global.BOOT_COUNT`                                                           |
-| cover  | `UIApplication.willResignActiveNotification`, a view as the last one in the window | `OnActivityEntersBackground`, and when the window loses the focus: a view on top of it |
-| always |                                                                                    | the two switches of 3.9, in `MainActivity.onCreate`, by `plugins/with-cover.js`        |
+|        | iPhone                                                                             | Android                                                                                         |
+| ------ | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `ms`   | `mach_continuous_time()`                                                           | `SystemClock.elapsedRealtime()`                                                                 |
+| `boot` | `sysctl` `kern.bootsessionuuid` **[check]**. Empty is null                         | `Settings.Global.BOOT_COUNT`                                                                    |
+| cover  | `UIApplication.willResignActiveNotification`, a view as the last one in the window | `OnActivityEntersBackground`, and when the window loses the focus: a view on top of each window |
+| always |                                                                                    | the two switches of 3.9, in `MainActivity.onCreate`, by `plugins/with-cover.js`                 |
 
 The ID of the start stays on the phone and goes nowhere. Apple wants a reason for some functions that tell the time since the start. Whether this one is among them must be looked up before a build goes to the store **[check]**.
 
@@ -303,16 +316,16 @@ The ID of the start stays on the phone and goes nowhere. Apple wants a reason fo
 
 ### 3.12 While it is locked
 
-| What                                          | What happens                                                                                                                                                                                                                                                      |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An upload or a save that runs                 | Goes on. It is not stopped and not sent again. Its answer lands in the draft of the form, which is in memory (`use-form.ts`), so after unlocking the form says saved, failed or "We don't know if this was saved." iOS may cut it off in the background, as today |
-| Widgets, watch, Siri                          | The workers run on, with their own switches. So "Dose logged" works, and Siri still needs an unlocked phone. **The lock never opens because of any of them**                                                                                                      |
-| New numbers from the health app               | Not read. `BringInOnOpen` is on Home, so it runs after unlocking                                                                                                                                                                                                  |
-| The question who is signed in                 | Goes on. If the account was closed or signed out elsewhere, the lock goes with it                                                                                                                                                                                 |
-| Press on a widget, or Siri "Start a check-in" | The address waits in `open-from.ts`, as it does today for someone who has to sign in: 10 minutes, and only for the same person. After unlocking its page opens                                                                                                    |
-| `familia://card`                              | With a kept copy: that copy opens at once, without the PIN. Without one: it waits like the others                                                                                                                                                                 |
-| Press on a reminder                           | The phone keeps the press (`getLastNotificationResponse`) until `OpensReminder` is there. So it opens Reminders after unlocking. The reminder itself shows up as always, and never says what it is about                                                          |
-| Any other address or press                    | Opens the lock page and nothing else                                                                                                                                                                                                                              |
+| What                                          | What happens                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An upload or a save that runs                 | Goes on. It is not stopped and not sent again. Its answer lands in the draft of the form, which is in memory (`use-form.ts`), so after unlocking the form says failed or "We don't know if this was saved." If it was saved, the page that could say so is gone, so a notice does: "It's saved", and that they don't need to enter it again. It names nothing, and doesn't come for anybody else iOS may cut it off in the background, as today |
+| Widgets, watch, Siri                          | The workers run on, with their own switches. So "Dose logged" works, and Siri still needs an unlocked phone. **The lock never opens because of any of them**                                                                                                                                                                                                                                                                                    |
+| New numbers from the health app               | Not read. `BringInOnOpen` is on Home, so it runs after unlocking                                                                                                                                                                                                                                                                                                                                                                                |
+| The question who is signed in                 | Goes on. If the account was closed or signed out elsewhere, the lock goes with it                                                                                                                                                                                                                                                                                                                                                               |
+| Press on a widget, or Siri "Start a check-in" | The address waits in `open-from.ts`, as it does today for someone who has to sign in: 10 minutes, and only for the same person. After unlocking its page opens                                                                                                                                                                                                                                                                                  |
+| `familia://card`                              | With a kept copy: that copy opens at once, without the PIN. Without one: it waits like the others                                                                                                                                                                                                                                                                                                                                               |
+| Press on a reminder                           | The phone keeps the press (`getLastNotificationResponse`) until `OpensReminder` is there. So it opens Reminders after unlocking. Signing out throws it away, so it never opens for the next person. The reminder itself shows up as always, and never says what it is about                                                                                                                                                                     |
+| Any other address or press                    | Opens the lock page and nothing else                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 After unlocking, the page from before comes back first, and the wanted one opens over it. Back then leads to the one from before.
 
@@ -373,6 +386,8 @@ export function isTooLong(
 export function errand<T>(job: () => Promise<T>): Promise<T>;
 export function useErrand(isOn: boolean): void;
 export function onErrand(): boolean;
+/** They are back: what runs excuses no other absence. */
+export function endErrands(): void;
 
 // kept.ts: the five keys of 3.3, and nothing else reads or writes them
 export type KeptPin = PinHash & { v: 1; owner: string; quick: string | null };
@@ -426,7 +441,8 @@ export function turnQuick(
   pin: string,
 ): Promise<PinAnswer | { is: "refused" }>;
 export function turnQuick(isOn: false): Promise<void>;
-export function setGrace(grace: Grace): Promise<void>;
+/** A longer one needs the PIN. Fails if it can't be kept, and then the old one stays. */
+export function setGrace(grace: Grace, pin?: string): Promise<PinAnswer>;
 /** Given to `atSignOut` once, at the end of this file. */
 export function forgetLock(): Promise<void>;
 /** Hears the phone, decides, and lifts the cover. Once, in `RootNavigator`, signed in or not. */
@@ -437,7 +453,7 @@ Rules for the builder:
 
 1. All changes go through one `oneByOne()` queue. Two presses of the sixth digit check once.
 2. `tryPin` in this order: too many, then wait, then keep `count + 1` with `last`, then hash, then compare. Right: delete `tries`, then `open`.
-3. Only `tryPin`, `tryQuick` and `makePin` can lead to `open`. Each asks at its end whether the same person is still signed in.
+3. Only `tryPin`, `tryQuick` and `makePin` can lead to `open`. Each asks at its end whether the same person is still signed in. The first two don't open while the app isn't in front (3.6).
 4. Every error inside leads to a locked state. No `catch` leads to `open`.
 5. At "background": keep `left = now()`. At "active": if `isTooLong`, `locked`, close the keyboard and clear notices. Then, in an effect after the gate has drawn, `lift()`. Also if nothing changed.
 6. Without the module, lock at "background".
@@ -449,45 +465,46 @@ Rules for the builder:
 
 New:
 
-| File                                                                                                                                                                                                                                                                                  | What                                                                                                |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `apps/mobile/src/lib/lock/{pin,hash,waits,away,kept,quick,lock}.ts`                                                                                                                                                                                                                   | 4.1                                                                                                 |
-| `apps/mobile/src/navigation/LockGate.tsx`                                                                                                                                                                                                                                             | `LockGate({ children })`                                                                            |
-| `apps/mobile/src/navigation/when-unlocked.ts`                                                                                                                                                                                                                                         | When something can be read that couldn't be while the phone was locked                              |
-| `apps/mobile/src/navigation/Workers.tsx`                                                                                                                                                                                                                                              | The workers, without a picture                                                                      |
-| `apps/mobile/src/screens/lock/LockScreen.tsx`                                                                                                                                                                                                                                         | 5.4 to 5.9                                                                                          |
-| `apps/mobile/src/screens/lock/MakePinScreen.tsx`                                                                                                                                                                                                                                      | 5.1 to 5.3                                                                                          |
-| `apps/mobile/src/screens/lock/{ChangePinScreen,QuickOpenScreen}.tsx`                                                                                                                                                                                                                  | 5.11, 5.10                                                                                          |
-| `apps/mobile/src/screens/lock/OpeningTheApp.tsx`                                                                                                                                                                                                                                      | The part in Me, 5.10                                                                                |
-| `apps/mobile/src/screens/lock/{AskPin,ChoosePin,ForgotPin}.tsx`, `quick-words.ts`                                                                                                                                                                                                     | What the pages share: asking for the PIN, choosing one, the way out, and the names of the quick way |
-| `apps/mobile/src/screens/named-sky.tsx`                                                                                                                                                                                                                                               | The sky with the name of the app, taken out of `SignInScreen.tsx`                                   |
-| `apps/mobile/src/screens/lock/{PinPad,Dots,LockFrame}.tsx`                                                                                                                                                                                                                            | The pad, the six dots, the frame with the sky                                                       |
-| `apps/mobile/modules/lock/{index.ts,expo-module.config.json}`, `ios/LockModule.swift`, `ios/Cover.swift`, `ios/FamiliaLock.podspec`, `android/build.gradle`, `android/src/main/AndroidManifest.xml`, `android/src/main/java/com/familia/lock/{LockModule,Cover}.kt`                   | 3.10                                                                                                |
-| `apps/mobile/plugins/with-cover.js`                                                                                                                                                                                                                                                   | The two switches of Android, in `MainActivity`                                                      |
-| `packages/copy/src/features/phone-lock.ts`                                                                                                                                                                                                                                            | Section 6                                                                                           |
-| `apps/mobile/tests/{lock-pin,lock-hash,lock-waits,lock-away,lock-quick,lock-gate,lock-screen,lock-me,lock-make}.test.tsx`, `tests/lock-kept.test.tsx`, `tests/lock-build.test.mjs`, `tests/lock-module.ts`, `tests/local-authentication.ts`, `tests/unlock.ts`, `tests/lock-page.tsx` | Section 8 and its stand-ins                                                                         |
+| File                                                                                                                                                                                                                                                                                  | What                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `apps/mobile/src/lib/lock/{pin,hash,waits,away,kept,quick,lock}.ts`                                                                                                                                                                                                                   | 4.1                                                                                                                          |
+| `apps/mobile/src/navigation/LockGate.tsx`                                                                                                                                                                                                                                             | `LockGate({ children })`                                                                                                     |
+| `apps/mobile/src/navigation/when-unlocked.ts`                                                                                                                                                                                                                                         | When something can be read that couldn't be while the phone was locked                                                       |
+| `apps/mobile/src/navigation/Workers.tsx`                                                                                                                                                                                                                                              | The workers, without a picture                                                                                               |
+| `apps/mobile/src/screens/lock/LockScreen.tsx`                                                                                                                                                                                                                                         | 5.4 to 5.9                                                                                                                   |
+| `apps/mobile/src/screens/lock/MakePinScreen.tsx`                                                                                                                                                                                                                                      | 5.1 to 5.3                                                                                                                   |
+| `apps/mobile/src/screens/lock/{ChangePinScreen,QuickOpenScreen,AskLaterScreen}.tsx`                                                                                                                                                                                                   | 5.11, 5.10                                                                                                                   |
+| `apps/mobile/src/screens/lock/OpeningTheApp.tsx`                                                                                                                                                                                                                                      | The part in Me, 5.10                                                                                                         |
+| `apps/mobile/src/screens/lock/{AskPin,ChoosePin,ForgotPin,card-button}.tsx`, `quick-words.ts`                                                                                                                                                                                         | What the pages share: asking for the PIN, choosing one, the way out, the button for the card, and the names of the quick way |
+| `apps/mobile/src/screens/named-sky.tsx`                                                                                                                                                                                                                                               | The sky with the name of the app, taken out of `SignInScreen.tsx`                                                            |
+| `apps/mobile/src/screens/lock/{PinPad,Dots,LockFrame}.tsx`                                                                                                                                                                                                                            | The pad, the six dots, the frame with the sky                                                                                |
+| `apps/mobile/modules/lock/{index.ts,expo-module.config.json}`, `ios/LockModule.swift`, `ios/Cover.swift`, `ios/FamiliaLock.podspec`, `android/build.gradle`, `android/src/main/AndroidManifest.xml`, `android/src/main/java/com/familia/lock/{LockModule,Cover}.kt`                   | 3.10                                                                                                                         |
+| `apps/mobile/plugins/with-cover.js`                                                                                                                                                                                                                                                   | The two switches of Android, in `MainActivity`                                                                               |
+| `packages/copy/src/features/phone-lock.ts`                                                                                                                                                                                                                                            | Section 6                                                                                                                    |
+| `apps/mobile/tests/{lock-pin,lock-hash,lock-waits,lock-away,lock-quick,lock-gate,lock-screen,lock-me,lock-make}.test.tsx`, `tests/lock-kept.test.tsx`, `tests/lock-build.test.mjs`, `tests/lock-module.ts`, `tests/local-authentication.ts`, `tests/unlock.ts`, `tests/lock-page.tsx` | Section 8 and its stand-ins                                                                                                  |
 
 Changed:
 
-| File                                                                                                                                                              | What                                                                                                          |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `src/navigation/RootNavigator.tsx`                                                                                                                                | 3.5                                                                                                           |
-| `src/lib/reminders/KeepReminders.tsx`                                                                                                                             | Split into `PlansReminders` and `OpensReminder`                                                               |
-| `src/screens/me/SecurityScreen.tsx`                                                                                                                               | `OpeningTheApp` at its top, and `useErrand` for setup and new codes                                           |
-| `src/features/me.ts`                                                                                                                                              | `security` gets `about: "phone.lock.me.about"`, and `more` gets `ChangePin` and `QuickOpen`                   |
-| `src/features/areas.ts`                                                                                                                                           | `security` has its `about` on its row (`explains`)                                                            |
-| `src/lib/me/fresh-auth.tsx`                                                                                                                                       | `useErrand` while it asks                                                                                     |
-| `src/records/picked.ts`, `src/lib/reminders/phone.ts`, `src/lib/native-health.{ios,android}.ts`, `src/screens/me/EmergencyCodeScreen.tsx`                         | `errand(…)` around what opens something                                                                       |
-| `src/screens/SignOutButton.tsx`                                                                                                                                   | Its asking becomes `useSignOut()`, which "Forgot your PIN?" uses too                                          |
-| `src/screens/me/EmergencyScreen.tsx`                                                                                                                              | One more line beside "Keep it on this phone" (5.12)                                                           |
-| `src/ui/Screen.tsx`                                                                                                                                               | `Foot` can be without its line above (`isPlain`)                                                              |
-| `src/screens/SignInScreen.tsx`                                                                                                                                    | Takes its sky from `named-sky.tsx`                                                                            |
-| `src/ui/Icon.tsx`                                                                                                                                                 | New signs: `face`, `finger`, `erase`. Lines of 1.75, as the others                                            |
-| `app.json`, `package.json`, `pnpm-lock.yaml`                                                                                                                      | The plugin, and `@noble/hashes` 1.8.0                                                                         |
-| `packages/copy/src/en.ts`                                                                                                                                         | Takes in `phone-lock.ts`                                                                                      |
-| `vitest.config.ts`, `tests/secure-store.ts`, `tests/crypto.ts`                                                                                                    | Stand-ins: options with `requireAuthentication`, `getRandomBytes`, `expo-local-authentication`                |
-| `tests/settings.test.mjs`, `tests/session.test.tsx`, `tests/screens.test.tsx`, `tests/open-from*.test.tsx`, `tests/glance-app.test.tsx`, `tests/account.test.tsx` | Tests that open the whole app first unlock it with the helper `unlock()`. What they check stays word for word |
-| `apps/mobile/README.md`, `docs/08_TRUST_AND_SAFETY.md` 2.7, `docs/03_TASK_FLOWS.md` (row 5 and "Error states")                                                    | Section 9                                                                                                     |
+| File                                                                                                                                                              | What                                                                                                                                                 |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/navigation/RootNavigator.tsx`                                                                                                                                | 3.5                                                                                                                                                  |
+| `src/lib/reminders/KeepReminders.tsx`                                                                                                                             | Split into `PlansReminders` and `OpensReminder`                                                                                                      |
+| `src/screens/me/SecurityScreen.tsx`                                                                                                                               | `OpeningTheApp` at its top, and `useErrand` for setup and new codes                                                                                  |
+| `src/features/me.ts`                                                                                                                                              | `security` gets `about: "phone.lock.me.about"`, and `more` gets `ChangePin`, `QuickOpen` and `AskLater`                                              |
+| `src/features/areas.ts`                                                                                                                                           | `security` has its `about` on its row (`explains`)                                                                                                   |
+| `src/lib/use-form.ts`, `src/lib/in-memory.ts`                                                                                                                     | The notice of 3.12, and nothing of a form for someone who signed out                                                                                 |
+| `src/lib/me/fresh-auth.tsx`                                                                                                                                       | `useErrand` while it asks                                                                                                                            |
+| `src/records/picked.ts`, `src/lib/reminders/phone.ts`, `src/lib/native-health.{ios,android}.ts`, `src/screens/me/EmergencyCodeScreen.tsx`                         | `errand(…)` around what opens something                                                                                                              |
+| `src/screens/SignOutButton.tsx`                                                                                                                                   | Its asking becomes `useSignOut()`, which "Forgot your PIN?" uses too                                                                                 |
+| `src/screens/me/EmergencyScreen.tsx`                                                                                                                              | One more line beside "Keep it on this phone" (5.12)                                                                                                  |
+| `src/ui/Screen.tsx`                                                                                                                                               | `Foot` can be without its line above (`isPlain`). A page can end right above its foot (`endsAtFoot`), and say whether there is more below (`onMore`) |
+| `src/screens/SignInScreen.tsx`                                                                                                                                    | Takes its sky from `named-sky.tsx`                                                                                                                   |
+| `src/ui/Icon.tsx`                                                                                                                                                 | New signs: `face`, `finger`, `erase`. Lines of 1.75, as the others                                                                                   |
+| `app.json`, `package.json`, `pnpm-lock.yaml`                                                                                                                      | The plugin, and `@noble/hashes` 1.8.0                                                                                                                |
+| `packages/copy/src/en.ts`                                                                                                                                         | Takes in `phone-lock.ts`                                                                                                                             |
+| `vitest.config.ts`, `tests/secure-store.ts`, `tests/crypto.ts`                                                                                                    | Stand-ins: options with `requireAuthentication`, `getRandomBytes`, `expo-local-authentication`                                                       |
+| `tests/settings.test.mjs`, `tests/session.test.tsx`, `tests/screens.test.tsx`, `tests/open-from*.test.tsx`, `tests/glance-app.test.tsx`, `tests/account.test.tsx` | Tests that open the whole app first unlock it with the helper `unlock()`. What they check stays word for word                                        |
+| `apps/mobile/README.md`, `docs/08_TRUST_AND_SAFETY.md` 2.7, `docs/03_TASK_FLOWS.md` (row 5 and "Error states")                                                    | Section 9                                                                                                                                            |
 
 **Not changed**: `src/lib/api.ts`, `src/lib/at-sign-out.ts`, `src/lib/me/card-copy.ts`, `src/lib/me/follow-card.ts`, `src/navigation/open-from.ts`, `src/lib/glance/*`, everything in `targets` and `native`, the API and the website. `forgetLock` comes in by `atSignOut`, as every other feature. `RootNavigator` imports `lock.ts`, so it is known before the first `bootstrapSession`.
 
@@ -497,13 +514,15 @@ No file in `android/` or `ios/` of the app itself is ever committed.
 
 **The frame** (`LockFrame`, built on `Screen is="alone" head="none"`, as signing in):
 
-- On top the sky of this hour with the name of the app, as on the sign-in page. 200 dp, less if the page needs the room. Where less than 48 would be left there is none, and the name of the app stands in its place if there is room for that. With large text (`useLargeText`, 130 % or more) there is no sky, the name of the app stands in `label`, and the ways on move from below the pad to the end of the words that scroll, so that the pad has the room.
+- On top the sky of this hour with the name of the app, as on the sign-in page. 200 dp, less if the page needs the room. Where less than 48 would be left there is none, and the name of the app stands in its place if there is room for that. With large text (`useLargeText`, 130 % or more) there is no sky, the name of the app stands in `label` and goes while there is something to say, the title grows to 150 % and no further, and the ways on move from below the pad to the end of the words that scroll, so that the pad has the room. **The emergency card is the exception**: its button then stands at the top of the page, above what scrolls, so that it is always in sight.
+- With large text the page scrolls to a line that says what is wrong, how long they wait or what changed. While there is more to read below, the words fade out above an edge over the dots.
 - White below. Title in `h1` with the role `header`, in the middle. One line in `textSoft` below it. Then the dots, then the pad.
-- The line has the room of two lines from the start, so nothing jumps when it changes.
+- The line has the room of two lines from the start, so nothing jumps when it changes. Not with large text.
+- The title and the line stand right above the dots, and what is free stands above the title: people look at the keys, and must see there what went wrong.
 - **Dots**: six, 14 dp, 16 apart, ring 1.5 dp in `edge`. Entered: filled with `text`. They don't move, and nothing shakes when it is wrong.
 - **Keys**: a grid of 3 by 4, each 64 dp high and at least 72 wide, 8 dp apart, pill, white, 1 dp `edge`. Digit in `display`. Pressed: `soft`, and the ripple on Android. The round shape is a view around the key: a view doesn't cut off its own ripple. Lower left: the quick way, if it is on, without an edge. Lower right: erase, without an edge. Long press on it erases all.
 - After the sixth digit it checks by itself. There is no button to confirm.
-- Ways on are `quiet` buttons below the pad.
+- Ways on are `quiet` buttons below the pad, 16 dp from the lowest keys where the phone is high enough, and 8 on a small one.
 - The one dark button of a page is not needed on the lock page. The pages that ask something else have one.
 - Nothing on the lock page names the person: no name, no email, no picture.
 
@@ -517,17 +536,19 @@ Needed on 360 by 640 dp, without the bars of Android 568: sky 96, title 34, line
 │ {app}                        │
 ├──────────────────────────────┤
 │         Make a PIN           │
-│  You'll enter it each time   │
-│  you open {app} on this phone│
+│ You'll use it to open {app}. │
+│                              │
 │        ○ ○ ○ ○ ○ ○           │
 │      1     2     3           │
 │      4     5     6           │
 │      7     8     9           │
 │            0     ⌫           │
+│      Emergency card          │  only with a kept copy
 │          Sign out            │
 └──────────────────────────────┘
 ```
 
+- "Emergency card" stands here and in 5.2 too: nobody has to choose a good PIN and enter it twice while they need help.
 - Hint below the line: "Six digits. Don't use your birthday."
 - Too weak, in place of the line, in `alarm` with its sign, and the dots are empty: "Too easy to guess: all the same digit.", "Too easy to guess: digits in a row.", "Too easy to guess: it repeats.", "Too easy to guess: many people use it."
 - It can't be kept: "This phone couldn't keep your PIN. Try again." It begins with the first step.
@@ -535,7 +556,7 @@ Needed on 360 by 640 dp, without the bars of Android 568: sky 96, title 34, line
 ### 5.2 Enter it again
 
 - Title "Enter it once more", no line. Way on: "Start again". Back on Android does the same.
-- Different: back to 5.1 with "Those two were different. Start again." in `alarm`.
+- Different: back to 5.1 with "Those two were different. Choose a PIN again." in `alarm`.
 - While it is kept (about a second): the dots stay full, the keys are off, the line says "Saving your PIN…".
 
 ### 5.3 Offer the quick way
@@ -603,6 +624,7 @@ Only if `canQuick()` has a name.
 
 - "Try again in 30 seconds.", "Try again in 1 minute.", "Try again in 4 minutes.", "Try again in 1 hour." Rounded up. Below a minute it counts each second.
 - From the 7th on, one more line: "After 3 more wrong ones, you're signed out on this phone." It stays when the wait is over, until they have unlocked.
+- When the wait is over the line says "You can try again now." until the next digit.
 - Ink and not red: it is a fact and not a mistake. The quick way, the card and "Forgot your PIN?" still work.
 
 ### 5.7 The saved faces or fingerprints changed
@@ -623,14 +645,19 @@ The line says: "Face ID changed on this phone, so enter your PIN. You can turn i
 │  We can't show you your PIN. │
 │  Sign out here, sign in with │
 │  a code from your email, and │
-│  make a new one. Your records│
-│  are safe. What you typed and│
-│  didn't save is lost.        │
+│  make a new one. You need a  │
+│  connection and your email   │
+│  for that. Your records are  │
+│  safe.                       │
+│  (the card, what waits)      │
+│  What you typed and didn't   │
+│  save is lost.               │
 │  ( Sign out )                │
 │  ( Keep trying )             │
 ```
 
-- If something from the watch or Siri waits, the sentences of `phone.out.signOut.*` follow, except `phone.out.signOut.unread`, which sends people to pages that are locked. The others name no medicine.
+- With a kept copy of the card: "The copy of your emergency card on this phone goes too. You can keep one again after signing in."
+- If something from the watch or Siri waits, the lock page says only: "Something may not be saved yet. If you sign out now, it is lost." Anybody who holds the phone can press the button, and how much waits, and that it is about doses, is nobody else's business. On the pages in Me, behind the PIN, the sentences of `phone.out.signOut.*` stand there, except `phone.out.signOut.unread`.
 - While signing out, for all three ways: "Signing out…" (`phone.signingOut`).
 - Then the sign-in page. A notice says why, by `notice.show`: after ten tries title "You're signed out on this phone", text "There were 10 wrong PINs. Your records are safe. Sign in to make a new PIN." When it was lost: text "This phone doesn't have your PIN any more, such as after moving to a new phone. Sign in to make a new one."
 - Notices are cleared when someone signs out, so these are shown after `signOut()` has finished, as `SignOutButton` does.
@@ -660,7 +687,7 @@ Me, "Sign-in security" is the right page, because it is the only one about getti
 - Turning the quick way on leads to a page of its own, `QuickOpen`, with the pad first, "Enter your PIN", and then the phone asks. Off works at once.
 - No quick way: no switch, but the line "To open {app} with your face or fingerprint, set that up in the settings of your phone, and allow {app} to use it."
 - There is no row to turn the lock off, and the page doesn't explain that.
-- A new grace time counts at once. If it can't be kept, the old one stays chosen and the page says "We couldn't change this. Try again."
+- A longer grace time leads to a page of its own, `AskLater`, which asks for the PIN (3.6). A shorter one counts at once. If it can't be kept, the old one stays chosen and the page says "We couldn't change this. Try again."
 
 ### 5.11 Change your PIN
 
@@ -676,92 +703,99 @@ On the page of the card, beside "Keep it on this phone" and also where a copy is
 
 Nothing else of the card is there while it is locked: no change, no code, no sending.
 
+**One step more for a helper.** If the quick way is on, the phone asks for a face or finger as soon as the lock page is there, over the button for the card. Someone who helps has to cancel that first. We leave it: without it, everybody who uses a face would press once more at each opening. Whether the cancel is easy to find is tried on real phones.
+
 ## 6. Words
 
 New file `packages/copy/src/features/phone-lock.ts`, prefix `phone.lock.`. No key that exists is changed. `{app}` in the sketches is `APP_NAME`, put in when the file is read.
 
-| Key                          | Text                                                                                                                                                               |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `phone.lock.make`            | Make a PIN                                                                                                                                                         |
-| `phone.lock.make.about`      | You'll enter it each time you open {app}.                                                                                                                          |
-| `phone.lock.make.hint`       | Six digits. Don't use your birthday.                                                                                                                               |
-| `phone.lock.again`           | Enter it once more                                                                                                                                                 |
-| `phone.lock.startAgain`      | Start again                                                                                                                                                        |
-| `phone.lock.different`       | Those two were different. Start again.                                                                                                                             |
-| `phone.lock.saving`          | Saving your PIN…                                                                                                                                                   |
-| `phone.lock.notKept`         | This phone couldn't keep your PIN. Try again.                                                                                                                      |
-| `phone.lock.weak.same`       | Too easy to guess: all the same digit.                                                                                                                             |
-| `phone.lock.weak.run`        | Too easy to guess: digits in a row.                                                                                                                                |
-| `phone.lock.weak.repeat`     | Too easy to guess: it repeats.                                                                                                                                     |
-| `phone.lock.weak.common`     | Too easy to guess: many people use it.                                                                                                                             |
-| `phone.lock.offer.faceId`    | Open with Face ID?                                                                                                                                                 |
-| `phone.lock.offer.touchId`   | Open with Touch ID?                                                                                                                                                |
-| `phone.lock.offer.android`   | Open with your fingerprint or face?                                                                                                                                |
-| `phone.lock.offer.about`     | It's faster. Your PIN still works whenever you want.                                                                                                               |
-| `phone.lock.who.faceId`      | Anyone whose face is saved on this phone can open {app} with it.                                                                                                   |
-| `phone.lock.who.touchId`     | Anyone whose fingerprint is saved on this phone can open {app} with it.                                                                                            |
-| `phone.lock.who.android`     | Anyone whose fingerprint or face is saved on this phone can open {app} with it.                                                                                    |
-| `phone.lock.use.faceId`      | Use Face ID                                                                                                                                                        |
-| `phone.lock.use.touchId`     | Use Touch ID                                                                                                                                                       |
-| `phone.lock.use.android`     | Use fingerprint or face                                                                                                                                            |
-| `phone.lock.offer.failed`    | It isn't turned on. You can try again, or turn it on later in Me.                                                                                                  |
-| `phone.lock.cardOpens`       | Your emergency card opens without the PIN, because you keep a copy on this phone. You can change that on the page of the card.                                     |
-| `phone.lock.title`           | Enter your PIN                                                                                                                                                     |
-| `phone.lock.prompt`          | Open {app}                                                                                                                                                         |
-| `phone.lock.checking`        | Checking…                                                                                                                                                          |
-| `phone.lock.wrong`           | That's not your PIN. Try again.                                                                                                                                    |
-| `phone.lock.wrong.only`      | That's not your PIN.                                                                                                                                               |
-| `phone.lock.left`            | After {count} more wrong ones, you're signed out on this phone.                                                                                                    |
-| `phone.lock.left.one`        | After 1 more wrong one, you're signed out on this phone.                                                                                                           |
-| `phone.lock.wait.seconds`    | Try again in {count} seconds.                                                                                                                                      |
-| `phone.lock.wait.second`     | Try again in 1 second.                                                                                                                                             |
-| `phone.lock.wait.minutes`    | Try again in {count} minutes.                                                                                                                                      |
-| `phone.lock.wait.minute`     | Try again in 1 minute.                                                                                                                                             |
-| `phone.lock.wait.hour`       | Try again in 1 hour.                                                                                                                                               |
-| `phone.lock.wait.over`       | You can try again now.                                                                                                                                             |
-| `phone.lock.changed.faceId`  | Face ID changed on this phone, so enter your PIN. You can turn it on again in Me.                                                                                  |
-| `phone.lock.changed.touchId` | Touch ID changed on this phone, so enter your PIN. You can turn it on again in Me.                                                                                 |
-| `phone.lock.changed.android` | Fingerprints or faces changed, so enter your PIN. You can turn this on again in Me.                                                                                |
-| `phone.lock.cantRead`        | We can't check your PIN right now                                                                                                                                  |
-| `phone.lock.cantRead.about`  | This phone didn't give {app} what it keeps. Try again in a moment.                                                                                                 |
-| `phone.lock.cantCheck`       | We couldn't check that. Try again.                                                                                                                                 |
-| `phone.lock.forgot`          | Forgot your PIN?                                                                                                                                                   |
-| `phone.lock.forgot.title`    | Sign out and start again?                                                                                                                                          |
-| `phone.lock.forgot.about`    | We can't show you your PIN. Sign out here, sign in with a code from your email, and make a new one. Your records are safe. What you typed and didn't save is lost. |
-| `phone.lock.forgot.no`       | Keep trying                                                                                                                                                        |
-| `phone.lock.out`             | You're signed out on this phone                                                                                                                                    |
-| `phone.lock.out.tries`       | There were 10 wrong PINs. Your records are safe. Sign in to make a new PIN.                                                                                        |
-| `phone.lock.out.lost`        | This phone doesn't have your PIN any more, such as after moving to a new phone. Sign in to make a new one.                                                         |
-| `phone.lock.erase`           | Erase                                                                                                                                                              |
-| `phone.lock.entered`         | {count} of 6 entered                                                                                                                                               |
-| `phone.lock.me.about`        | Your PIN, and a second step for signing in                                                                                                                         |
-| `phone.lock.me.title`        | Opening {app}                                                                                                                                                      |
-| `phone.lock.me.change`       | Change your PIN                                                                                                                                                    |
-| `phone.lock.me.faceId`       | Open with Face ID                                                                                                                                                  |
-| `phone.lock.me.touchId`      | Open with Touch ID                                                                                                                                                 |
-| `phone.lock.me.android`      | Open with fingerprint or face                                                                                                                                      |
-| `phone.lock.me.noQuick`      | To open {app} with your face or fingerprint, set that up in the settings of your phone, and allow {app} to use it.                                                 |
-| `phone.lock.me.grace`        | Ask again                                                                                                                                                          |
-| `phone.lock.me.grace.now`    | At once                                                                                                                                                            |
-| `phone.lock.me.grace.one`    | After 1 minute                                                                                                                                                     |
-| `phone.lock.me.grace.five`   | After 5 minutes                                                                                                                                                    |
-| `phone.lock.me.grace.about`  | When you come back to {app}. It always asks after it was closed.                                                                                                   |
-| `phone.lock.me.failed`       | We couldn't change this. Try again.                                                                                                                                |
-| `phone.lock.change.old`      | Enter your PIN now                                                                                                                                                 |
-| `phone.lock.change.new`      | Choose a new PIN                                                                                                                                                   |
-| `phone.lock.change.same`     | That's the PIN you have. Choose another one.                                                                                                                       |
-| `phone.lock.change.done`     | Your PIN is changed.                                                                                                                                               |
-| `phone.lock.card.noPin`      | The copy also opens without your PIN. Anyone who can unlock this phone can read it.                                                                                |
+| Key                          | Text                                                                                                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `phone.lock.make`            | Make a PIN                                                                                                                                                                |
+| `phone.lock.make.about`      | You'll use it to open {app}.                                                                                                                                              |
+| `phone.lock.make.hint`       | Six digits. Don't use your birthday.                                                                                                                                      |
+| `phone.lock.again`           | Enter it once more                                                                                                                                                        |
+| `phone.lock.startAgain`      | Start again                                                                                                                                                               |
+| `phone.lock.different`       | Those two were different. Choose a PIN again.                                                                                                                             |
+| `phone.lock.saving`          | Saving your PIN…                                                                                                                                                          |
+| `phone.lock.notKept`         | This phone couldn't keep your PIN. Try again.                                                                                                                             |
+| `phone.lock.weak.same`       | Too easy to guess: all the same digit.                                                                                                                                    |
+| `phone.lock.weak.run`        | Too easy to guess: digits in a row.                                                                                                                                       |
+| `phone.lock.weak.repeat`     | Too easy to guess: it repeats.                                                                                                                                            |
+| `phone.lock.weak.common`     | Too easy to guess: many people use it.                                                                                                                                    |
+| `phone.lock.offer.faceId`    | Open with Face ID?                                                                                                                                                        |
+| `phone.lock.offer.touchId`   | Open with Touch ID?                                                                                                                                                       |
+| `phone.lock.offer.android`   | Open with your fingerprint or face?                                                                                                                                       |
+| `phone.lock.offer.about`     | It's faster. Your PIN still works whenever you want.                                                                                                                      |
+| `phone.lock.who.faceId`      | Anyone whose face is saved on this phone can open {app} with it.                                                                                                          |
+| `phone.lock.who.touchId`     | Anyone whose fingerprint is saved on this phone can open {app} with it.                                                                                                   |
+| `phone.lock.who.android`     | Anyone whose fingerprint or face is saved on this phone can open {app} with it.                                                                                           |
+| `phone.lock.use.faceId`      | Use Face ID                                                                                                                                                               |
+| `phone.lock.use.touchId`     | Use Touch ID                                                                                                                                                              |
+| `phone.lock.use.android`     | Use fingerprint or face                                                                                                                                                   |
+| `phone.lock.offer.failed`    | It isn't turned on. You can try again, or turn it on later in Me.                                                                                                         |
+| `phone.lock.cardOpens`       | Your emergency card opens without the PIN, because you keep a copy on this phone. You can change that on the page of the card.                                            |
+| `phone.lock.title`           | Enter your PIN                                                                                                                                                            |
+| `phone.lock.prompt`          | Open {app}                                                                                                                                                                |
+| `phone.lock.checking`        | Checking…                                                                                                                                                                 |
+| `phone.lock.wrong`           | That's not your PIN. Try again.                                                                                                                                           |
+| `phone.lock.wrong.only`      | That's not your PIN.                                                                                                                                                      |
+| `phone.lock.left`            | After {count} more wrong ones, you're signed out on this phone.                                                                                                           |
+| `phone.lock.left.one`        | After 1 more wrong one, you're signed out on this phone.                                                                                                                  |
+| `phone.lock.wait.seconds`    | Try again in {count} seconds.                                                                                                                                             |
+| `phone.lock.wait.second`     | Try again in 1 second.                                                                                                                                                    |
+| `phone.lock.wait.minutes`    | Try again in {count} minutes.                                                                                                                                             |
+| `phone.lock.wait.minute`     | Try again in 1 minute.                                                                                                                                                    |
+| `phone.lock.wait.hour`       | Try again in 1 hour.                                                                                                                                                      |
+| `phone.lock.wait.over`       | You can try again now.                                                                                                                                                    |
+| `phone.lock.changed.faceId`  | Face ID changed on this phone, so enter your PIN. You can turn it on again in Me.                                                                                         |
+| `phone.lock.changed.touchId` | Touch ID changed on this phone, so enter your PIN. You can turn it on again in Me.                                                                                        |
+| `phone.lock.changed.android` | Fingerprints or faces changed, so enter your PIN. You can turn this on again in Me.                                                                                       |
+| `phone.lock.cantRead`        | We can't check your PIN right now                                                                                                                                         |
+| `phone.lock.cantRead.about`  | This phone didn't give {app} what it keeps. Try again in a moment.                                                                                                        |
+| `phone.lock.cantCheck`       | We couldn't check that. Try again.                                                                                                                                        |
+| `phone.lock.forgot`          | Forgot your PIN?                                                                                                                                                          |
+| `phone.lock.forgot.title`    | Sign out and start again?                                                                                                                                                 |
+| `phone.lock.forgot.about`    | We can't show you your PIN. Sign out here, sign in with a code from your email, and make a new one. You need a connection and your email for that. Your records are safe. |
+| `phone.lock.forgot.card`     | The copy of your emergency card on this phone goes too. You can keep one again after signing in.                                                                          |
+| `phone.lock.forgot.typed`    | What you typed and didn't save is lost.                                                                                                                                   |
+| `phone.lock.forgot.unsaved`  | Something may not be saved yet. If you sign out now, it is lost.                                                                                                          |
+| `phone.lock.forgot.no`       | Keep trying                                                                                                                                                               |
+| `phone.lock.out`             | You're signed out on this phone                                                                                                                                           |
+| `phone.lock.out.tries`       | There were 10 wrong PINs. Your records are safe. Sign in to make a new PIN.                                                                                               |
+| `phone.lock.out.lost`        | This phone doesn't have your PIN any more, such as after moving to a new phone. Sign in to make a new one.                                                                |
+| `phone.lock.erase`           | Erase                                                                                                                                                                     |
+| `phone.lock.entered`         | {count} of 6 entered                                                                                                                                                      |
+| `phone.lock.me.about`        | Your PIN, and a second step for signing in                                                                                                                                |
+| `phone.lock.me.title`        | Opening {app}                                                                                                                                                             |
+| `phone.lock.me.change`       | Change your PIN                                                                                                                                                           |
+| `phone.lock.me.faceId`       | Open with Face ID                                                                                                                                                         |
+| `phone.lock.me.touchId`      | Open with Touch ID                                                                                                                                                        |
+| `phone.lock.me.android`      | Open with fingerprint or face                                                                                                                                             |
+| `phone.lock.me.noQuick`      | To open {app} with your face or fingerprint, set that up in the settings of your phone, and allow {app} to use it.                                                        |
+| `phone.lock.me.grace`        | Ask again                                                                                                                                                                 |
+| `phone.lock.me.grace.now`    | At once                                                                                                                                                                   |
+| `phone.lock.me.grace.one`    | After 1 minute                                                                                                                                                            |
+| `phone.lock.me.grace.five`   | After 5 minutes                                                                                                                                                           |
+| `phone.lock.me.grace.about`  | When you come back to {app}. It always asks after it was closed.                                                                                                          |
+| `phone.lock.me.failed`       | We couldn't change this. Try again.                                                                                                                                       |
+| `phone.lock.change.old`      | Enter your PIN now                                                                                                                                                        |
+| `phone.lock.change.new`      | Choose a new PIN                                                                                                                                                          |
+| `phone.lock.change.same`     | That's the PIN you have. Choose another one.                                                                                                                              |
+| `phone.lock.change.done`     | Your PIN is changed.                                                                                                                                                      |
+| `phone.lock.card.noPin`      | The copy also opens without your PIN. Anyone who can unlock this phone can read it.                                                                                       |
+
+New in `en.ts`: `form.savedMeanwhile`, "It's saved", and `form.savedMeanwhile.about`, "What you sent before is saved now. You don't need to enter it again." (3.12).
 
 Used as they are: `action.signOut`, `action.notNow`, `page.tryAgain`, `phone.signingOut`, `phone.home.emergency`, `phone.day.done`, `phone.out.signOut.lost`, `.unsure`, `.watch`, and `permission.faceId`, which already says "uses Face ID to unlock the app and protect your health data".
 
 ## 7. For everybody
 
 - **Digits** are buttons with their digit as the name. Pressing one never says it again. The screen reader of the phone itself reads the key under the finger, as it does on the phone's own lock. We can't turn that off without making the pad useless. Headphones help, or the quick way.
-- **Dots** are one element, "2 of 6 entered", a polite live region. It never says which digits, also not when one is erased.
-- **Errors, waits and the end of a wait** are announced once. The seconds that count down are not.
+- **Dots** are one element, "2 of 6 entered", a polite live region. It never says which digits, also not when one is erased. An iPhone doesn't notice that they change, so there the app announces it with each press. Android says it by itself, but not when they are emptied after an answer: that would talk over what was wrong.
+- **Errors, waits, the end of a wait, and that the saved faces or fingerprints changed** are announced once. The seconds that count down are not.
 - When a page of the lock takes the place of another one, the focus goes to its title.
-- At 200 % text on 360 by 640 dp: no sky, title and line scroll, the pad stays in sight and each key can be pressed. Digits grow to 160 % and no further, because they must fit their key. That is an exception like the tab bar.
+- At 200 % text on 360 by 640 dp: no sky, title and line scroll, the pad and the button for the card stay in sight and each key can be pressed. Digits grow to 160 % and no further, because they must fit their key. That is an exception like the tab bar.
 - All keys are at least 64 by 72 dp, all ways on 48.
 - Nothing is told by colour alone: dots are empty or full, a problem has its sign, keys that are off are also said to be off.
 - Nothing moves, so there is nothing for "reduce motion" to stop.
@@ -807,6 +841,10 @@ Written before the code, with vitest. The stand-in for the secure store learns o
 **`lock-build`** (`.mjs`): prebuild twice gives one change in `MainActivity`, beside the one of `with-glance.js`. `FLAG_SECURE` only below Android 13. The plist has our words for Face ID. The list of permissions in `settings.test.mjs` is complete, with `USE_BIOMETRIC` and `USE_FINGERPRINT` and their reasons.
 
 **By hand, on a real iPhone and two Android phones (one with 12 or older, one with 13 or newer)**: add a finger or a second face, then open. Cancel. Five wrong faces. Refuse Face ID for the app. The picture in the list of recent apps, also with an open sheet. Coming back after two minutes: no old page for an instant. Restart during a wait. Camera with "At once". Siri "Log a dose" while the app is locked. TalkBack and VoiceOver through each state. The time of the hash. Moving to a new iPhone with a backup.
+
+**Added after three reviews**: a window that Android made anew; a PIN or a face that is right while the app is at the back; digits that were typed before they left; an errand that never ends; a longer grace time without the PIN; each errand by itself (the link of the card, the emailed code, new recovery codes); a grace time that can't be read; a build without the module (`lock-old-build`); another person signed in meanwhile; an unknown start of the phone after the app was closed; how each of the five keys is kept; the keyboard that closes; the focus on the title of a new step; the cover over the open card; and that the count is kept while the hash still runs.
+
+No test here runs Swift or Kotlin. The cover is tried by hand.
 
 ## 9. Texts that describe the app
 
@@ -886,6 +924,17 @@ Nothing waits for an answer. Each goes on with the default.
 
 Read here, in the installed versions: `expo-secure-store` 57 (Swift and Kotlin), `expo-local-authentication` 57 (both), `expo-crypto` 57 (its interface and its Swift), how React Native 0.86 says "background" on Android and how its sheets take `FLAG_SECURE`, and `expo-screen-capture` 57.0.4 from a downloaded package that is not in the project. The times of 3.1 were measured on a server.
 
-Since then the app ran on an emulator with Android 17, with a made-up account. That found three faults, now repaired: the app stopped as it started, because Android answers null to a native call without an answer; the list of recent apps showed the page; and the keys were square while they were pressed. Not tried there: a fingerprint or a face, ten wrong PINs, and a reminder. Nothing ran on a real phone or on an iPhone. What follows was written before.
+Since then the app ran twice on an emulator with Android 17, in a release build, with a made-up account.
 
-Not done: nothing ran on a phone, in an emulator or in the Simulator. Apple's and Google's documents were not opened for this; what is said about their systems beyond that code is from knowledge and has a **[check]** where the design leans on it. Pictures of most states were drawn in a browser with `react-native-web`, not on a phone: at 100 %, some at 130 and 200 %, some by night. Not every state has one in every size (section 8). No other person has reviewed this text.
+- **The first time** found three faults, now repaired: the app stopped as it started, because Android answers null to a native call without an answer; the list of recent apps showed the page; and the keys were square while they were pressed.
+- **The second time**, after three reviews: with an open sheet, the list of recent apps shows the cover; the size of the text changed while the app was away for 62 seconds, and the lock page was there; a longer grace time asks for the PIN; at 200 % on 360 by 640 dp the card button, a wrong PIN and a wait are in sight; the card opens from there. The times of the hash are in 3.1.
+
+**Not done, and to do before a version goes to people:**
+
+- **Nothing ran on an iPhone or in the Simulator. The Swift code was never even compiled.** That includes the cover.
+- Nothing ran on a real Android phone, nor on Android 8 to 16.
+- A fingerprint or a face, ten wrong PINs and a press on a reminder were tried only in tests with a pretend phone. So was a PIN that is right just as the app goes to the back, and nobody listened to TalkBack or VoiceOver.
+- The time of the hash on a cheap phone (3.1).
+- The large photo of an insurance card was not opened on the emulator. It is the same kind of window as the sheet.
+
+Apple's and Google's documents were not opened for this; what is said about their systems beyond the code above is from knowledge and has a **[check]** where the design leans on it. Pictures of most states were drawn in a browser with `react-native-web`: at 100 %, some at 130 and 200 %, some by night. Not every state has one in every size. Three reviews looked at the code; no person has reviewed this text.

@@ -57,10 +57,10 @@ To make an app that can be installed, see [BUILD.md](BUILD.md).
 
 ## The lock
 
-Everyone who is signed in makes a PIN of 6 digits before they see a page with health data. The app asks for it at each start, and when it was away for a minute or longer. People can choose at once, 1 minute or 5 minutes, and turn on Face ID, Touch ID or the fingerprint or face of an Android phone. Nobody can turn the lock off. The design, with what it does not protect against: [2027-01-01-app-lock-design.md](../../docs/superpowers/specs/2027-01-01-app-lock-design.md).
+Everyone who is signed in makes a PIN of 6 digits before they see a page with health data. The app asks for it at each start, and when it was away for a minute or longer. People can choose at once, 1 minute or 5 minutes (a longer time needs the PIN), and turn on Face ID, Touch ID or the fingerprint or face of an Android phone. Nobody can turn the lock off. The design, with what it does not protect against: [2027-01-01-app-lock-design.md](../../docs/superpowers/specs/2027-01-01-app-lock-design.md).
 
 - **Where it sits.** `LockGate` (`src/navigation`) stands in place of the navigator. While the app is locked, the pages are not hidden below it: they are never made. The workers that bring widgets, the watch, Siri and the reminders up to date are in `Workers.tsx`, beside the gate, and go on. They show nothing.
-- **Only three functions can open it**: `tryPin`, `tryQuick` and `makePin` in `src/lib/lock/lock.ts`. Whatever goes wrong in there, it stays locked. Don't add a fourth, and never ask only the phone whether a face was right: what opens the app is a secret that the phone gives only after a face or finger that was saved when the person turned this on.
+- **Only three functions can open it**: `tryPin`, `tryQuick` and `makePin` in `src/lib/lock/lock.ts`. Whatever goes wrong in there, it stays locked. It also never opens while the app is at the back. Don't add a fourth, and never ask only the phone whether a face was right: what opens the app is a secret that the phone gives only after a face or finger that was saved when the person turned this on.
 - **What the phone keeps**, in `expo-secure-store`, and only through `src/lib/lock/kept.ts`. Only the first one can come along in a backup to another phone: that is how the app notices there that the PIN is gone.
 
   | Key                  | What                                                                                    |
@@ -73,11 +73,11 @@ Everyone who is signed in makes a PIN of 6 digits before they see a page with he
 
 - **Wrong tries.** From the third on people wait: 30 seconds, then longer, up to an hour. A try is counted before it is checked, and no wait gets shorter by setting the clock, closing the app or restarting the phone. The tenth signs out, and everything that the app keeps on the phone goes. "Forgot your PIN?" does the same, after asking.
 - **What is pressed outside**, such as a widget, a link, Siri or a reminder, waits and opens its page after unlocking. Only the kept copy of the emergency card opens without the PIN.
-- **A page that sends people away** for a moment, such as to the camera, a question of the phone or a share sheet, puts `errand(…)` of `src/lib/lock/away.ts` around that call. A page with something that is nowhere else, while people look up a code in another app, calls `useErrand(true)`. Then the app waits at least 5 minutes before it asks for the PIN.
-- **The list of recent apps** shows a cover and not the page: `modules/lock` (Swift and Kotlin) and `plugins/with-cover.js`. On Android it comes as soon as the window loses the focus, because that list shows the running app itself when it is opened from there. On Android 12 and older nobody can take a screenshot of the app, because those phones can't leave only that picture out.
+- **A page that sends people away** for a moment, such as to the camera, a question of the phone or a share sheet, puts `errand(…)` of `src/lib/lock/away.ts` around that call. A page with something that is nowhere else, while people look up a code in another app, calls `useErrand(true)`. Then the app waits at least 5 minutes before it asks for the PIN. An `errand` excuses one absence and ends after 5 minutes, because some answers never come.
+- **The list of recent apps** shows a cover and not the page: `modules/lock` (Swift and Kotlin) and `plugins/with-cover.js`. On Android it comes as soon as the window loses the focus, because that list shows the running app itself when it is opened from there. Sheets are windows of their own on Android, and each gets a cover (not on Android 8 and 9). On Android 12 and older nobody can take a screenshot of the app, because those phones can't leave only that picture out.
 - **Notices.** `Notices` is inside of the gate, so none lies over the lock page. One that comes while the app is locked waits.
 - **In a test** that opens the whole app, call `keepPin(kept)` before it and `unlock(root())` after it, both from `tests/unlock.ts`.
-- **The iPhone Simulator** doesn't really ask for a face: Features, Face ID, Enrolled, and then Matching Face. Use a real phone to be sure. Neither was tried so far.
+- **The iPhone Simulator** doesn't really ask for a face: Features, Face ID, Enrolled, and then Matching Face. Use a real phone to be sure. Neither was tried so far, and **the Swift code was never compiled**: build it on a Mac first. Only an emulator with Android 17 was.
 
 ## Widgets, watch and Siri
 
