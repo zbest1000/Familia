@@ -13,8 +13,8 @@ const SUN_PART = 0.18;
 const LEAST_SUN = 5;
 const ABOVE_SUN = 3;
 
-/** Where everything is, in dp. */
-function sceneIn(time: TimeOfDay, width: number, height: number) {
+/** Where everything is, in dp. The iPhone has the same in Sky.swift. */
+export function sceneIn(time: TimeOfDay, width: number, height: number) {
   // eslint-disable-next-line security/detect-object-injection -- one of four names
   const { sun } = SKIES[time];
   const part = height / SKY_HEIGHT;

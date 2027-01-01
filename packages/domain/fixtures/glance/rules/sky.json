@@ -1,0 +1,138 @@
+{
+  "hours": [
+    "night",
+    "night",
+    "night",
+    "night",
+    "night",
+    "morning",
+    "morning",
+    "morning",
+    "morning",
+    "morning",
+    "day",
+    "day",
+    "day",
+    "day",
+    "day",
+    "day",
+    "day",
+    "evening",
+    "evening",
+    "evening",
+    "evening",
+    "night",
+    "night",
+    "night"
+  ],
+  "scenes": [
+    {
+      "sky": "morning",
+      "width": 158,
+      "height": 64,
+      "expect": {
+        "hills": {
+          "left": 0,
+          "top": 25.6,
+          "across": 0.395,
+          "up": 0.32
+        },
+        "sun": {
+          "x": 39.5,
+          "y": 30.72,
+          "size": 11.52
+        }
+      }
+    },
+    {
+      "sky": "day",
+      "width": 158,
+      "height": 64,
+      "expect": {
+        "hills": {
+          "left": 0,
+          "top": 25.6,
+          "across": 0.395,
+          "up": 0.32
+        },
+        "sun": {
+          "x": 105.86,
+          "y": 19.84,
+          "size": 11.52
+        }
+      }
+    },
+    {
+      "sky": "evening",
+      "width": 141,
+      "height": 40,
+      "expect": {
+        "hills": {
+          "left": 0,
+          "top": 16,
+          "across": 0.353,
+          "up": 0.2
+        },
+        "sun": {
+          "x": 100.11,
+          "y": 21.6,
+          "size": 7.2
+        }
+      }
+    },
+    {
+      "sky": "night",
+      "width": 170,
+      "height": 24,
+      "expect": {
+        "hills": {
+          "left": 0,
+          "top": 9.6,
+          "across": 0.425,
+          "up": 0.12
+        },
+        "sun": {
+          "x": 102,
+          "y": 8,
+          "size": 5
+        }
+      }
+    },
+    {
+      "sky": "day",
+      "width": 364,
+      "height": 120,
+      "expect": {
+        "hills": {
+          "left": 0,
+          "top": 48,
+          "across": 0.91,
+          "up": 0.6
+        },
+        "sun": {
+          "x": 243.88,
+          "y": 37.2,
+          "size": 21.6
+        }
+      }
+    },
+    {
+      "sky": "morning",
+      "width": 110,
+      "height": 300,
+      "expect": {
+        "hills": {
+          "left": -38.5,
+          "top": 232.68,
+          "across": 0.468,
+          "up": 0.561
+        },
+        "sun": {
+          "x": 27.5,
+          "y": 241.656,
+          "size": 19.074
+        }
+      }
+    }
+  ]
+}

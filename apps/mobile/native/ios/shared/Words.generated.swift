@@ -33,6 +33,9 @@ enum Words {
   static let widgetWaiting = "Waiting to be saved"
   static let widgetWaitingShort = "Waiting"
   static let widgetWaitingOne = "1 waiting to be saved"
+  static func widgetWaitingMany(count: Int) -> String {
+    "\(count) waiting to be saved"
+  }
   static func widgetLineNext(time: String) -> String {
     "Next dose \(time)"
   }

@@ -1,0 +1,251 @@
+[
+  {
+    "says": "each dose time, an hour after it, midnight, and when it is too old",
+    "now": "2027-01-04T06:45:00.000Z",
+    "timeZone": "Europe/Madrid",
+    "glance": {
+      "v": 1,
+      "turn": "5f0c1c9e-7a53-4c0e-9d0b-0d6a3f1b2c11",
+      "writtenAt": "2027-01-04T06:30:00.000Z",
+      "freshUntil": "2027-01-05T06:30:00.000Z",
+      "timeZone": "Europe/Madrid",
+      "nextDose": {
+        "hasTimes": true,
+        "times": [
+          {
+            "at": "2027-01-04T08:00",
+            "all": 1,
+            "open": 1
+          },
+          {
+            "at": "2027-01-04T20:00",
+            "all": 1,
+            "open": 0
+          }
+        ]
+      }
+    },
+    "expect": [
+      "2027-01-04T07:00:00.000Z",
+      "2027-01-04T08:00:00.000Z",
+      "2027-01-04T19:00:00.000Z",
+      "2027-01-04T20:00:00.000Z",
+      "2027-01-04T23:00:00.000Z",
+      "2027-01-05T06:30:01.000Z"
+    ]
+  },
+  {
+    "says": "what is now is over, and doesn't come again",
+    "now": "2027-01-04T07:00:00.000Z",
+    "timeZone": "Europe/Madrid",
+    "glance": {
+      "v": 1,
+      "turn": "5f0c1c9e-7a53-4c0e-9d0b-0d6a3f1b2c11",
+      "writtenAt": "2027-01-04T06:30:00.000Z",
+      "freshUntil": "2027-01-05T06:30:00.000Z",
+      "timeZone": "Europe/Madrid",
+      "nextDose": {
+        "hasTimes": true,
+        "times": [
+          {
+            "at": "2027-01-04T08:00",
+            "all": 1,
+            "open": 1
+          }
+        ]
+      }
+    },
+    "expect": ["2027-01-04T08:00:00.000Z", "2027-01-04T23:00:00.000Z", "2027-01-05T06:30:01.000Z"]
+  },
+  {
+    "says": "a time of tomorrow after it is too old is none",
+    "now": "2027-01-04T22:30:00.000Z",
+    "timeZone": "Europe/Madrid",
+    "glance": {
+      "v": 1,
+      "turn": "5f0c1c9e-7a53-4c0e-9d0b-0d6a3f1b2c11",
+      "writtenAt": "2027-01-04T06:30:00.000Z",
+      "freshUntil": "2027-01-05T06:30:00.000Z",
+      "timeZone": "Europe/Madrid",
+      "nextDose": {
+        "hasTimes": true,
+        "times": [
+          {
+            "at": "2027-01-05T07:00",
+            "all": 1,
+            "open": 1
+          },
+          {
+            "at": "2027-01-05T08:00",
+            "all": 1,
+            "open": 1
+          }
+        ]
+      }
+    },
+    "expect": ["2027-01-04T23:00:00.000Z", "2027-01-05T06:00:00.000Z", "2027-01-05T06:30:01.000Z"]
+  },
+  {
+    "says": "a check-in only goes at midnight, or when it is too old",
+    "now": "2027-01-04T08:00:00.000Z",
+    "timeZone": "Europe/Madrid",
+    "glance": {
+      "v": 1,
+      "turn": "5f0c1c9e-7a53-4c0e-9d0b-0d6a3f1b2c11",
+      "writtenAt": "2027-01-04T06:30:00.000Z",
+      "freshUntil": "2027-01-05T06:30:00.000Z",
+      "timeZone": "Europe/Madrid",
+      "checkIn": {
+        "savedAt": "2027-01-04T07:10"
+      }
+    },
+    "expect": ["2027-01-04T23:00:00.000Z", "2027-01-05T06:30:01.000Z"]
+  },
+  {
+    "says": "allergies go after their last moment",
+    "now": "2027-01-04T08:00:00.000Z",
+    "timeZone": "Europe/Madrid",
+    "glance": {
+      "v": 1,
+      "turn": "5f0c1c9e-7a53-4c0e-9d0b-0d6a3f1b2c11",
+      "writtenAt": "2027-01-04T06:30:00.000Z",
+      "freshUntil": "2027-01-05T06:30:00.000Z",
+      "timeZone": "Europe/Madrid",
+      "allergies": {
+        "names": ["Example allergy"],
+        "count": 1,
+        "updatedInWords": "28 December 2026",
+        "updatedShort": "28 Dec 2026",
+        "until": "2027-02-03T06:30:00.000Z"
+      }
+    },
+    "expect": ["2027-02-03T06:30:01.000Z"]
+  },
+  {
+    "says": "allergies stay when the times are too old",
+    "now": "2027-01-06T08:00:00.000Z",
+    "timeZone": "Europe/Madrid",
+    "glance": {
+      "v": 1,
+      "turn": "5f0c1c9e-7a53-4c0e-9d0b-0d6a3f1b2c11",
+      "writtenAt": "2027-01-04T06:30:00.000Z",
+      "freshUntil": "2027-01-05T06:30:00.000Z",
+      "timeZone": "Europe/Madrid",
+      "nextDose": {
+        "hasTimes": true,
+        "times": [
+          {
+            "at": "2027-01-04T08:00",
+            "all": 1,
+            "open": 1
+          },
+          {
+            "at": "2027-01-04T20:00",
+            "all": 1,
+            "open": 0
+          }
+        ]
+      },
+      "allergies": {
+        "names": ["Example allergy"],
+        "count": 1,
+        "updatedInWords": "28 December 2026",
+        "updatedShort": "28 Dec 2026",
+        "until": "2027-02-03T06:30:00.000Z"
+      }
+    },
+    "expect": ["2027-02-03T06:30:01.000Z"]
+  },
+  {
+    "says": "nothing in another time zone",
+    "now": "2027-01-04T06:45:00.000Z",
+    "timeZone": "Asia/Tokyo",
+    "glance": {
+      "v": 1,
+      "turn": "5f0c1c9e-7a53-4c0e-9d0b-0d6a3f1b2c11",
+      "writtenAt": "2027-01-04T06:30:00.000Z",
+      "freshUntil": "2027-01-05T06:30:00.000Z",
+      "timeZone": "Europe/Madrid",
+      "nextDose": {
+        "hasTimes": true,
+        "times": [
+          {
+            "at": "2027-01-04T08:00",
+            "all": 1,
+            "open": 1
+          },
+          {
+            "at": "2027-01-04T20:00",
+            "all": 1,
+            "open": 0
+          }
+        ]
+      }
+    },
+    "expect": []
+  },
+  {
+    "says": "nothing if nothing is turned on",
+    "now": "2027-01-04T06:45:00.000Z",
+    "timeZone": "Europe/Madrid",
+    "glance": {
+      "v": 1,
+      "turn": "5f0c1c9e-7a53-4c0e-9d0b-0d6a3f1b2c11",
+      "writtenAt": "2027-01-04T06:30:00.000Z",
+      "freshUntil": "2027-01-05T06:30:00.000Z",
+      "timeZone": "Europe/Madrid"
+    },
+    "expect": []
+  },
+  {
+    "says": "a time that the clocks skip in spring comes an hour later",
+    "now": "2026-03-08T05:30:00.000Z",
+    "timeZone": "America/New_York",
+    "glance": {
+      "v": 1,
+      "turn": "5f0c1c9e-7a53-4c0e-9d0b-0d6a3f1b2c11",
+      "writtenAt": "2026-03-08T05:00:00.000Z",
+      "freshUntil": "2026-03-09T05:00:00.000Z",
+      "timeZone": "America/New_York",
+      "nextDose": {
+        "hasTimes": true,
+        "times": [
+          {
+            "at": "2026-03-08T02:30",
+            "all": 1,
+            "open": 1
+          }
+        ]
+      }
+    },
+    "expect": [
+      "2026-03-08T07:30:00.000Z",
+      "2026-03-08T08:30:00.000Z",
+      "2026-03-09T04:00:00.000Z",
+      "2026-03-09T05:00:01.000Z"
+    ]
+  },
+  {
+    "says": "one that comes twice in autumn counts the first time",
+    "now": "2026-11-01T04:30:00.000Z",
+    "timeZone": "America/New_York",
+    "glance": {
+      "v": 1,
+      "turn": "5f0c1c9e-7a53-4c0e-9d0b-0d6a3f1b2c11",
+      "writtenAt": "2026-11-01T04:10:00.000Z",
+      "freshUntil": "2026-11-02T04:10:00.000Z",
+      "timeZone": "America/New_York",
+      "nextDose": {
+        "hasTimes": true,
+        "times": [
+          {
+            "at": "2026-11-01T01:30",
+            "all": 1,
+            "open": 1
+          }
+        ]
+      }
+    },
+    "expect": ["2026-11-01T05:30:00.000Z", "2026-11-01T06:30:00.000Z", "2026-11-02T04:10:01.000Z"]
+  }
+]

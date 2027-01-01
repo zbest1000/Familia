@@ -27,30 +27,57 @@ enum Look {
     static let light = Ground(page: .white, words: ink900, notes: ink600)
     static let dark = Ground(page: ink900, words: .white, notes: ink200)
 
+    /// Where the system takes our colours away. It only looks at how much can be seen through.
+    static let plain = Ground(page: .clear, words: .primary, notes: .primary.opacity(0.8))
+
     static func of(_ scheme: ColorScheme) -> Ground { scheme == .dark ? .dark : .light }
   }
 
-  private static func color(_ hex: UInt32) -> Color {
+  static func color(_ hex: UInt32) -> Color {
     Color(
       .sRGB, red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255,
       blue: Double(hex & 0xFF) / 255)
   }
 }
 
+/// The ground that a widget stands on here and now.
+struct OnGround: DynamicProperty {
+  @Environment(\.colorScheme) private var scheme
+  @Environment(\.widgetRenderingMode) private var mode
+  @Environment(\.showsWidgetContainerBackground) private var hasPage
+
+  /// Without a page of its own, as on a charging iPhone on its side, it stands on black.
+  var ground: Look.Ground {
+    if mode != .fullColor { return .plain }
+    return hasPage ? .of(scheme) : .dark
+  }
+  /// The same for what stays white in the dark.
+  var white: Look.Ground {
+    if mode != .fullColor { return .plain }
+    return hasPage ? .light : .dark
+  }
+  /// Whether our own colours are seen, on our own page.
+  var hasColors: Bool { mode == .fullColor && hasPage }
+}
+
 /// The sizes of letters that the phone app has too. They grow with the setting of the person.
 enum Letters {
-  case display, h2, h3, body, bodySmall, label, value
+  case display, h2, h3, body, bodySmall, label, value, legal
 
-  var font: Font {
+  var font: Font { sized(1) }
+
+  /// Smaller than that, for something that must never be cut.
+  func sized(_ scale: CGFloat) -> Font {
     switch self {
-    case .display: return .custom(Self.medium, size: 30, relativeTo: .title)
-    case .h2: return .custom(Self.medium, size: 20, relativeTo: .title3)
+    case .display: return .custom(Self.medium, size: 30 * scale, relativeTo: .title)
+    case .h2: return .custom(Self.medium, size: 20 * scale, relativeTo: .title3)
     // SemiBold in the app. Widgets and watch have only the two files, to stay small.
-    case .h3: return .custom(Self.medium, size: 17, relativeTo: .headline)
-    case .body: return .custom(Self.regular, size: 16, relativeTo: .body)
-    case .bodySmall: return .custom(Self.regular, size: 14, relativeTo: .subheadline)
-    case .label: return .custom(Self.medium, size: 13, relativeTo: .footnote)
-    case .value: return .custom(Self.medium, size: 16, relativeTo: .body)
+    case .h3: return .custom(Self.medium, size: 17 * scale, relativeTo: .headline)
+    case .body: return .custom(Self.regular, size: 16 * scale, relativeTo: .body)
+    case .bodySmall: return .custom(Self.regular, size: 14 * scale, relativeTo: .subheadline)
+    case .label: return .custom(Self.medium, size: 13 * scale, relativeTo: .footnote)
+    case .value: return .custom(Self.medium, size: 16 * scale, relativeTo: .body)
+    case .legal: return .custom(Self.regular, size: 13 * scale, relativeTo: .footnote)
     }
   }
 
@@ -79,6 +106,56 @@ struct Sun: View {
       }
     }
     .frame(width: size, height: size)
+    .widgetAccentable()
     .accessibilityHidden(true)
+  }
+}
+
+/// Lines of Shapes.generated.swift, as large as there is room for.
+struct Drawn: Shape {
+  let steps: [LineStep]
+  /// How wide and high they are drawn.
+  let sheet: CGSize
+
+  init(_ lines: String, on sheet: CGSize) {
+    steps = LineStep.read(lines)
+    self.sheet = sheet
+  }
+
+  func path(in rect: CGRect) -> Path {
+    var path = Path()
+    for step in steps {
+      switch step {
+      case .move(let x, let y): path.move(to: CGPoint(x: x, y: y))
+      case .line(let x, let y): path.addLine(to: CGPoint(x: x, y: y))
+      case .curve(let x1, let y1, let x2, let y2, let x, let y):
+        path.addCurve(
+          to: CGPoint(x: x, y: y), control1: CGPoint(x: x1, y: y1),
+          control2: CGPoint(x: x2, y: y2))
+      case .close: path.closeSubpath()
+      }
+    }
+    return path.applying(
+      CGAffineTransform(translationX: rect.minX, y: rect.minY)
+        .scaledBy(x: rect.width / sheet.width, y: rect.height / sheet.height))
+  }
+}
+
+/// An icon of the app, in the colour of the words around it: `IconLines.clock`. Nobody hears of it.
+struct Icon: View {
+  let lines: String
+  @ScaledMetric private var size: CGFloat
+
+  init(_ lines: String, size: CGFloat = 24) {
+    self.lines = lines
+    _size = ScaledMetric(wrappedValue: size, relativeTo: .headline)
+  }
+
+  var body: some View {
+    Drawn(lines, on: CGSize(width: 24, height: 24))
+      .stroke(style: StrokeStyle(lineWidth: size / 24 * 1.75, lineCap: .round, lineJoin: .round))
+      .frame(width: size, height: size)
+      .widgetAccentable()
+      .accessibilityHidden(true)
   }
 }

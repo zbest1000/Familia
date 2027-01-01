@@ -95,10 +95,17 @@ struct WallTime: ReadText, Comparable {
   /// What the clock shows at a moment in a time zone.
   init(_ moment: Date, in zone: TimeZone) {
     let seconds = moment.timeIntervalSince1970 + Double(zone.secondsFromGMT(for: moment))
-    minutes = Int((seconds / 60).rounded(.down))
-    let minute = minutes - Self.day(of: minutes) * 1440
-    text =
-      CalendarDay.text(of: Self.day(of: minutes)) + "T\(digits(minute / 60, 2)):\(digits(minute % 60, 2))"
+    self.init(minutes: Int((seconds / 60).rounded(.down)))
+  }
+
+  /// A time of a day that has the number `day`.
+  init(day: Int, minute: Int) { self.init(minutes: day * 1440 + minute) }
+
+  private init(minutes: Int) {
+    self.minutes = minutes
+    let day = Self.day(of: minutes)
+    let minute = minutes - day * 1440
+    text = CalendarDay.text(of: day) + "T\(digits(minute / 60, 2)):\(digits(minute % 60, 2))"
   }
 
   private static func day(of minutes: Int) -> Int {
@@ -109,6 +116,24 @@ struct WallTime: ReadText, Comparable {
   var minuteOfDay: Int { minutes - day * 1440 }
 
   static func < (a: WallTime, b: WallTime) -> Bool { a.minutes < b.minutes }
+
+  /// The moment at which the clock there shows this. As `momentOf` in packages/domain: a time that the
+  /// clocks skip in spring comes as much later as they go forward, and one that comes twice in autumn
+  /// counts the first time.
+  func moment(in zone: TimeZone) -> Date {
+    let day = Double(self.day) * 86_400
+    let ahead = { (seconds: Double) in
+      Double(zone.secondsFromGMT(for: Date(timeIntervalSince1970: seconds)))
+    }
+    // Every place is between 12 hours behind UTC and 14 ahead: one is before the day, one after.
+    let before = ahead(day - 14 * 3600)
+    let after = ahead(day + 36 * 3600)
+    let wall = Double(minutes) * 60
+    let found = [wall - before, wall - after].sorted().first {
+      WallTime(Date(timeIntervalSince1970: $0), in: zone).minutes == minutes
+    }
+    return Date(timeIntervalSince1970: found ?? wall - before)
+  }
 }
 
 /// "2027-01-04T06:30:00.000Z": a moment, the same everywhere.

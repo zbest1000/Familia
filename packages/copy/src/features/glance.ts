@@ -149,6 +149,7 @@ export const glance = {
   "widget.waiting": "Waiting to be saved",
   "widget.waiting.short": "Waiting",
   "widget.waiting.one": "1 waiting to be saved",
+  "widget.waiting.many": "{count} waiting to be saved",
   // One line above the clock of an iPhone, or on a watch face
   "widget.line.next": "Next dose {time}",
   "widget.line.now": "Now: {time}",
