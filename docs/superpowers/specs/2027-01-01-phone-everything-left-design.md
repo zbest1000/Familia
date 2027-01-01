@@ -168,6 +168,7 @@ The list stays. Each other device gets a compact `second` button `action.signOut
 
 In the plan form, in place of the text and the button to the website: for each side a row `insurance.photo.label.front` / `.back` with "Take a photo" and "Choose a photo" (the parts and words of adding a document, `picked.ts`), a small preview, and `insurance.photo.takeOff`. Below it `insurance.photos.hint`.
 
+- An iPhone gives a photo from its library as HEIC, which a plan can't have. So the picker is asked for the compatible form, which is a JPEG.
 - The photo is uploaded when the plan is saved, as on the website: `kind: "insurance"`, title `insurance.photo.title.*`, `sensitivity: "sensitive"`, `read: "no"`. Its ID then goes with the plan. A second try doesn't upload it again. JPEG, PNG or WebP only, otherwise `insurance.photo.wrongType`.
 - It is made clean and small by the code that documents use, and the copy in the cache is thrown away after saving, when it is taken off, on leaving the form, and at sign-out.
 - Also for a new plan: nothing has to be saved first. `phone.insurance.photos` and `phone.help.photosLater` go.

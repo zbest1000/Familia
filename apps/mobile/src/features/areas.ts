@@ -88,13 +88,7 @@ export const AREAS: Record<Place, Group[]> = {
         area("visits", "add.visit", "add.visit.about", "/records/visits/new"),
         area("results", "add.result", "add.result.about", "/records/results/new"),
         area("documents", "add.document", "add.document.about", "/records/documents"),
-        area(
-          "insurance",
-          "insurance.add.short",
-          // Not the photo of the card, which is only on the website.
-          "phone.home.insurance.add",
-          "/records/insurance/new",
-        ),
+        area("insurance", "insurance.add.short", "insurance.add.about", "/records/insurance/new"),
       ],
     },
     {

@@ -282,11 +282,6 @@ export const mobileMe = {
   "phone.card.shareFailed": "We couldn't open the list of apps. Try again.",
   "phone.card.check": "Check them on the website",
 
-  // What is changed on the website
-  "phone.insurance.photos":
-    "Photos of the card are added and changed on the website. Those you have stay on the plan.",
-  "phone.manageOnWebsite": "Open the website",
-
   // The second step
   "phone.codes.share": "Save or send the codes",
   "phone.codes.shareMeans":

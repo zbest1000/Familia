@@ -1,6 +1,8 @@
 // Insurance.
 
 import { t } from "@familia/copy";
+import { MAX_DOCUMENT_BYTES } from "@familia/sdk";
+import { useState } from "react";
 import { Image } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,9 +13,10 @@ import {
   InsuranceEditScreen,
   InsuranceScreen,
 } from "../src/screens/me/InsuranceScreens";
-import { colors } from "../src/ui";
+import { Button, colors } from "../src/ui";
 import { Around } from "../src/ui/page";
 
+import { onPhone, person } from "./files";
 import {
   button,
   close,
@@ -33,6 +36,7 @@ import {
 import { DETAILS, offline, refuse } from "./me";
 import { at, haveNothing, MADE, on } from "./me-records";
 import { alone } from "./navigation";
+import { heic } from "./photos";
 
 vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
 vi.mock("../src/lib/api", async () => (await import("./me-records")).asModule);
@@ -42,6 +46,19 @@ afterEach(async () => {
   await close();
   vi.clearAllMocks();
 });
+
+/** As the phone reads a photo that the API sent. */
+const readsPhotos = () =>
+  vi.stubGlobal(
+    "FileReader",
+    class {
+      result = "data:image/png;base64,made-up";
+      onload = () => {};
+      readAsDataURL() {
+        setTimeout(() => this.onload());
+      }
+    },
+  );
 
 describe("insurance", () => {
   const nothing = Object.fromEntries(
@@ -165,16 +182,7 @@ describe("insurance", () => {
   });
 
   it("has the card for the counter, with its photo on the whole screen", async () => {
-    vi.stubGlobal(
-      "FileReader",
-      class {
-        result = "data:image/png;base64,made-up";
-        onload = () => {};
-        readAsDataURL() {
-          setTimeout(() => this.onload());
-        }
-      },
-    );
+    readsPhotos();
     on("getInsurancePlan").mockResolvedValue({
       ...{ ...PLAN, frontPhotoId: "f", providerPhone: "+44 20 7946 0001" },
     });
@@ -334,14 +342,188 @@ describe("insurance", () => {
     }
   });
 
-  it("leads to the website for photos only from a plan that is saved", async () => {
-    await show(<InsuranceEditScreen route={{ params: {} }} />, DETAILS);
-    expect(words()).toContain("once the plan is saved");
-    expect(words()).not.toContain("Those you have");
-    expect(() => button("Open the website")).toThrow();
-    on("getInsurancePlan").mockResolvedValue(PLAN);
-    await show(<InsuranceEditScreen {...at("i")} />, DETAILS);
-    expect(button("Open the website")).toBeTruthy();
+  describe("the photos in the form", () => {
+    const FRONT = "file:///cache/ImagePicker/front.jpg";
+    const BACK = "file:///cache/ImagePicker/back.jpg";
+    const take = (side: string, uri: string, way = "Take a photo") => {
+      person.picks = { uri };
+      return press(`Photo of the ${side}: ${way}`);
+    };
+    const takeOff = (side: string) => press(`Take this photo off the plan (${side} of the card)`);
+    const fillIn = async () => {
+      await show(<InsuranceEditScreen route={{ params: {} }} />, DETAILS);
+      await press("Kind of plan: Medical");
+      await type("Insurer", "Made Up Mutual");
+    };
+    const change = () => show(<InsuranceEditScreen {...at("i")} />, DETAILS);
+    beforeEach(() => {
+      Object.assign(person, { allowsCamera: true, picks: null, asked: null, meanwhile: null });
+      onPhone.clear();
+      readsPhotos();
+      on("uploadDocument").mockReset();
+      on("uploadDocument").mockResolvedValueOnce({ id: "one" }).mockResolvedValue({ id: "two" });
+      on("addInsurancePlan").mockReset();
+      on("addInsurancePlan").mockResolvedValue(PLAN);
+      on("updateInsurancePlan").mockReset();
+      on("updateInsurancePlan").mockResolvedValue(PLAN);
+      on("insurancePhoto").mockResolvedValue(new Blob(["made up"]));
+      on("getInsurancePlan").mockResolvedValue({ ...PLAN, frontPhotoId: "old" });
+    });
+
+    it("go with a new plan: as sensitive documents that nobody reads, and no copy stays", async () => {
+      await fillIn();
+      expect(words()).toContain(t("en", "insurance.photos.hint"));
+      expect(words()).not.toContain("website");
+      await take("front", FRONT);
+      await take("back", BACK, "Choose a photo");
+      expect(
+        root()
+          .findAllByType(Image)
+          .map(({ props }) => props.source.uri),
+      ).toEqual([...[FRONT, BACK]]);
+      // An iPhone gives a photo as HEIC otherwise, which the plan can't have.
+      expect(person.asked).toMatchObject({ preferredAssetRepresentationMode: "compatible" });
+      // Nothing is sent before they save.
+      expect(on("uploadDocument")).not.toHaveBeenCalled();
+      await press("Save");
+      expect(on("uploadDocument").mock.calls.map(([sent]) => sent)).toMatchObject(
+        ["front", "back"].map((side) => ({
+          ...{ kind: "insurance", title: `Insurance card, ${side}`, read: "no" },
+          ...{ sensitivity: "sensitive", file: { type: "image/jpeg" } },
+        })),
+      );
+      expect(on("addInsurancePlan").mock.lastCall?.[0]).toMatchObject({
+        ...{ insurer: "Made Up Mutual", frontPhotoId: "one", backPhotoId: "two" },
+      });
+      expect([...onPhone.keys()]).toEqual([]);
+    });
+
+    it("aren't uploaded again by a second try", async () => {
+      await fillIn();
+      await take("front", FRONT);
+      on("addInsurancePlan").mockImplementationOnce(offline);
+      await press("Save");
+      expect(words()).toContain(t("en", "form.unsure"));
+      expect(onPhone.has(FRONT)).toBe(true);
+      await press("Save");
+      expect(on("uploadDocument")).toHaveBeenCalledOnce();
+      expect(on("addInsurancePlan").mock.lastCall?.[0]).toMatchObject({ frontPhotoId: "one" });
+      expect(onPhone.size).toBe(0);
+    });
+
+    it("can be replaced and taken off, and only that is sent", async () => {
+      await change();
+      expect(root().findAllByType(Image)).toHaveLength(1);
+      await take("front", FRONT);
+      await take("front", BACK);
+      // The one before it isn't needed any more.
+      expect([...onPhone.keys()]).toEqual([BACK]);
+      await press("Save");
+      expect(on("updateInsurancePlan")).toHaveBeenCalledExactlyOnceWith("i", {
+        ...{ frontPhotoId: "one", ifUpdatedAt: MADE.updatedAt },
+      });
+      await change();
+      await takeOff("Front");
+      expect(root().findAllByType(Image)).toHaveLength(0);
+      await press("Save");
+      expect(on("updateInsurancePlan").mock.lastCall?.[1]).toEqual({
+        ...{ frontPhotoId: null, ifUpdatedAt: MADE.updatedAt },
+      });
+    });
+
+    it("leave the phone when they are taken off, dropped with the changes, or left", async () => {
+      await change();
+      await take("back", BACK);
+      await takeOff("Back");
+      expect(onPhone.size).toBe(0);
+      await take("back", BACK);
+      await press(t("en", "form.discard"));
+      expect(onPhone.size).toBe(0);
+      await take("back", BACK);
+      await type("Insurer", "Typed Mutual");
+      await show(<Coming back={false} />, DETAILS);
+      await press("Go");
+      await type("Insurer", "Typed Mutual");
+      await take("back", BACK);
+      expect(onPhone.has(BACK)).toBe(true);
+      await press("Go");
+      expect(onPhone.has(BACK)).toBe(false);
+      await press("Go");
+      // What they typed is still there.
+      expect(field("Insurer").props.value).toBe("Typed Mutual");
+      expect(() => button("Take this photo off the plan (Back of the card)")).toThrow();
+    });
+
+    it("stay while the plan is saved, also if they leave meanwhile", async () => {
+      await show(<Coming back />, DETAILS);
+      await take("back", BACK);
+      let refuseIt: (err: Error) => void = () => {};
+      on("updateInsurancePlan").mockImplementationOnce(
+        () => new Promise((_, no) => (refuseIt = no)),
+      );
+      await press("Save");
+      await press("Go");
+      expect(onPhone.has(BACK)).toBe(true);
+      await act(async () => refuseIt(new TypeError("Network request failed")));
+      expect(onPhone.has(BACK)).toBe(false);
+      await press("Go");
+      // It is in their documents by then, so it goes with the next try.
+      expect(words()).toContain(t("en", "insurance.photo.saved"));
+      await press("Save");
+      expect(on("uploadDocument")).toHaveBeenCalledOnce();
+      expect(on("updateInsurancePlan").mock.lastCall?.[1]).toMatchObject({ backPhotoId: "one" });
+    });
+
+    it("say what is wrong with one, and that the camera isn't allowed", async () => {
+      await change();
+      person.allowsCamera = false;
+      await take("back", BACK);
+      expect(words()).toContain(t("en", "phone.documents.noCamera"));
+      expect(button(t("en", "phone.documents.settings"))).toBeTruthy();
+      person.picks = { uri: BACK, holds: heic() };
+      await press("Photo of the back: Choose a photo");
+      expect(words()).toContain(t("en", "insurance.photo.wrongType"));
+      person.picks = { uri: BACK, holds: new Uint8Array(MAX_DOCUMENT_BYTES + 1) };
+      await press("Photo of the back: Choose a photo");
+      expect(words()).toMatch(/That file is too large/);
+      expect(onPhone.size).toBe(0);
+      await setPhone({ width: 360, height: 640, fontScale: 2 });
+      expect(pressablesWithoutNameOrRoom()).toEqual([]);
+    });
+
+    it("stay chosen if the plan was changed elsewhere, and it says if one is gone", async () => {
+      await change();
+      await take("back", BACK);
+      const newer = { ...PLAN, insurer: "Newer Mutual", updatedAt: "2026-02-02T12:00:00.000Z" };
+      on("updateInsurancePlan").mockImplementationOnce(() =>
+        refuse(409, { error: "changed_since", current: newer }),
+      );
+      await press("Save");
+      expect(words()).toContain(t("en", "insurance.changedElsewhere"));
+      expect(field("Insurer").props.value).toBe("Newer Mutual");
+      expect(onPhone.has(BACK)).toBe(true);
+      on("updateInsurancePlan").mockImplementationOnce(() =>
+        refuse(400, { error: "photo_not_found" }),
+      );
+      await press("Save");
+      expect(words()).toContain(t("en", "insurance.photo.gone"));
+      await press("Save");
+      expect(on("uploadDocument")).toHaveBeenCalledOnce();
+      expect(on("updateInsurancePlan").mock.lastCall?.[1]).toEqual({
+        ...{ backPhotoId: "one", ifUpdatedAt: newer.updatedAt },
+      });
+    });
+
+    /** The form, and a way to leave it and to come back, as with the arrow. */
+    function Coming({ back }: { back: boolean }) {
+      const [isThere, setThere] = useState(back);
+      return (
+        <>
+          <Button label="Go" onPress={() => setThere((now) => !now)} />
+          {isThere ? <InsuranceEditScreen {...at("i")} /> : null}
+        </>
+      );
+    }
   });
 
   it("says that there is none only if it knows", async () => {

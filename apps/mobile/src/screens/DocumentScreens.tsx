@@ -28,7 +28,7 @@ import { whyFailed, whyNotSurelySaved } from "../lib/why-failed";
 import { useGo } from "../navigation/go";
 import { OnePage } from "../records/OnePage";
 import { asUpload, throwAway, throwAwayAll, titleOf, type Picked } from "../records/picked";
-import { PickFile } from "../records/PickFile";
+import { Chosen, PickFile } from "../records/PickFile";
 import { DOCUMENTS } from "../records/routes";
 import { SavedCard } from "../records/SavedCard";
 import { SensitiveSwitch } from "../records/SensitiveSwitch";
@@ -369,6 +369,13 @@ export function AddDocumentScreen() {
       </Screen>
     );
   }
+  const choose = (file: Picked | null) => {
+    // The one that is there now, also if it was picked while they were in the camera.
+    const before = drafts.latest(DRAFT).values as DocumentForm<Picked> | undefined;
+    if (before?.file && before.file.uri !== file?.uri) throwAway(before.file);
+    setUnsure(false);
+    set({ file });
+  };
   return (
     <Screen
       head="compact"
@@ -376,19 +383,11 @@ export function AddDocumentScreen() {
       intro={t("en", "vault.intro")}
       foot={<SaveFoot form={form} label={t("en", "vault.upload")} />}
     >
-      <PickFile
-        name="file"
-        file={values.file}
-        problem={form.problemOf("file")}
-        disabled={busy}
-        onPick={(file) => {
-          // The one that is there now, also if it was picked while they were in the camera.
-          const before = drafts.latest(DRAFT).values as DocumentForm<Picked> | undefined;
-          if (before?.file && before.file.uri !== file?.uri) throwAway(before.file);
-          setUnsure(false);
-          set({ file });
-        }}
-      />
+      <PickFile name="file" problem={form.problemOf("file")} disabled={busy} onPick={choose}>
+        {values.file ? (
+          <Chosen file={values.file} disabled={busy} onDrop={() => choose(null)} />
+        ) : null}
+      </PickFile>
       <OneChoice
         label={t("en", "vault.kindLabel")}
         choices={DOCUMENT_KINDS.map((one) => ({

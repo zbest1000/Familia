@@ -55,7 +55,6 @@ export const phoneHelp = {
 
   // Insurance and the care team
   "phone.help.turn": "Turn the photo",
-  "phone.help.photosLater": "You can add photos of the card on the website once the plan is saved.",
   /** On the card, above the day. */
   "phone.help.startedOn": "Started on",
   "phone.help.plan.saved": "The plan is saved.",

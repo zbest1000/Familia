@@ -4,12 +4,11 @@ import { describe, expect, it } from "vitest";
 
 import { cleanImage, typeOfImage } from "../src/records/clean-image";
 
-import { JPEG, PNG, WEBP } from "./photos";
+import { heic, JPEG, PNG, text, WEBP } from "./photos";
 
 const has = (bytes: Uint8Array, what: string | number[]) =>
   Buffer.from(bytes).includes(typeof what === "string" ? what : Buffer.from(what));
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
-const text = (value: string) => [...value].map((letter) => letter.charCodeAt(0));
 /** 51, 30 and 26 as fractions, as EXIF writes a place: big-endian and little-endian. */
 const saysWhere = (bytes: Uint8Array) =>
   /00000033000000010000001e000000010000001a|33000000010000001e000000010000001a/.test(hex(bytes));
@@ -66,45 +65,6 @@ it("cleans a PNG and a WebP", () => {
   expect(clean.toString("latin1", 12, 16)).toBe("VP8X");
   expect(clean.readUInt8(20) & 0x0c).toBe(0);
 });
-
-// ---- A HEIC file, as iPhones build them, but with words in place of the picture ----
-
-const u16 = (value: number) => [value >> 8, value & 255];
-const u32 = (value: number) => [...u16(value >>> 16), ...u16(value & 0xffff)];
-const box = (name: string, content: number[]) => [
-  ...u32(content.length + 8),
-  ...text(name),
-  ...content,
-];
-const infe = (id: number, type: string) =>
-  box("infe", [2, 0, 0, 0, ...u16(id), 0, 0, ...text(type), 0]);
-
-function heic({ brand = "heic", infeVersion = 2 } = {}) {
-  const parts = [
-    { id: 1, type: "hvc1", says: "THE PICTURE" },
-    { id: 2, type: "Exif", says: "exif +51.5074" },
-    { id: 3, type: "mime", says: "xmp at home" },
-  ];
-  const ftyp = box("ftyp", [...text(brand), 0, 0, 0, 0, ...text("mif1"), ...text(brand)]);
-  const names = parts.flatMap(({ id, type }) => infe(id, type));
-  names[8] = infeVersion;
-  const metaWith = (from: number) => {
-    let at = from;
-    const places = parts.flatMap(({ id, says }) => {
-      const place = [...u16(id), ...u16(0), ...u16(1), ...u32(at), ...u32(says.length)];
-      at += says.length;
-      return place;
-    });
-    return box("meta", [
-      ...[0, 0, 0, 0],
-      ...box("iinf", [0, 0, 0, 0, ...u16(parts.length), ...names]),
-      ...box("iloc", [0, 0, 0, 0, 0x44, 0x00, ...u16(parts.length), ...places]),
-    ]);
-  };
-  const mdat = box("mdat", text(parts.map(({ says }) => says).join("")));
-  const meta = metaWith(ftyp.length + metaWith(0).length + 8);
-  return Uint8Array.from([...ftyp, ...meta, ...mdat, ...box("mpvd", text("film +51.5074"))]);
-}
 
 describe("a HEIC", () => {
   it("keeps the picture where it was, and nothing of what else it says", () => {

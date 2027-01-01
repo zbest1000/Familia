@@ -16,6 +16,7 @@ import {
 import { whyNotWhole, whyWrongText } from "./fields";
 import { changedIn } from "./versions";
 
+import type { Picked } from "../../records/picked";
 import type { InsurancePlanInput } from "@familia/sdk";
 
 export const TYPES = ["medical", "dental", "vision", "pharmacy", "other"] as const;
@@ -28,11 +29,17 @@ export const PLAN_TEXTS = [
 ];
 export type PlanText = (typeof PLAN_TEXTS)[number];
 
+/** The document that the plan has now, and a photo that was chosen and isn't uploaded yet. */
+export type PlanPhoto = { id: string | null; file: Picked | null };
+
 export type PlanValues = Record<PlanText, string> & {
   type: PlanType | null;
   relationToHolder: RelationToHolder | null;
   startsOn: DateParts;
   endsOn: DateParts;
+  /** Named as the sides of `PLAN_SIDES`. */
+  front: PlanPhoto;
+  back: PlanPhoto;
   /** They want it to be the main one of its kind. Not whether it is. */
   makeMain: boolean;
 };
@@ -49,6 +56,8 @@ export const planValuesOf = (plan: InsurancePlan | null): PlanValues => ({
   relationToHolder: plan?.relationToHolder ?? null,
   startsOn: partsOfDay(plan?.startsOn ?? null),
   endsOn: partsOfDay(plan?.endsOn ?? null),
+  front: { id: plan?.frontPhotoId ?? null, file: null },
+  back: { id: plan?.backPhotoId ?? null, file: null },
   makeMain: false,
 });
 
@@ -88,8 +97,15 @@ const daysOf = ({ startsOn, endsOn }: PlanValues) => ({
   endsOn: toPartialDate(endsOn)?.value ?? null,
 });
 
-/** The photos are not in it, so they stay as they are. */
-export function planToSend(values: PlanValues): InsurancePlanInput & { type: PlanType } {
+export type PhotoIds = { front: string | null; back: string | null };
+
+const savedPhotos = ({ front, back }: PlanValues): PhotoIds => ({ front: front.id, back: back.id });
+
+/** `photos` are the documents, once what was chosen is uploaded. */
+export function planToSend(
+  values: PlanValues,
+  photos: PhotoIds = savedPhotos(values),
+): InsurancePlanInput & { type: PlanType } {
   const { type, relationToHolder, insurer, makeMain } = values;
   if (!type) throw new Error("checkPlan refuses this");
   return {
@@ -101,6 +117,8 @@ export function planToSend(values: PlanValues): InsurancePlanInput & { type: Pla
     type,
     insurer: insurer.trim(),
     relationToHolder,
+    frontPhotoId: photos.front,
+    backPhotoId: photos.back,
     ...(makeMain && { isPrimary: true as const }),
   };
 }
@@ -109,5 +127,9 @@ export function planToSend(values: PlanValues): InsurancePlanInput & { type: Pla
  * Only what they changed. A member ID that nobody can read was empty in the form from the start,
  * so it is not sent, and what is saved is not deleted.
  */
-export const planChanges = (values: PlanValues, before: InsurancePlan): InsurancePlanInput =>
-  changedIn<InsurancePlanInput>(planToSend(values), planToSend(planValuesOf(before)));
+export const planChanges = (
+  values: PlanValues,
+  before: InsurancePlan,
+  photos?: PhotoIds,
+): InsurancePlanInput =>
+  changedIn<InsurancePlanInput>(planToSend(values, photos), planToSend(planValuesOf(before)));

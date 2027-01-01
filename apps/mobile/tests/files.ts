@@ -73,3 +73,4 @@ export const launchCameraAsync = answer;
 export const launchImageLibraryAsync = answer;
 export const getDocumentAsync = answer;
 export const requestCameraPermissionsAsync = async () => ({ granted: person.allowsCamera });
+export const UIImagePickerPreferredAssetRepresentationMode = { Compatible: "compatible" };

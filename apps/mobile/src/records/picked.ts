@@ -11,6 +11,7 @@ import {
   launchCameraAsync,
   launchImageLibraryAsync,
   requestCameraPermissionsAsync,
+  UIImagePickerPreferredAssetRepresentationMode,
 } from "expo-image-picker";
 import { Platform } from "react-native";
 
@@ -60,13 +61,16 @@ export type Answer = Picked | "nothing" | "noCamera" | "wrongType";
  */
 export const hasCamera = (): boolean => Platform.OS !== "android" || Number(Platform.Version) >= 29;
 
-/** Lets them take a photo or choose a file. "nothing": they went back without one. */
-export async function pick(way: Way): Promise<Answer> {
+/**
+ * Lets them take a photo or choose a file. "nothing": they went back without one. `asJpeg` is for a
+ * photo that every browser must show: an iPhone keeps its own as HEIC, which few can.
+ */
+export async function pick(way: Way, { asJpeg = false } = {}): Promise<Answer> {
   const mine = turn;
   // Coming back from there asks for no PIN, if it didn't take long.
   const mayOpen = way !== "camera" || (await errand(requestCameraPermissionsAsync)).granted;
   if (!mayOpen) return "noCamera";
-  const file = await errand(() => (way === "files" ? chooseFile() : chooseImage(way)));
+  const file = await errand(() => (way === "files" ? chooseFile() : chooseImage(way, asJpeg)));
   if (!file) return "nothing";
   try {
     const answer = await lookAt(file, () => mine !== turn);
@@ -125,10 +129,15 @@ async function chooseFile(): Promise<Given | null> {
     : null;
 }
 
-async function chooseImage(way: "camera" | "photos"): Promise<Given | null> {
+async function chooseImage(way: "camera" | "photos", asJpeg: boolean): Promise<Given | null> {
   // A little smaller, so that a photo of a page uploads in a moment and can still be read.
   // `exif` is only about what the app is told. The file has it all the same: see `cleanImage`.
-  const options = { mediaTypes: ["images" as const], quality: 0.8, exif: false };
+  const options = {
+    ...{ mediaTypes: ["images" as const], quality: 0.8, exif: false },
+    ...(asJpeg && {
+      preferredAssetRepresentationMode: UIImagePickerPreferredAssetRepresentationMode.Compatible,
+    }),
+  };
   const { assets } = await (way === "camera"
     ? launchCameraAsync(options)
     : launchImageLibraryAsync(options));
