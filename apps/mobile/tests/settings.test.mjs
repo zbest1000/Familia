@@ -27,6 +27,18 @@ const stubReal = () => Object.entries(REAL).forEach(([name, value]) => vi.stubEn
 beforeEach(() => vi.stubEnv("NODE_ENV", "development")); // as with `expo start`
 afterEach(() => vi.unstubAllEnvs());
 
+it("an iPhone build has one Xcode by name, and one build number for the app, widgets and watch", () => {
+  const { build, cli, submit } = require("../eas.json");
+  // With "remote", EAS writes its number only into each Info.plist, and the targets keep another.
+  expect(cli.appVersionSource).toBe("local");
+  const whole = (one) => (one.extends ? { ...whole(build[one.extends]), ...one } : one);
+  const images = new Set(Object.values(build).map((one) => whole(one).ios.image));
+  expect([...images]).toEqual([expect.stringMatching(/^macos-.+-xcode-26\.\d+$/)]);
+  // An internal build can't go to TestFlight.
+  expect(build.testflight).toMatchObject({ extends: "preview", distribution: "store" });
+  expect(submit.testflight.ios).toEqual(submit.production.ios);
+});
+
 it("the addresses of the API, the website and support come from the build", () => {
   expect(settings()).toMatchObject({
     apiBaseUrl: "http://localhost:3000",

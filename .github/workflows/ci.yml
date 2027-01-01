@@ -309,6 +309,18 @@ jobs:
         # Fails if app.json, app.config.js, a plugin or a picture is wrong.
         run: pnpm --filter @familia/mobile expo prebuild --platform android --no-install
 
+  swift-rules:
+    name: Rules in Swift
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Test the rules for widgets, watch and Siri
+        # They have to say the same as the ones in TypeScript. Swift is on this machine already.
+        run: swift test --package-path apps/mobile
+
   android-build:
     name: Android build
     runs-on: ubuntu-latest

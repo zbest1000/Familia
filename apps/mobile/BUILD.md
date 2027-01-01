@@ -29,7 +29,13 @@ late: EAS reads `app.config.js` before it. It works in a clean copy, but
 - Under Certificates, Identifiers & Profiles, turn on **HealthKit** for this bundle
   id. `eas build` can do it for you when it makes the profile. Without it the iPhone
   build can't be signed.
-- Note your **Apple Team ID** (visible on the Membership page) and the
+- The app has three parts with IDs of their own: `com.familia.app.widgets`,
+  `com.familia.app.watchkitapp` and `com.familia.app.watchkitapp.face`. All four share the
+  App Group `group.com.familia.app`. `eas build` should make them when you sign in with Apple,
+  but **nobody has tried it yet**. If it doesn't, make them by hand in the same place, and
+  turn on **App Groups** for each.
+- Note your **Apple Team ID** (visible on the Membership page), write it into
+  `app.json` as `ios.appleTeamId`, and note the
   **App Store Connect App ID** (the numeric `ascAppId` from the app's URL).
 
 ### 2. Google Play account
@@ -69,37 +75,51 @@ secrets live in EAS's secret store.
 
 ## Building
 
-Three profiles, each pinned to a different update channel:
+Four profiles. `testflight` is `preview` for Apple's TestFlight, with its channel:
 
-| Profile       | Distribution                       | Use for                                     | Channel       |
-| ------------- | ---------------------------------- | ------------------------------------------- | ------------- |
-| `development` | internal (TestFlight not required) | dev clients on simulator + your test device | `development` |
-| `preview`     | internal (TestFlight)              | beta testers, QA. On Android an APK         | `preview`     |
-| `production`  | App Store / Play Store             | public release. On Android an AAB           | `production`  |
+| Profile       | Distribution                    | Use for                              | Channel       |
+| ------------- | ------------------------------- | ------------------------------------ | ------------- |
+| `development` | internal                        | dev clients on simulator (see below) | `development` |
+| `preview`     | internal (only phones you name) | QA. On Android an APK                | `preview`     |
+| `testflight`  | TestFlight                      | beta testers with an iPhone          | `preview`     |
+| `production`  | App Store / Play Store          | public release. On Android an AAB    | `production`  |
 
 ```bash
 # Development build (simulator)
 eas build --profile development --platform ios
 
-# Preview build (TestFlight via internal distribution)
-eas build --profile preview --platform ios
+# For testers, through TestFlight
+eas build --profile testflight --platform ios
 
 # Production build (App Store)
 eas build --profile production --platform ios
 ```
 
+- `development` needs the package `expo-dev-client`, which is not installed. So it doesn't work
+  today. Use `pnpm ios`, or the [Simulator](#an-app-for-the-simulator-made-on-a-mac).
+- **The Mac of Expo.** Each iPhone build runs on `macos-tahoe-26.5-xcode-26.6`, the one that Expo
+  names for SDK 57. It is in `eas.json` for each profile, and never `latest`: a newer Xcode can
+  change how the app behaves. Look at Expo's list again with each new SDK.
+- **Numbers.** Version and build number are in `app.json`, for the app, its widgets and the watch
+  app together, because Apple refuses an upload if they differ. A build raises the number in
+  `app.json` by itself: commit it. Before the first upload, look into the finished `.ipa` that all
+  four have the same version, build number and App Group.
+
 ### Submitting to TestFlight / App Store
 
 ```bash
-# Build first (or grab an existing build by id)
+# For testers: TestFlight
+eas submit --profile testflight --platform ios
+
+# For everyone. Build first (or grab an existing build by id)
 eas build --profile production --platform ios
 
 # Submit the latest production build
 eas submit --profile production --platform ios
 ```
 
-`eas submit` reads `apps/mobile/eas.json:submit.production.ios` for the Apple
-ID, ASC app id, and team id.
+`eas submit` reads the Apple ID, ASC app id, and team id from the profile of the
+same name under `submit` in `apps/mobile/eas.json`.
 
 ### OTA updates (no rebuild needed)
 
@@ -286,6 +306,21 @@ computer and brought to the Mac, so **they have not been run in this order on on
 - The folder `ios` is made from `app.json` and `app.config.js` each time. Don't change it by hand,
   and don't commit it.
 - While you work on the code, `pnpm ios` and later `pnpm start` are faster.
+- **The app that was built that day had no widgets and no watch app.** The project has them now, and
+  Xcode builds them together with the app. That needs the Simulator for watchOS too, which Xcode
+  downloads under Settings, Components. Nobody has built it yet.
+
+### Widgets, watch and Siri
+
+`xed ios` opens the project. For the Simulator no team is needed. For a real iPhone or watch, choose
+your team once for each of the four targets, then run the app or the watch app.
+
+Swift files can be changed in Xcode under `expo:targets`: they are the real files in `targets`. Not
+so the ones in `Shared.generated`: they are copies, so change them in `native/ios/shared` and run
+`prebuild` again. Everything else in `ios` is made anew by the next `prebuild`. Where a new file goes
+is in [README.md](README.md#the-parts-in-swift).
+
+The rules need neither Xcode nor a Simulator: `swift test --package-path apps/mobile`.
 
 **Not done yet:** a build for a real iPhone, a build by EAS, and TestFlight. They need the Apple
 Developer account.
@@ -349,6 +384,8 @@ looks if the bundle has the files that are meant for Android (`tools/split-files
 and makes its Android project (`expo prebuild`). If something in `apps/mobile`, in
 `packages` or in the lock file has changed, it also builds the app for one kind of phone
 (`./gradlew assembleRelease`) and looks at its permissions. It keeps no file to install.
+The tests also make the iPhone project, and the rules in Swift have a job of their own
+(`swift test`). Nothing in CI builds the iPhone app: that needs a Mac.
 
 The recommended pattern: trigger preview builds on every PR to main,
 production builds on tagged releases. This sketch has not been run.

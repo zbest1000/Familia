@@ -57,7 +57,7 @@ To make an app that can be installed, see [BUILD.md](BUILD.md).
 
 ## Widgets, watch and Siri
 
-The [design](../../docs/superpowers/specs/2026-12-30-widgets-watch-siri-design.md) has the whole plan. Android has its widgets. The parts for an iPhone and the watch are not there yet, so there no row leads to the page (`src/features/glance.ts`), and an iPhone keeps nothing for them.
+The [design](../../docs/superpowers/specs/2026-12-30-widgets-watch-siri-design.md) has the whole plan. Android has its widgets. For an iPhone and the watch the project, the module and the rules are there, and each target has a first view that only shows the private look. **All that needs Apple's own parts has never been compiled.** Until the widgets are done, no row on an iPhone leads to the page (`src/features/glance.ts`).
 
 - `src/lib/glance/keep.ts` writes what they show and wipes it. Other people see them, so everything about health is off until the person turns it on, and nothing ever has the name of a medicine. The shape of the files is in `packages/domain/src/glance.ts`, with examples in `packages/domain/fixtures/glance` that the types in Swift are tested with too. A new field needs a new version.
 - `src/widgets` draws the three widgets of Android, with `react-native-android-widget`. That makes a picture out of a tree of its own parts: no hooks, nothing of React Native, and one name for a screen reader that says all of it. A picture may stay for hours longer than it should, so **each time has the name of its day beside it**, never "today". Android doesn't say if words fit, so `fit.ts` reckons it: nothing may ever be cut off. The sky of the check-in is made in `sky-picture.ts`, for any size. **A wide or high `svg` needs its own `width` and `height`**: without them the library makes a square of it, and Android puts that in the middle.
@@ -65,9 +65,34 @@ The [design](../../docs/superpowers/specs/2026-12-30-widgets-watch-siri-design.m
 - A file for one kind of phone needs **the same extension** as the one beside it for the others. So `draw.tsx` is a `.tsx` without any JSX: Metro looks for every `.ts` before any `.tsx`, and beside a `draw.ts` it never finds `draw.android.tsx`. `tests/split-files.test.mjs` looks at the names, and CI looks at the finished bundle with `tools/split-files.mjs`.
 - `plugins/with-glance.js` adds the widgets to the Android project. Run `expo prebuild` in `apps/mobile`: the library writes its files into the folder that the command runs in. The library lets any app ask for the picture of a widget, because the home screen is another app; only its random name of 32 bytes keeps others out, so look at that again before you update it.
 - `src/lib/glance/outbox.ts` sends what was pressed on the watch or said to Siri, which the native part keeps as one file each. An action stays until the API has said what became of it, for at most 7 days, and only for the person who made it: for anyone else it is dropped, and nobody is told. The API remembers its ID, so sending it again changes nothing. What became of it is in `settled.json`, for at most 8 days. While nobody is signed in, or the account can't be used, `dropOld` in `kept-actions.ts` keeps the same limits: only what the same person is told later stays. `SentNotes` says on Today's medications and on the check-in what still waits and what was not saved. Nothing says "saved" before the API has.
-- `modules/glance` is the interface of the native part. In a test, use `vi.mock("expo", () => import("./glance-module"))`: `tests/glance-module.ts` is an iPhone that has it.
+- `modules/glance` is the interface of the native part: `ios` in Swift, `android` in Kotlin. In a test, use `vi.mock("expo", () => import("./glance-module"))`: `tests/glance-module.ts` is an iPhone that has it.
 - Widgets and Siri open one of three addresses: `familia://check-in`, `familia://card` and `familia://doses` (`src/navigation/open-from.ts`). Any app can open them too, so they have no values and never save anything.
 - Each press opens its page once. On Android, `getInitialURL` can't be used for that: after Android has ended the app in the background it still gives the address of an older press, and the new press comes before JavaScript runs. So `plugins/with-glance.js` changes `MainActivity`: a window that is made again lets go of its old address, and a new one is kept in its intent until `takeAddress` of `modules/glance` takes it.
+
+### The parts in Swift
+
+| Folder                              | What it is                                                                                     | Goes into                           |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `targets/widgets`                   | the widgets of the iPhone, from iOS 17                                                         | `FamiliaWidgets`                    |
+| `targets/watch`                     | the watch app, from watchOS 10                                                                 | `FamiliaWatch`                      |
+| `targets/watchface`                 | what a watch face shows                                                                        | `FamiliaFace`, inside the watch app |
+| `native/ios/shared`                 | the types and rules of `packages/domain/src/glance.ts`, the words, and the look (`Look.swift`) | the three above, and the app itself |
+| `native/ios/FamiliaShortcuts.swift` | Siri's shortcuts. None yet                                                                     | the app itself                      |
+| `modules/glance/ios`                | the kept files, the way to the watch, and what JavaScript calls                                | the app itself, as a pod of its own |
+
+- **A new Swift file** for one target goes into its folder in `targets`, and nothing else has to change: Xcode takes the whole folder. One that several need goes into `native/ios/shared`, and then `expo prebuild` copies it. The app itself compiles that folder too and starts at iOS 16.4, so what needs more goes into `Look.swift`, which only the targets get, or behind `#available`. A new file for the app alone goes beside `FamiliaShortcuts.swift` and into the list in `plugins/with-glance.js`.
+- Never change what is in `targets/*/Shared.generated`: each prebuild makes it again.
+- `plugins/with-glance.js` makes the targets with `@bacons/apple-targets`. The library stopped when it ran a second time over the same project, so we changed it in `patches/`. After an update, make that change again if `tests/glance-build.test.mjs` fails.
+- The bundle IDs and the App Group all come from `ios.bundleIdentifier` in `app.json`. Write none of them anywhere else: in Swift the group is `AppGroup.id`.
+- The pod can't see the types in `native/ios/shared`. It moves whole files, and reads only four fields of an action.
+- The words come from `packages/copy`. After a change of one: `node tools/glance-words.mjs` in the top folder. Swift has no words of its own.
+- **Rules are the same on both sides**: `packages/domain/fixtures/glance` has example files and cases that the tests in TypeScript and in Swift both read. Change a rule in both, and its cases once. What needs only Foundation is tested without an iPhone, on a Mac or on Linux with Swift:
+
+  ```bash
+  swift test --package-path apps/mobile
+  ```
+
+- `tests/glance-build.test.mjs` runs prebuild in a copy and looks at the project that it makes. It needs no Mac, and it can't say if Xcode builds it.
 
 ## Health apps
 
