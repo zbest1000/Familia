@@ -374,7 +374,7 @@ Restore it once into an empty database, to be sure that it works, with the `pg_r
 
 **4. Start this release**, with block 3 there. Then [check it](#check-a-release).
 
-**5. Mark the older records that look sensitive,** with the migration Job and another command. People can use the app meanwhile. The log says how many it marked, and nothing about them. Those people see a notice on the website. The script leaves alone every record for which the person has made the choice, so running it again is safe, also after it stopped halfway.
+**5. Mark the older records that look sensitive,** with the migration Job and another command. People can use the app meanwhile. The log says how many it marked, and nothing about them. Those people see a notice on the website and in the phone app. The script leaves alone every record for which the person has made the choice, so running it again is safe, also after it stopped halfway.
 
 ```bash
 kubectl -n familia delete job familia-mark-sensitive --ignore-not-found
