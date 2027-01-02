@@ -11,7 +11,6 @@ import { copyOf, followCard, takeTurn } from "../../lib/me/follow-card";
 import { useFreshAuth } from "../../lib/me/fresh-auth";
 import { useMe } from "../../lib/signed-in";
 import { useLoad } from "../../lib/use-load";
-import { openWebsite } from "../../lib/website";
 import { whyFailed } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
 import {
@@ -131,6 +130,7 @@ function WhyCopy({ failed, onRetry }: { failed: string | null; onRetry: () => vo
 
 /** That records from elsewhere are missing on the card until they are checked. */
 export function ToCheck({ total, chosen }: EmergencyCard["toCheck"]) {
+  const go = useGo();
   if (total === 0) return null;
   return (
     <Note>
@@ -142,10 +142,8 @@ export function ToCheck({ total, chosen }: EmergencyCard["toCheck"]) {
       </Text>
       <Button
         look="second"
-        role="link"
-        icon={ICONS.website}
-        label={t("en", "phone.card.check")}
-        onPress={() => void openWebsite("/records/connect")}
+        label={t("en", total === 1 ? "connect.check.goOne" : "connect.check.go")}
+        onPress={() => go.to("RecordsToCheck")}
       />
     </Note>
   );

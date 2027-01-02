@@ -13,9 +13,9 @@ import { space } from "@familia/tokens";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { api } from "../lib/api";
 import { inOneLine } from "../lib/one-line";
 import { sayNext } from "../lib/say-next";
-import { openWebsite } from "../lib/website";
 import { useGo } from "../navigation/go";
 import { aboutOf, currentTitle, factsOf, isNumber, noteOf } from "../records/about";
 import { callsFor } from "../records/calls";
@@ -186,6 +186,7 @@ function OneRecord({
   record: SavedRecord;
   loaded: Loaded<Found>;
 }) {
+  const go = useGo();
   const { locale, day } = useDates();
   const isHidden = isSensitive(record);
   const shown = useShown(isHidden);
@@ -226,10 +227,8 @@ function OneRecord({
             {record.source === "fhir_import_pending" ? (
               <Button
                 look="second"
-                role="link"
                 label={t("en", "connect.check.goOne")}
-                accessibilityHint={t("en", "phone.onWebsite.hint")}
-                onPress={() => void openWebsite("/records/connect")}
+                onPress={() => go.to("RecordToCheck", { kind, id: record.id })}
               />
             ) : null}
             <RecordActions kind={kind} record={record} reload={loaded.reload} onDone={setDone} />
@@ -260,6 +259,25 @@ const originalOf = (original: string | null | undefined): string | undefined =>
       ? t("en", "record.originalEmpty")
       : t("en", "record.original", { value: original });
 
+/** The name that a doctor typed who wrote it for them. Nobody has checked who that is. */
+function useWriter({ id, source }: SavedRecord): string | null {
+  const [name, setName] = useState<string | null>(null);
+  const isTheirs = source === "clinician_reported";
+  useEffect(() => {
+    if (!isTheirs) return undefined;
+    let isHere = true;
+    // Without it, the page still says that a clinician wrote it.
+    void api.doctorOfRecord(id).then(
+      (found) => isHere && setName(found),
+      () => undefined,
+    );
+    return () => {
+      isHere = false;
+    };
+  }, [id, isTheirs]);
+  return isTheirs ? name : null;
+}
+
 /** What is known, and where it is from, unless they added it: then the last line says so. */
 function Rest({ record, rows }: { record: SavedRecord; rows: Known[] }) {
   const { day } = useDates();
@@ -267,6 +285,7 @@ function Rest({ record, rows }: { record: SavedRecord; rows: Known[] }) {
   const isConfirmed = verificationStatus === "confirmed";
   const saysSource = source !== "manual" || isConfirmed;
   const isHidden = isSensitive(record);
+  const writer = useWriter(record);
   if (rows.length === 0 && !saysSource && !sourceUpdatedAt && !isHidden) return null;
   return (
     <Facts>
@@ -278,6 +297,10 @@ function Rest({ record, rows }: { record: SavedRecord; rows: Known[] }) {
           about={isConfirmed ? t("en", "record.confirmed") : undefined}
         />
       ) : null}
+      <Fact
+        name={t("en", "doctor.record.by")}
+        value={writer && t("en", "doctor.inbox.from", { name: writer })}
+      />
       <Fact
         name={t("en", "record.sourceUpdated")}
         value={sourceUpdatedAt ? day(sourceUpdatedAt) : null}
