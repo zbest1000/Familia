@@ -5,8 +5,6 @@
 import { APP_NAME } from "../app-name.js";
 
 export const mobileReminders = {
-  "reminders.phone.intro":
-    "This phone reminds you itself, also without a connection. A reminder can come a few minutes late, or not at all. Don't rely on it alone for an important medication.",
   "reminders.phone.private":
     "Others may see your phone, so a notification never says what is in your records or what you wrote.",
 

@@ -53,8 +53,9 @@ export const phoneAcct = {
   "phone.acct.devices": "These devices are signed in to your account.",
   "phone.acct.thisPhone": "This phone",
   "phone.acct.otherDevices": "Other devices",
-  "phone.acct.lastUsed": "Last used {time}",
-  "phone.acct.signedIn": "Signed in {time}",
+  "phone.acct.lastUsed": "Last used: {time}",
+  "phone.acct.signedIn": "Signed in: {time}",
+  "phone.devices.times": "Last used: {lastUsed} · Signed in: {signedIn}",
   "phone.devices.ask": "Sign out {device}?",
   "phone.devices.ask.does":
     "It has to sign in again. What it has already on its screen or in a widget can stay until it next has a connection.",

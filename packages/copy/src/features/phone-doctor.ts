@@ -12,6 +12,8 @@ export const phoneDoctor = {
   "phone.packet.tooMany": "You've made many PDFs in a short time. Try again in {minutes} minutes.",
   "phone.packet.cantShare": "This phone can't share files. You can make the PDF on the website.",
 
+  /** In place of what a doctor wrote, if it looks sensitive. */
+  "phone.doctor.note.hidden": "This looks sensitive, so nothing of it shows until you press Show.",
   "phone.doctor.ready.share": "Share the link",
   /** In place of a red message: the answer was lost, so it may be there. */
   "phone.doctor.new.unsure":

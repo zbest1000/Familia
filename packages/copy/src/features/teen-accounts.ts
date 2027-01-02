@@ -66,6 +66,8 @@ export const teenAccounts = {
   "teen.link.code": "Code for your parent or guardian",
   "teen.link.until": "It works until {date}.",
   "teen.link.label": "Link",
+  /** What the phone app sends. */
+  "teen.link.message": `Please confirm my teen account on ${APP_NAME} as my parent or guardian. Open this link, or paste it in the app under Me, Teen accounts: {url}`,
   "teen.link.copy": "Copy the link",
   "teen.link.copied": "Copied.",
   "teen.link.copyFailed": "We couldn't copy it. Select the link and copy it.",
