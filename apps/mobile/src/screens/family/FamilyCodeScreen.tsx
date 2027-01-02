@@ -52,5 +52,5 @@ function Code({ id }: { id: string }) {
 
 const styles = StyleSheet.create({
   centred: { textAlign: "center" },
-  middle: { alignItems: "center" },
+  middle: { flexDirection: "row", justifyContent: "center" },
 });
