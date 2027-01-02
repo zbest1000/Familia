@@ -267,6 +267,9 @@ function People({ familyId, people }: { familyId: string; people: FamilyPerson[]
       ) : (
         <Text>{t("en", "family.people.none")}</Text>
       )}
+      <Rows>
+        <Row title={t("en", "familyTree.open")} onPress={() => go.to("FamilyTree", { familyId })} />
+      </Rows>
       {left.map((person) => (
         <Text key={person.userId} variant="bodySmall" emphasis="secondary">
           {t("en", "family.person.left", { name: fullName(person) })}

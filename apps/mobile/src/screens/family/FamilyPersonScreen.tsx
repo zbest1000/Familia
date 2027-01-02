@@ -1,5 +1,6 @@
 import { t } from "@familia/copy";
 import { useState } from "react";
+import { View } from "react-native";
 
 import { api } from "../../lib/api";
 import {
@@ -15,13 +16,15 @@ import { useGo } from "../../navigation/go";
 import { Screen, Text, WhenLoaded } from "../../ui";
 import { AskFirst } from "../me/parts";
 
-import { Gone, OnlyWithFamilies, WordHere, type Word } from "./parts";
+import { AboutPerson, Block, BlockedByMe } from "./AboutPerson";
+import { Gone, OnlyWithFamilies, styles, WordHere, type Word } from "./parts";
 
 import type { ScreenProps } from "../../features/types";
+import type { FamilyPerson } from "@familia/sdk";
 
 type Params = { familyId: string; userId: string };
 
-/** One person in a family: what everyone there sees of them, and "Remove" for whoever manages it. */
+/** One person in a family, and all that the two of them have with each other. */
 export const FamilyPersonScreen = ({ route: { params } }: ScreenProps<Params>) => (
   <OnlyWithFamilies>
     <One key={`${params.familyId}-${params.userId}`} {...params} />
@@ -41,6 +44,36 @@ function One({ familyId, userId }: Params) {
   }
   const person = personIn(data?.all, userId);
   const isMember = person?.state === "member";
+  const remove = (all: OneFamily, person: FamilyPerson) => {
+    const { firstName: name } = person;
+    const failed = t("en", "family.remove.failed");
+    return (
+      <AskFirst
+        opener="quiet"
+        open={t("en", "family.remove")}
+        label={t("en", "family.removeFor", { name: fullName(person) })}
+        title={t("en", "family.remove.title", { name })}
+        text={t("en", "family.remove.does", { name })}
+        yes={t("en", "family.remove")}
+        no={t("en", "action.cancel")}
+        why={whyOf(failed)}
+        onYes={async () => {
+          try {
+            await api.removeFamilyMember(familyId, userId);
+          } catch (err) {
+            const problem = await whyMissing(
+              err,
+              orHasLeft(person, () => failed),
+            );
+            return setWord((last) => ({ problem, count: (last?.count ?? 0) + 1 }));
+          }
+          const done = all.link ? "family.remove.doneNewLink" : "family.remove.done";
+          sayNext(t("en", done, { name }));
+          return go.back();
+        }}
+      />
+    );
+  };
   return (
     <Screen
       title={person ? fullName(person) : undefined}
@@ -56,33 +89,20 @@ function One({ familyId, userId }: Params) {
           if (!person) return <Text>{t("en", "phone.family.person.gone")}</Text>;
           const { firstName: name } = person;
           if (!isMember) return <Text>{t("en", "family.person.left", { name })}</Text>;
-          if (!all.family.isCreator) return null;
-          const failed = t("en", "family.remove.failed");
           return (
-            <AskFirst
-              opener="quiet"
-              open={t("en", "family.remove")}
-              label={t("en", "family.removeFor", { name: fullName(person) })}
-              title={t("en", "family.remove.title", { name })}
-              text={t("en", "family.remove.does", { name })}
-              yes={t("en", "family.remove")}
-              no={t("en", "action.cancel")}
-              why={whyOf(failed)}
-              onYes={async () => {
-                try {
-                  await api.removeFamilyMember(familyId, userId);
-                } catch (err) {
-                  const problem = await whyMissing(
-                    err,
-                    orHasLeft(person, () => failed),
-                  );
-                  return setWord((last) => ({ problem, count: (last?.count ?? 0) + 1 }));
-                }
-                const done = all.link ? "family.remove.doneNewLink" : "family.remove.done";
-                sayNext(t("en", done, { name }));
-                return go.back();
-              }}
-            />
+            <>
+              {person.age === null ? (
+                <BlockedByMe userId={userId} />
+              ) : (
+                <AboutPerson familyId={familyId} person={person} />
+              )}
+              {person.age === null && !all.family.isCreator ? null : (
+                <View style={styles.near}>
+                  {person.age === null ? null : <Block person={person} />}
+                  {all.family.isCreator ? remove(all, person) : null}
+                </View>
+              )}
+            </>
           );
         }}
       </WhenLoaded>

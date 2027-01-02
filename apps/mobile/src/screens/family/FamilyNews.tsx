@@ -4,7 +4,6 @@ import { useState } from "react";
 import { api } from "../../lib/api";
 import { loadBefore, newsFrom } from "../../lib/family/news";
 import { useLoad } from "../../lib/use-load";
-import { openWebsite } from "../../lib/website";
 import { whyNotSurelySaved } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
 import { Button, Buttons, Note, Part, Problem, Text } from "../../ui";
@@ -51,14 +50,8 @@ export function FamilyNews({
                   look="second"
                   label={open}
                   accessibilityLabel={`${open}: ${text}`}
-                  role={opens === "alerts" ? "link" : "button"}
-                  {...(opens === "alerts" && {
-                    accessibilityHint: t("en", "phone.onWebsite.hint"),
-                  })}
                   onPress={() =>
-                    opens === "alerts"
-                      ? void openWebsite("/inbox")
-                      : go.to("FamilyOne", { id: opens })
+                    opens === "alerts" ? go.to("Inbox") : go.to("FamilyOne", { id: opens })
                   }
                 />
               ) : null}

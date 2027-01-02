@@ -161,7 +161,7 @@ describe("the Family tab", () => {
     await press(`${wordsOf("family.news.open")}: ${asked}`);
     expect(went).toEqual([["FamilyOne", { id: "f1" }]]);
     await press(`${wordsOf("family.news.toInbox")}: ${wordsOf("family.news.alert")}`);
-    expect(opened).toEqual(["http://localhost:3001/inbox"]);
+    expect(went.at(-1)).toEqual(["Inbox", undefined]);
     await press(`${wordsOf("family.news.read")}: ${closed}`);
     expect(sentTo("POST notices/n1/seen")).toHaveLength(1);
     expect(words()).not.toContain(closed);
@@ -807,10 +807,11 @@ describe("one person", () => {
     now.people = [person()];
   });
 
-  it("has a name and an age, and for a member nothing to press", async () => {
+  it("has a name and an age, and for a member no way to remove them", async () => {
     now.families = [family()];
     await see();
-    expect(words().trim()).toBe("Byron King\n61 years old");
+    expect(words()).toContain("Byron King\n61 years old");
+    expect(has(REMOVE)).toBe(false);
     now.people = [person({ age: null })];
     await see();
     expect(words().trim()).toBe("Byron King");

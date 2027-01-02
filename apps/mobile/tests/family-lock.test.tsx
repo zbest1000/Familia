@@ -12,7 +12,17 @@ import { forgetInMemory } from "../src/lib/in-memory";
 import { forgetLock } from "../src/lib/lock/lock";
 import { RootNavigator } from "../src/navigation/RootNavigator";
 
-import { family, now, person, request, startFamilies, TOKEN, URL_OF } from "./family-api";
+import {
+  alert,
+  family,
+  inTree,
+  now,
+  person,
+  request,
+  startFamilies,
+  TOKEN,
+  URL_OF,
+} from "./family-api";
 import { newPhone } from "./glance-module";
 import { close, goTo, press, root, show, type, words } from "./helpers";
 import { newCover, wait as later } from "./lock-module";
@@ -62,7 +72,13 @@ beforeEach(async () => {
   kept.clear();
   keptWith.clear();
   reminders.reset();
-  const me = { id: "ada", email: "ada@example.com", firstName: "Ada", accountState: "ready" };
+  const me = {
+    id: "ada",
+    email: "ada@example.com",
+    firstName: "Ada",
+    accountState: "ready",
+    dateOfBirth: "1990-12-10T00:00:00Z",
+  };
   answers("GET users/me", [200, { ...me, familyEnabled: true }]);
   answers("GET health-profile", [200, { answers: {}, familyHistory: [] }]);
   answers("GET reminders", [200, { timeZone: "UTC", reminders: [] }]);
@@ -77,6 +93,11 @@ beforeEach(async () => {
     families: [{ familyId: "f1", kinds: ["visits"], notes: false, people: ["u1"] }],
     people: [],
   };
+  now.tree = [inTree({ mine: "parent" })];
+  now.blocks = [
+    { userId: "u9", firstName: "Byron", lastName: null, blockedAt: "2026-12-01T10:00:00Z" },
+  ];
+  now.inbox = [alert()];
   now.withMe = [{ userId: "u1", firstName: "Byron", lastName: "King", kinds: ["visits"] }];
   now.link = TOKEN;
   // The real session code of the app, in front of the API of the tests.

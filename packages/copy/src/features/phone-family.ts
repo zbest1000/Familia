@@ -22,6 +22,7 @@ export const phoneFamily = {
   /** Above these two pages until the name is there. */
   "phone.family.preview": "What someone sees",
   "phone.family.sharedFrom": "What someone shares with you",
+  "phone.family.related": "How you are related",
   /** The title of a page. The button that leads to it says "See what {name} sees". */
   "phone.family.seenBy": "What {name} sees",
   "phone.family.seenBy.about": "Open a part to see it the way they do. Only you can see this page.",

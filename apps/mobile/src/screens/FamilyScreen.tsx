@@ -13,6 +13,7 @@ import { Button, Buttons, Empty, Part, Row, Rows, Screen, Text, WhenLoaded } fro
 
 import { FamilyNews } from "./family/FamilyNews";
 import { WordHere, type Word } from "./family/parts";
+import { PrivateNotes } from "./family/PrivateNotes";
 import { Proposed } from "./family/Proposed";
 import { AskFirst } from "./me/parts";
 
@@ -22,12 +23,13 @@ type Asked = Awaited<ReturnType<typeof api.myJoinRequests>>;
 
 async function loadAll() {
   const before = await loadBefore();
-  const [families, asked, proposed] = await Promise.all([
+  const [families, asked, proposed, notes] = await Promise.all([
     api.listFamilies(),
     api.myJoinRequests(),
     api.proposedFamilies(),
+    api.listNotes(),
   ]);
-  return { families, asked, proposed, news: newsFrom(before, families) };
+  return { families, asked, proposed, notes, news: newsFrom(before, families) };
 }
 
 /** Their families, and what waits for an answer, theirs or someone else's. */
@@ -51,17 +53,18 @@ export function FamilyScreen() {
     >
       <WordHere word={word} />
       <WhenLoaded of={loaded}>
-        {({ families, asked, proposed, news }) => (
+        {({ families, asked, proposed, notes, news }) => (
           <>
             <FamilyNews news={news} refresh={refresh} />
             <Families families={families} />
             {asked.length > 0 ? <AskedFor asked={asked} onDone={onDone} /> : null}
             {proposed.length > 0 ? <ProposedOnes {...{ proposed, onDone }} /> : null}
+            {notes.length > 0 ? <PrivateNotes notes={notes} onDone={onDone} /> : null}
           </>
         )}
       </WhenLoaded>
       {/* Not while it loads: they would jump down just when someone reaches for them. */}
-      {data || failed ? <Sharing /> : null}
+      {data || failed ? <Ways /> : null}
     </Screen>
   );
 }
@@ -161,23 +164,26 @@ function ProposedOnes({ proposed, onDone }: { proposed: ProposedFamily[]; onDone
   );
 }
 
-const SHARING: { route: string; title: CopyKey; about: CopyKey }[] = [
-  { route: "FamilyShared", title: "shared.title", about: "shared.about" },
-  { route: "FamilySharing", title: "sharing.title", about: "sharing.about" },
-];
-
-function Sharing() {
+/** What the people in their families share with each other, and send each other. */
+function Ways() {
   const go = useGo();
+  const row = (route: string, title: CopyKey, about?: CopyKey) => (
+    <Row title={t("en", title)} note={about && t("en", about)} onPress={() => go.to(route)} />
+  );
   return (
-    <Rows>
-      {SHARING.map(({ route, title, about }) => (
-        <Row
-          key={route}
-          title={t("en", title)}
-          note={t("en", about)}
-          onPress={() => go.to(route)}
-        />
-      ))}
-    </Rows>
+    <>
+      <Rows>
+        {row("FamilyShared", "shared.title", "shared.about")}
+        {row("FamilySharing", "sharing.title", "sharing.about")}
+      </Rows>
+      <Part title={t("en", "family.alerts")}>
+        <Rows>
+          {row("Inbox", "family.inbox")}
+          {row("AlertNew", "family.alert.open")}
+        </Rows>
+      </Part>
+      {/* The same for everyone: whoever looks at the phone learns nothing from it. */}
+      <Rows>{row("Blocked", "blocked.title")}</Rows>
+    </>
   );
 }
