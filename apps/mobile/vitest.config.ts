@@ -21,6 +21,7 @@ export default defineConfig({
       "expo-document-picker": standIn("files.ts"),
       "expo-file-system": standIn("files.ts"),
       "expo-image-picker": standIn("files.ts"),
+      "expo-sharing": standIn("sharing.ts"),
       "expo-notifications": standIn("notifications.ts"),
       "react-native-android-widget": standIn("android-widget.ts"),
       "@react-navigation/native": standIn("navigation.tsx"),

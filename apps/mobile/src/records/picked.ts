@@ -17,6 +17,7 @@ import { Platform } from "react-native";
 
 import { onAuthChange } from "../lib/api";
 import { errand } from "../lib/lock/away";
+import { throwAwaySummary } from "../lib/summary";
 
 import { cleanImage, typeOfImage } from "./clean-image";
 
@@ -164,11 +165,12 @@ export const throwAway = ({ uri }: { uri: string }): void => remove(new File(uri
 /** The pictures in which src/ui/ScanOrPaste.tsx looks for a code. */
 export const throwAwayPictures = (): void => remove(new Directory(Paths.cache, "Camera"));
 
-/** All that was picked before, also what the app left there when it was closed. */
+/** All that was picked before, and a PDF for a doctor, also what the app left there when it was closed. */
 export function throwAwayAll(): void {
   // The names are those of the packages.
   for (const name of ["ImagePicker", "DocumentPicker"]) remove(new Directory(Paths.cache, name));
   throwAwayPictures();
+  throwAwaySummary();
 }
 
 /** Counts up when the app starts and when someone signs out. */

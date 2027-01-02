@@ -37,9 +37,11 @@ function List({ route }: ScreenProps<{ kind?: string }>) {
     </Screen>
   );
 }
-vi.mock("../src/features/all", () => {
+vi.mock("../src/features/all", async (original) => {
   const feature = (some: Partial<Feature>) => ({ place: "records", screen: List, ...some });
   return {
+    // The others stay: each area has a feature, and Home leads to some of them.
+    ...(await original<object>()),
     allergies: feature({
       ...{ key: "allergies", title: "allergies.title", about: "timeline.about" },
       ...{ route: "Allergies", params: { kind: "allergies" } },

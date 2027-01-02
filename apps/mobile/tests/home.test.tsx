@@ -198,6 +198,8 @@ it("says when the next visit is, near as we say it", async () => {
   api.listVisits.mockResolvedValue([visit("2026-06-02T09:30")]);
   await show(<HomeScreen />);
   expect(words()).toContain("Your next visit\nTomorrow at 09:30\nOpen the visit");
+  await press(t("en", "home.nextVisit.packet"));
+  expect(goTo).toHaveBeenLastCalledWith("Packet", undefined);
 });
 
 it("names no record, no condition and no doctor", async () => {

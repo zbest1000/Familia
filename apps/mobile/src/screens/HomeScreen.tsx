@@ -227,6 +227,11 @@ function NextVisit({ lists, isOld }: { lists: Lists; isOld: boolean }) {
         style={styles.button}
         onPress={() => go.to(VISITS.one, { kind: "visits", id: record.id })}
       />
+      <Button
+        look="quiet"
+        label={t("en", "home.nextVisit.packet")}
+        onPress={() => go.open(entryAt("records", "packet"))}
+      />
     </Card>
   );
 }

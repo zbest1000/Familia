@@ -10,3 +10,4 @@ export { healthApps } from "./health-apps";
 export { reminders } from "./reminders";
 export { glance } from "./glance";
 export { family } from "./family";
+export * from "./doctor";
