@@ -1,4 +1,4 @@
-// Records, Add and Me: every area that the website has there. See features/.
+// Records, Add and Me: every area that belongs there. See features/.
 
 import { t } from "@familia/copy";
 import { RECORD_KINDS } from "@familia/domain";
@@ -37,18 +37,6 @@ import {
 import { MIN_TARGET } from "../ui/looks";
 
 import { SignOutButton } from "./SignOutButton";
-
-const opensWebsite = ({ opens }: Entry) => "page" in opens;
-
-/** Once for a list, however many of its rows leave the app. */
-function AboutWebsite({ groups }: { groups: EntryGroup[] }) {
-  if (!groups.some(({ entries }) => entries.some(opensWebsite))) return null;
-  return (
-    <Text variant="bodySmall" emphasis="secondary">
-      {t("en", "phone.onWebsite.about")}
-    </Text>
-  );
-}
 
 /** A list with a title, if it has one. */
 function Group({
@@ -89,7 +77,6 @@ function Records() {
       {RECORDS.map((group) => (
         <Group key={group.entries[0]?.key} group={group} countOf={countOf} />
       ))}
-      <AboutWebsite groups={RECORDS} />
     </Screen>
   );
 }
@@ -110,13 +97,7 @@ export function AddScreen() {
             key={entry.key}
             kind={entry.kind ?? "documents"}
             title={t("en", entry.title)}
-            note={
-              opensWebsite(entry)
-                ? t("en", "phone.onWebsite")
-                : entry.explains && entry.about
-                  ? t("en", entry.about)
-                  : undefined
-            }
+            note={entry.explains && entry.about ? t("en", entry.about) : undefined}
             onPress={() => go.open(entry)}
           />
         ))}
@@ -174,7 +155,6 @@ export function MeScreen() {
       {ME.map((group) => (
         <Group key={group.entries[0]?.key} group={group} />
       ))}
-      <AboutWebsite groups={ME} />
       {SUPPORT_EMAIL ? (
         <Part title={t("en", "support.title")}>
           <Rows>

@@ -11,7 +11,8 @@ The phone app: React Native through Expo (SDK 57), TypeScript and React Navigati
   - `src/features/health-apps.ts`: numbers from Apple Health and Health Connect (see [below](#health-apps)).
   - `src/features/reminders.ts`: reminders, which the phone shows itself.
   - `src/features/family.ts`: families (create, join by link or code, who is in one, the link and its code, letting people in, handing over, leaving, closing), the page of one person, the family tree, what people share with each other, alerts and blocks. The Family tab leads there.
-- Not on the phone: connecting a health system, the doctor packet and showing a doctor what you choose. The activity log can only be read. Records, Add and Me list every area that the website has. An area without a screen on the phone opens its page on the website, and its row says so.
+  - `src/features/doctor.ts`: the doctor packet as a PDF, showing a doctor what you choose with a link and a code, what a doctor wrote back, and the records that came from a health system.
+- Not on the phone: signing up and finishing an account, agreeing again after taking an agreement back, and starting a connection with a health system. Those open the website (`WEBSITE_PAGES` in `src/lib/website.ts`, and a test pins who opens which). So does the packet on a phone that can't share files. Links of the website don't open the app by themselves, and there is no card for Google Wallet or Apple Wallet. The activity log can only be read.
 - Others can see Home, so it names no medicine, no condition and no doctor. It shows at what times something is due and how much is marked, with the sun at now, and never what it is (`src/lib/home-day.ts`). `SHOW_TIMES_ON_HOME` in `screens/doses/DosesCard.tsx` turns the times off: then it only says how many are left. If something can't be loaded, Home says so in its place, except for the calendar and "Week by week", which would tell that they are on.
 - A page writes its title itself, once. The header has the arrow back, and the title of the route only after the one of the page has moved away. The name of a record never gets there (`src/navigation/Page.tsx`). With large text or on a low screen the bar with the places is flat, and otherwise it floats over the page (`PlacesBar.tsx`).
 - `KnowsMyHealth` (`src/lib/my-health.tsx`) loads the lists of records once for Home and Records.
@@ -28,6 +29,8 @@ The phone app: React Native through Expo (SDK 57), TypeScript and React Navigati
 - The website's address is `EXPO_PUBLIC_WEB_BASE_URL`, and the one for help is `EXPO_PUBLIC_SUPPORT_EMAIL`. In development they default to `extra` in `app.json`. For anything else all three must be set to real ones, and the API's and the website's must be https: the examples in `eas.json` are refused. `EXPO_PUBLIC_ENV` says which it is: `development`, `preview` or `production`. Only `pnpm start` works without it.
 - An access token that is too old is renewed by `src/lib/api.ts`, which then sends the request again. A screen never has to.
 - A file for an upload is a copy in the cache of the app (`src/records/picked.ts`). It is deleted after the upload, when the person takes it back, when they sign out, and when the app starts (`keepNoCopies`, called by `RootNavigator`). Before an image is uploaded, `src/records/clean-image.ts` takes out what it says besides the picture, such as where it was taken. A PDF is uploaded as it is. Before Android 10 the app offers no camera, because taking a photo would need the shared storage, which the app never asks for.
+- The PDF for a doctor is a file in a folder of its own in the cache, `Summary` (`src/lib/summary.ts`). It is deleted when they leave the page, before there is a new one, when they sign out, and when the app starts. Never right after the share sheet has closed: on Android the other app may still be reading it. Its name says nothing about the person.
+- The link and the code for a doctor are only in the state of the page that shows them: never in a route, in its `params` or in anything that the phone keeps. The share sheet gets the link and never the code.
 - A document opens in the browser of the phone, which may save a copy in its downloads. The app can't delete that copy, so it says so next to the button.
 - The period calendar and "Week by week" are in `src/screens/cycle` and `src/screens/pregnancy`. On Home there is nothing of them unless the person turned that on.
 - Records: `src/records/groups.ts` says which fields of a form are open and which are folded. A field that no group names is open, so none is lost. `about.ts` decides the one tag, the line and the marks of a record, for its row and for its page. `OnePage.tsx` is the page of one record or document. It covers a sensitive one and keeps Hide in reach.
@@ -155,8 +158,8 @@ One file and one line. The navigator, the lists and their tests read the rest fr
    import type { Feature } from "./types";
 
    export const measurements: Feature = {
-     key: "measurements", // of src/features/areas.ts: takes the place of the row to the website
-     place: "records", // "home", "records", "add" or "me", or a list of them
+     key: "measurements", // of src/features/areas.ts: its row stands where that area does
+     place: "records", // "home", "records", "add" or "me", or a list of them. [] for no row at all
      title: "measurements.title", // a key of @familia/copy, on the row and above the screen
      about: "measurements.about", // below the name on a row whose area `explains` itself (optional for a key of areas.ts)
      route: "Measurements", // for go.to, and the only one in the app
@@ -187,6 +190,8 @@ One file and one line. The navigator, the lists and their tests read the rest fr
 
 - `params` opens the screen with something, so that one component can serve several features: `params: { kind: "allergies" }`. Give each of them a `route` of its own, also with the same `screen`. The title above the screen and the `params` then belong to the feature that was opened, also after `go.to("Allergies")`. A test fails if two screens have the same route.
 - `HomeCard` is a component for Home. It shows nothing (`null`) while it loads, if that failed, or if there is nothing to say, and names nothing that is sensitive.
+- `place: []` is for screens that no list leads to, such as all of `family.ts`: the Family tab opens them itself, so that there is no way to them where the server has no families.
+- Each area of `areas.ts` needs a feature in `all.ts`. Without one it has no row, and a test fails.
 - A key that is not in `areas.ts` gets a new row at the end, with its `about` and the icon of `kind` if there is one. In `areas.ts` the areas stand in groups with a title, and only one that `explains` itself has a text below its name.
 - A screen reads what it was opened with from `route.params`: `function One({ route }: ScreenProps<{ id: string }>)`. `ScreenProps` is a type from `src/features/types.ts`. Don't import `src/features` itself into a screen: it imports the screens.
 - Another screen: `const go = useGo()` from `src/navigation/go.ts`, then `go.to("MeasurementForm", { id })`, `go.back()` or `go.to("Records")`, which closes the screens that are over the five places.

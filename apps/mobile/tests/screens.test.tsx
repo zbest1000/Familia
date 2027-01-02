@@ -297,13 +297,17 @@ describe("the places at the bottom", () => {
     expect(words()).toContain("Being in one shares no health records.");
   });
 
-  it("list every area, and open the website for one that is not on the phone", async () => {
+  it("list every area, and none of them opens the website", async () => {
     await show(<MainNavigator />);
     await press("Records");
     expect(words()).toContain("What you've written down and uploaded.");
-    await press(`Doctor packet, ${t("en", "records.packet.about")}, On the website`);
-    expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/packet");
+    expect(words()).not.toContain("On the website");
+    await press(`Doctor packet, ${t("en", "records.packet.about")}`);
+    expect(words().trim().split("\n")[0]).toBe("Doctor packet");
+    await back();
     await press("Me");
+    expect(words()).not.toContain("On the website");
+    expect(opened).not.toHaveBeenCalled();
     expect(words()).toContain("Activity log");
     expect(words()).toContain("help@example.com");
     expect(button("Sign out")).toBeTruthy();

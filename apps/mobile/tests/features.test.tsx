@@ -4,6 +4,7 @@ import { en } from "@familia/copy";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { entriesOf, features, type Feature, type Place } from "../src/features";
+import { AREAS } from "../src/features/areas";
 import { MainNavigator } from "../src/navigation/MainNavigator";
 
 import { close, press, show, words } from "./helpers";
@@ -61,14 +62,30 @@ describe("the rows of a place", () => {
       .flat()
       .find((entry) => entry.key === key);
 
-  it("lead to the website until there is a screen", () => {
-    expect(rowOf("records", "measurements", [])?.opens).toEqual({ page: "/records/measurements" });
+  it("lead to a screen, and there is none for an area without one", () => {
+    expect(rowOf("records", "measurements", [])).toBeUndefined();
     const row = rowOf("records", "measurements", [feature({ params: { a: 1 } })]);
     expect(row?.opens).toEqual({ route: "Measurements", params: { a: 1 } });
     // What it does not say itself comes from the area.
     expect(row).toMatchObject({ about: "measurements.about", kind: "measurements" });
-    // Another place still leads to the website.
-    expect(rowOf("add", "measurements", [feature({})])?.opens).toHaveProperty("page");
+    // In another place it needs a feature of its own.
+    expect(rowOf("add", "measurements", [feature({})])).toBeUndefined();
+  });
+
+  it("are all there: each area has a screen of the app, and none opens the website by itself", () => {
+    const routes = new Set(features.flatMap(screensOf).map(({ route }) => route));
+    let count = 0;
+    for (const [place, groups] of Object.entries(AREAS)) {
+      for (const { key } of groups.flatMap(({ areas }) => areas)) {
+        const row = rowOf(place as Place, key, features);
+        // Widgets, and the health app of the phone, only have a row on a phone that has them.
+        if (!row && ["glance", "healthApps"].includes(key)) continue;
+        expect(row?.opens, `${place}/${key}`).not.toHaveProperty("page");
+        expect(routes.has(row?.opens.route ?? ""), `${place}/${key}`).toBe(true);
+        count++;
+      }
+    }
+    expect(count).toBeGreaterThan(30);
   });
 
   it("have a new one at the end for a new area, and one in each of its places", () => {

@@ -17,7 +17,7 @@ export function EntryRows({
   return (
     <Rows>
       {entries.map((entry) => {
-        const { key, title, about, explains, kind, opens } = entry;
+        const { key, title, about, explains, kind } = entry;
         return (
           <Row
             key={key}
@@ -26,7 +26,6 @@ export function EntryRows({
             value={countOf?.(entry)}
             isCount
             kind={kind}
-            opensWebsite={"page" in opens}
             onPress={() => go.open(entry)}
           />
         );

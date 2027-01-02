@@ -1,33 +1,50 @@
-// The rows that open the website lead to pages that it has.
+// What the app still leaves to the website: a short list, and each page of it is there. A new one needs a
+// reason in the design, so it has to be written down here too.
 
-import { existsSync } from "node:fs";
+import { existsSync, globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { expect, it, vi } from "vitest";
 
-import { AREAS } from "../src/features/areas";
+import { WEBSITE_PAGES } from "../src/lib/website";
 
 vi.mock("expo-constants", () => ({ default: {} }));
 
-it("each area has its page", () => {
-  const app = fileURLToPath(new URL("../../web/src/app/(app)", import.meta.url));
-  const all = Object.values(AREAS)
-    .flat()
-    .flatMap((group) => group.areas);
-  // Widgets, and what reads the health app of the phone, can't be on the website.
-  expect(all.filter(({ page }) => page === null).map(({ key }) => key)).toEqual([
-    "glance",
-    "healthApps",
+const at = (path) => fileURLToPath(new URL(path, import.meta.url));
+
+it("the app opens only these pages of the website, and it has them", () => {
+  expect([...WEBSITE_PAGES].sort()).toEqual([
+    "/home",
+    "/packet",
+    "/records/connect",
+    "/setup/account",
+    "/signup",
   ]);
-  const areas = all.filter(({ page }) => page !== null);
-  expect(areas.length).toBeGreaterThan(30);
-  for (const { page } of areas) {
-    const [, records, kind, ...rest] = page.split("/");
-    const files = [page, ["", records, "[kind]", ...rest].join("/")];
-    expect(kind || records, page).toBeTruthy();
+  for (const page of WEBSITE_PAGES) {
+    const places = ["/(app)", "/(auth)", "/(setup)"].map((group) =>
+      at(`../../web/src/app${group}${page}/page.tsx`),
+    );
     expect(
-      files.some((file) => existsSync(`${app}${file}/page.tsx`)),
+      places.some((place) => existsSync(place)),
       page,
     ).toBe(true);
   }
+});
+
+it("only these screens open one", () => {
+  const src = at("../src");
+  const opens = globSync("**/*.{ts,tsx}", { cwd: src })
+    .filter((file) => file !== "lib/website.ts")
+    .flatMap((file) => {
+      const pages = readFileSync(`${src}/${file}`, "utf8").matchAll(/openWebsite\(([^)]*)\)/g);
+      return [...pages].map(([, page]) => `${file} ${page}`);
+    });
+  expect(opens.sort()).toEqual([
+    // Agreeing again, or finishing the account: it is given which of the two.
+    "screens/AccountScreen.tsx page",
+    'screens/SignInScreen.tsx "/signup"',
+    'screens/connect/ConnectScreen.tsx "/records/connect"',
+    // On a phone that can't share files.
+    'screens/doctor/PacketScreen.tsx "/packet"',
+  ]);
 });
