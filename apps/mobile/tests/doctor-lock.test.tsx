@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { setSession, signOut } from "../src/lib/api";
 import { forgetInMemory, pageInMemory } from "../src/lib/in-memory";
-import { forgetLock } from "../src/lib/lock/lock";
+import { forgetLock, setGrace } from "../src/lib/lock/lock";
 import { RootNavigator } from "../src/navigation/RootNavigator";
 
 import { onPhone } from "./files";
@@ -129,8 +129,15 @@ it("the link and the code are gone after locking, and were never in what the pho
   expect(everything()).toMatch(SECRETS);
   expect(JSON.stringify(pageInMemory("ada") ?? null)).not.toMatch(SECRETS);
   expect(JSON.stringify([...kept])).not.toMatch(SECRETS);
-  // Longer than for other pages: they may be sending the link with another app.
-  await locks(60 * 60_000);
+  // As on every other page: after a minute, unless they chose something else.
+  await locks(61_000);
+});
+
+it("the link and the code are behind the PIN at once, if they chose that", async () => {
+  await setGrace(0);
+  await opens("DoctorReady", { id: "s1" });
+  expect(everything()).toMatch(SECRETS);
+  await locks(1);
 });
 
 it.each(["Doctor", "DoctorNew", "DoctorNotes", "Connect", "RecordsToCheck"])(

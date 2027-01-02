@@ -18,6 +18,7 @@ import {
   button,
   close,
   comeBack,
+  goTo,
   press,
   pressablesWithoutNameOrRoom,
   root,
@@ -305,16 +306,22 @@ describe("the link and the code", () => {
     expect(words()).toContain(say("phone.card.shareFailed"));
   });
 
-  it("keep the lock away only while they are there, and are gone after that", async () => {
+  it("keep the lock away only while the link is being sent", async () => {
     await ready();
-    expect(onErrand()).toBe(true);
+    expect(onErrand()).toBe(false);
+    let was = false;
+    shared.mockImplementationOnce(async () => {
+      was = onErrand();
+      return { action: "sharedAction" };
+    });
+    await press(say("phone.doctor.ready.share"));
+    expect(was).toBe(true);
+    expect(onErrand()).toBe(false);
     // Back from the app that they sent it with.
     await comeBack();
     isOnlyOnTheScreen();
     await press(say("doctor.ready.close"));
     expect(back).toHaveBeenCalledOnce();
-    await close();
-    expect(onErrand()).toBe(false);
   });
 
   it("say that it isn't open any more, or that it failed", async () => {
@@ -350,6 +357,28 @@ describe("what a doctor wrote", () => {
     expect(words()).toContain(say("doctor.inbox.none"));
   });
 
+  it("covers what looks sensitive until they press Show, and again after they were away", async () => {
+    const depression = { kind: "condition", name: "Depression", notes: null };
+    const free = { kind: "note", text: "We talked about your depression." };
+    answers(NOTES, [
+      200,
+      [note({ content: depression }), note({ id: "n2", kind: "note", content: free })],
+    ]);
+    await show(<DoctorNotesScreen />);
+    expect(everything()).not.toMatch(/depression/i);
+    expect(words()).toContain(say("phone.doctor.note.hidden"));
+    expect(words()).toContain(FROM);
+    expect(isThere(ADD)).toBe(false);
+    // Nobody has to look at it to be rid of it.
+    expect(isThere(DISMISS)).toBe(true);
+    await press(`${say("phone.records.show")}: Condition`);
+    expect(words()).toContain("Depression");
+    expect(words()).not.toContain("We talked");
+    expect(isThere(ADD)).toBe(true);
+    await goTo("background");
+    expect(everything()).not.toMatch(/depression/i);
+  });
+
   it("is always from someone who isn't verified, and becomes a record when they add it", async () => {
     answers(NOTES, [200, [note()]]);
     await show(<DoctorNotesScreen />);
@@ -374,6 +403,7 @@ describe("what a doctor wrote", () => {
     answers(NOTES, [200, [note({ content })]]);
     answers(ACCEPT, [200, note({ state: "added", content: null, recordId: "c9" })]);
     await show(<DoctorNotesScreen />);
+    await press(`${say("phone.records.show")}: Condition`);
     expect(words()).toContain(say("sensitive.suggested"));
     await press(ADD);
     expect(sentTo(ACCEPT)).toEqual([{ sensitive: true }]);

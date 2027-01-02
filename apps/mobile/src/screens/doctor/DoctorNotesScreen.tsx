@@ -11,6 +11,7 @@ import { whyNotSurelySaved } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
 import { recordRoutes } from "../../records/routes";
 import { SensitiveSwitch } from "../../records/SensitiveSwitch";
+import { useShown } from "../../records/use-shown";
 import {
   Button,
   Buttons,
@@ -123,7 +124,11 @@ function One({
   const isSuggestion = kind !== "note";
   // A measurement has no such setting.
   const canBeSensitive = isSuggestion && kind !== "measurement";
-  const suggested = canBeSensitive && content !== null && looksSensitive(...noteTextsOf(content));
+  const looksSo = content !== null && looksSensitive(...noteTextsOf(content));
+  const suggested = canBeSensitive && looksSo;
+  // What a doctor wrote is covered as a record is, until they ask for it. Nobody can judge what they
+  // don't see, so it can't be added before that.
+  const { isShown, show } = useShown(looksSo);
   const [sensitive, setSensitive] = useState(suggested);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{ text: string; isUnsure: boolean } | null>(null);
@@ -159,7 +164,17 @@ function One({
           {moment(createdAt)}
         </Text>
       </View>
-      {content?.kind === "note" ? (
+      {!isShown ? (
+        <>
+          <Text>{t("en", "phone.doctor.note.hidden")}</Text>
+          <Button
+            look="second"
+            label={t("en", "phone.records.show")}
+            accessibilityLabel={`${t("en", "phone.records.show")}: ${what}`}
+            onPress={show}
+          />
+        </>
+      ) : content?.kind === "note" ? (
         <Text>{content.text}</Text>
       ) : content ? (
         <Facts>
@@ -169,7 +184,7 @@ function One({
         </Facts>
       ) : null}
       {isAdded ? <Text>{t("en", "doctor.note.isAdded")}</Text> : null}
-      {isWaiting && canBeSensitive ? (
+      {isShown && isWaiting && canBeSensitive ? (
         <SensitiveSwitch
           on={sensitive}
           suggested={suggested && sensitive}
@@ -182,7 +197,7 @@ function One({
         {way ? (
           <Button look="second" label={t("en", "doctor.note.see")} onPress={() => go.to(...way)} />
         ) : null}
-        {isWaiting ? (
+        {isShown && isWaiting ? (
           <Button
             look="second"
             label={t("en", isSuggestion ? "doctor.note.add" : "doctor.note.keep")}

@@ -3,7 +3,7 @@ import { doctorCodeInWords, type DoctorShareSecret } from "@familia/domain";
 import { useState } from "react";
 import { Share, View } from "react-native";
 
-import { errand, useErrand } from "../../lib/lock/away";
+import { errand } from "../../lib/lock/away";
 import { Button, Fact, Facts, Part, Problem, Text } from "../../ui";
 import { CardFrame } from "../me/CardView";
 import { QrCode } from "../me/QrCode";
@@ -22,12 +22,12 @@ export function Handover({
   onClose: () => void;
 }) {
   const [notShared, setNotShared] = useState(false);
-  // So that a doctor can scan it in peace, or they can send the link from another app and come back.
-  useErrand(true);
 
   async function onShare() {
     setNotShared(false);
     try {
+      // Only this excuses a moment away. The page itself doesn't: whoever picks up the phone would find
+      // the link and the code together. They can be shown again after the fresh check.
       // Only the link. With the code beside it, whoever reads that message could open all of it.
       await errand(() => Share.share({ message: url }));
     } catch {
