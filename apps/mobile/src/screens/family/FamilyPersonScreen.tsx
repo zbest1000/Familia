@@ -91,17 +91,11 @@ function One({ familyId, userId }: Params) {
           if (!isMember) return <Text>{t("en", "family.person.left", { name })}</Text>;
           return (
             <>
-              {person.age === null ? (
-                <BlockedByMe userId={userId} />
-              ) : (
-                <AboutPerson familyId={familyId} person={person} />
-              )}
-              {person.age === null && !all.family.isCreator ? null : (
-                <View style={styles.near}>
-                  {person.age === null ? null : <Block person={person} />}
-                  {all.family.isCreator ? remove(all, person) : null}
-                </View>
-              )}
+              {person.age === null ? null : <AboutPerson familyId={familyId} person={person} />}
+              <View style={styles.near}>
+                {person.age === null ? <BlockedByMe person={person} /> : <Block person={person} />}
+                {all.family.isCreator ? remove(all, person) : null}
+              </View>
             </>
           );
         }}

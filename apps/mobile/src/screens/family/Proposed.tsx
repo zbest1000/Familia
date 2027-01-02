@@ -7,6 +7,7 @@ import { fullName, Told, whyNoFamily, whyOf } from "../../lib/family/family";
 import { Button, Buttons, Card, Heading, Text } from "../../ui";
 import { AskFirst } from "../me/parts";
 
+import { Block } from "./AboutPerson";
 import { ACCEPT, Agree, styles, type Word } from "./parts";
 
 const FAILED = t("en", "family.proposed.failed");
@@ -92,6 +93,12 @@ export function Proposed({
           no={t("en", "action.cancel")}
           why={whyOf(FAILED)}
           onYes={onDecline}
+        />
+        {/* Here too: until they are a family, no other page has a way to this person. */}
+        <Block
+          person={family}
+          label={t("en", "block.openFor", { name: fullName(family) })}
+          onBlocked={(done) => onDone({ done })}
         />
       </Buttons>
     </Card>

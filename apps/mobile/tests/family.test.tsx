@@ -279,6 +279,26 @@ describe("a family that an invite began", () => {
   });
 });
 
+describe("someone whom an invite connected them with", () => {
+  it("can be blocked there, and the page then says so", async () => {
+    const mary = { userId: "u9", firstName: "Mary", lastName: "Somer" };
+    now.proposed = [{ id: "p1", name: "Ada and Mary", ...mary, iAgreed: false }];
+    answers("POST blocks", () => {
+      now.proposed = [];
+      return [200, {}];
+    });
+    await tab();
+    await press(wordsOf("block.openFor", { name: "Mary Somer" }));
+    expect(words()).toContain(wordsOf("block.limit.others"));
+    expect(sentTo("POST blocks")).toEqual([]);
+    await sayYes(wordsOf("block.yes"));
+    expect(sentTo("POST blocks")).toEqual([{ userId: "u9" }]);
+    expect(words()).toContain(wordsOf("block.done", { name: "Mary" }));
+    expect(back).not.toHaveBeenCalled();
+    expect(words()).not.toContain("Mary Somer");
+  });
+});
+
 describe("a new family", () => {
   const NAME = wordsOf("family.new.name");
 
@@ -814,7 +834,7 @@ describe("one person", () => {
     expect(has(REMOVE)).toBe(false);
     now.people = [person({ age: null })];
     await see();
-    expect(words().trim()).toBe("Byron King");
+    expect(words().trim()).toBe(`Byron King\n${wordsOf("block.openFor", { name: "Byron" })}`);
   });
 
   it.each([

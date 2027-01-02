@@ -137,12 +137,23 @@ function Alerts({
  * Whoever needs this may be in distress: it asks for no reason, says the three limits that matter
  * most, and keeps the others one press away. Nothing tells the other person.
  */
-export function Block({ person: { userId, firstName: name } }: { person: FamilyPerson }) {
+export function Block({
+  person: { userId, firstName: name },
+  label,
+  onBlocked,
+}: {
+  person: Pick<FamilyPerson, "userId" | "firstName">;
+  /** More than the button says, for a screen reader, where several are on one page. */
+  label?: string;
+  /** In place of going back, where the page is about more than this person. */
+  onBlocked?: (said: string) => Promise<void>;
+}) {
   const go = useGo();
   return (
     <AskFirst
       opener="quiet"
       open={t("en", "block.openFor", { name })}
+      {...(label && { label })}
       title={t("en", "block.title", { name })}
       text={t("en", "block.does", { name })}
       yes={t("en", "block.yes")}
@@ -150,8 +161,10 @@ export function Block({ person: { userId, firstName: name } }: { person: FamilyP
       why={whyOf(t("en", "block.failed"))}
       onYes={async () => {
         await api.blockPerson(userId);
-        sayNext(t("en", "block.done", { name }));
-        go.back();
+        const said = t("en", "block.done", { name });
+        if (onBlocked) return onBlocked(said);
+        sayNext(said);
+        return go.back();
       }}
     >
       <Text>{t("en", "block.limit.gone", { name })}</Text>
@@ -166,16 +179,21 @@ export function Block({ person: { userId, firstName: name } }: { person: FamilyP
   );
 }
 
-/** If it was this person who blocked them. Without an answer it says nothing. */
-export function BlockedByMe({ userId }: { userId: string }) {
+/**
+ * Someone without an age: there is a block between the two. If it was this person who blocked them, it
+ * says so. If not, they can block too, so that it also holds once the other one takes theirs back.
+ * It never says that there is a block already, or whose. Also if nobody knows whose it is.
+ */
+export function BlockedByMe({ person }: { person: FamilyPerson }) {
   const go = useGo();
-  const { data } = useLoad(() => api.listBlocks());
-  if (!data?.some((one) => one.userId === userId)) return null;
+  const { data, failed } = useLoad(() => api.listBlocks(), t("en", "family.loadFailed"));
+  if (!data && !failed) return <Loading />;
+  if (!data?.some((one) => one.userId === person.userId)) return <Block person={person} />;
   return (
     <View style={styles.part}>
       <Text>{t("en", "family.person.blocked")}</Text>
       <Rows>
-        <Row title={t("en", "blocked.title")} onPress={() => go.to("Blocked")} />
+        <Row kind="privacy" title={t("en", "blocked.title")} onPress={() => go.to("Blocked")} />
       </Rows>
     </View>
   );

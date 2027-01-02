@@ -165,14 +165,30 @@ describe("one person", () => {
     expect(has(say("block.openFor", BYRON))).toBe(true);
   });
 
-  it("without an age has only the name, and for whoever manages it Remove", async () => {
+  it("without an age has only the name and Block, and for whoever manages it Remove", async () => {
     now.people = [person({ age: null })];
     await see();
-    expect(words().trim()).toBe("Byron King");
+    const block = say("block.openFor", BYRON);
+    expect(words().trim()).toBe(`Byron King\n${block}`);
     expect(sent.map(({ what }) => what)).not.toContain("GET families/people/u1");
     now.families = [family({ isCreator: true })];
     await see();
-    expect(words().trim()).toBe(`Byron King\n${say("family.remove")}`);
+    expect(words().trim()).toBe(`Byron King\n${block}\n${say("family.remove")}`);
+  });
+
+  it.each([
+    ["the list is empty", () => undefined],
+    ["the list can't be loaded", () => answers("GET blocks", [400, {}])],
+  ])("without an age can still be blocked, with no word of why, if %s", async (_, make) => {
+    now.people = [person({ age: null })];
+    make();
+    answers("POST blocks", [200, {}]);
+    await see();
+    expect(words()).not.toContain(say("family.person.blocked"));
+    await press(say("block.openFor", BYRON));
+    await press(say("block.yes"));
+    expect(sentTo("POST blocks")).toEqual([{ userId: "u1" }]);
+    expect(takeNext()).toBe(say("block.done", BYRON));
   });
 
   it("says that I blocked someone only to me, if it was me", async () => {
@@ -180,6 +196,7 @@ describe("one person", () => {
     now.blocks = [{ userId: "u1", firstName: "Byron", lastName: "King", blockedAt: "2026-12-01" }];
     await see();
     expect(words()).toContain(say("family.person.blocked"));
+    expect(has(say("block.openFor", BYRON))).toBe(false);
     await press(say("blocked.title"));
     expect(went).toEqual([["Blocked", undefined]]);
   });
