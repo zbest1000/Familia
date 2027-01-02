@@ -295,6 +295,35 @@ test("when an answer is lost, the page says that it doesn't know, and looks agai
   await page.context().setOffline(false);
 });
 
+test("including someone shares nothing again that was taken back on another device", async ({
+  page,
+  browser,
+}) => {
+  const { family, pages } = await familyOf(page, browser, "Include", ["Grace", "Ben"]);
+  const [grace, ben] = (await Promise.all(pages.map(idOf))) as [string, string];
+  const share = (kinds: string[], people: string[]) =>
+    send(page, "PUT", "sharing/family", { familyId: family.id, kinds, notes: false, people });
+  await share(["conditions", "allergies"], [grace]);
+  await page.goto("/family/sharing");
+  await expect(button(page, "Include Ben")).toBeVisible();
+
+  // On their phone, they take conditions back.
+  await share(["allergies"], [grace]);
+  await settled(page);
+  await button(page, "Include Ben").click();
+  await expect(page.getByText("so we included nobody")).toBeVisible();
+  await expect(page.getByText("You share with this family: Allergies.")).toBeVisible();
+  const { families } = await send<{ families: object[] }>(page, "GET", "sharing");
+  expect(families).toMatchObject([{ kinds: ["allergies"] }]);
+  expect(JSON.stringify(families)).not.toContain(ben);
+
+  // It is as the page says now, so this time it works.
+  await settled(page);
+  await button(page, "Include Ben").click();
+  await expect(page.getByText("Saved. Ben is included now.")).toBeVisible();
+  for (const one of pages) await one.close();
+});
+
 test("a form never shares more than was chosen, and an old choice never blocks it", async ({
   page,
   browser,
