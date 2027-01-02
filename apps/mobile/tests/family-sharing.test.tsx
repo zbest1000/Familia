@@ -261,6 +261,32 @@ describe("sharing with a family", () => {
     expect(words()).toContain(say("sharing.family.included.done", { names: "Late" }));
   });
 
+  it.each([
+    ["fewer kinds", () => void (now.choices = mine("allergies"))],
+    ["no notes any more", () => void (now.choices = mine("allergies", "visits"))],
+    ["nothing", () => void (now.choices = { families: [], people: [] })],
+    ["fewer people", () => void ((now.choices.families[0] as { people: string[] }).people = [])],
+  ])("includes nobody if they chose %s on another device meanwhile", async (_, elsewhere) => {
+    now.choices = mine("allergies", "visits");
+    (now.choices.families[0] as { notes: boolean }).notes = true;
+    now.choices = structuredClone(now.choices);
+    await see();
+    now.choices = structuredClone(now.choices);
+    elsewhere();
+    await press(say("sharing.family.include", { names: "Mary Somer" }));
+    expect(sentTo("PUT sharing/family")).toEqual([]);
+    expect(words()).toContain(say("sharing.family.changedMeanwhile"));
+  });
+
+  it("includes nobody if it can't find out how it is now", async () => {
+    now.choices = mine("allergies");
+    await see();
+    answers("GET sharing", NO_ANSWER);
+    await press(say("sharing.family.include", { names: "Mary Somer" }));
+    expect(sentTo("PUT sharing/family")).toEqual([]);
+    expect(words()).not.toContain(say("sharing.family.included.done", { names: "Mary Somer" }));
+  });
+
   it("begins with what is shared now, not with what was there when the page opened", async () => {
     await see();
     now.choices = mine("vaccines");

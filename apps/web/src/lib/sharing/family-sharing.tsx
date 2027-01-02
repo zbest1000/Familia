@@ -1,7 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
-import { notIncluded, type SharedKind, type SharingChoices } from "@familia/domain";
+import { isSameChoice, notIncluded, type SharedKind, type SharingChoices } from "@familia/domain";
 import { inOneList, kindsInWords } from "@familia/records";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useState } from "react";
@@ -58,6 +58,20 @@ export function FamilySharing({
     setBusy(true);
     const wasOnline = navigator.onLine;
     try {
+      // They may have taken something back elsewhere. To send what is on the page would share it again.
+      const now = (await api.sharingChoices()).families.find(
+        ({ familyId }) => familyId === family.id,
+      );
+      if (!isSameChoice(choice, now)) {
+        setBusy(false);
+        return onDone(null, t("en", "sharing.family.changedMeanwhile"));
+      }
+    } catch (err) {
+      setBusy(false);
+      const failed = t("en", "sharing.form.failed");
+      return onDone(null, whyNotSurelySaved(err, { wasOnline, failed, unsure: failed }));
+    }
+    try {
       await save(choice.kinds, choice.notes, members);
       onDone(t("en", "sharing.family.included.done", { names: namesOf(missing) }));
     } catch (err) {
@@ -66,7 +80,7 @@ export function FamilySharing({
       if (why === unsure) onUnsure(why);
       else onDone(null, why);
     }
-    setBusy(false);
+    return setBusy(false);
   }
 
   return (

@@ -1,7 +1,13 @@
 // What one family, or one person, gets: how it is now, and the form that changes it.
 
 import { t } from "@familia/copy";
-import { notesIn, notIncluded, sharedWith, type PersonSharing } from "@familia/domain";
+import {
+  isSameChoice,
+  notesIn,
+  notIncluded,
+  sharedWith,
+  type PersonSharing,
+} from "@familia/domain";
 import { isNotFound, mayHaveWorked, type FamilyPerson } from "@familia/sdk";
 import { useState } from "react";
 import { View } from "react-native";
@@ -169,13 +175,23 @@ function FamilyNow({
     if (!choice) return;
     setBusy(true);
     try {
+      // They may have taken something back elsewhere. To send what is on the screen would share it again.
+      const { choice: now } = familyIn(await loadChoices(), id);
+      if (!isSameChoice(choice, now)) {
+        return onDone({ problem: t("en", "sharing.family.changedMeanwhile") });
+      }
+    } catch (err) {
+      setBusy(false);
+      return onDone({ problem: whyFailed(err, FAILED()) });
+    }
+    try {
       await shareWith(id, members, choice);
       onDone({ done: t("en", "sharing.family.included.done", { names: namesOf(missing) }) });
     } catch (err) {
       if (mayHaveWorked(err)) unsure();
       else onDone({ problem: whyFailed(err, FAILED()) });
     }
-    setBusy(false);
+    return setBusy(false);
   }
 
   return (

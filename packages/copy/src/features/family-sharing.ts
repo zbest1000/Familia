@@ -53,6 +53,9 @@ export const familySharing = {
     "Not included: {names}. Someone who joins, or comes back, sees nothing until you include them.",
   "sharing.family.include": "Include {names}",
   "sharing.family.included.done": "Saved. {names} is included now.",
+  /** They take something back on another device, and this page doesn't know it yet. */
+  "sharing.family.changedMeanwhile":
+    "What you share with this family has changed since you opened this page, so we included nobody. Look at it now, then choose again.",
   "sharing.family.change": "Choose for this family",
   "sharing.family.changeFor": "Choose for {name}",
   "sharing.family.formFor": "For everyone in {name}",

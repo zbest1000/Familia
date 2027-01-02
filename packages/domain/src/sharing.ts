@@ -256,6 +256,17 @@ export function sharedWith(userId: string, choices: SharingChoices): EffectiveSh
   };
 }
 
+const sameOnes = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((one) => b.includes(one));
+
+/** Whether a family still gets the same as what was on the screen, and the same people are included. */
+export const isSameChoice = (shown: FamilyChoice, now: FamilyChoice | undefined): boolean =>
+  now !== undefined &&
+  shown.notes === now.notes &&
+  sameOnes(shown.kinds, now.kinds) &&
+  sameOnes(shown.people, now.people);
+type FamilyChoice = SharingChoices["families"][number];
+
 /** The members of a family whom the choice for it doesn't include: they came, or came back. */
 export const notIncluded = <T extends { userId: string }>(
   members: readonly T[],
