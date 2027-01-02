@@ -1,7 +1,9 @@
 import { t } from "@familia/copy";
+import { addDays, todayHere } from "@familia/domain";
 import { isNotFound, type SessionSummary } from "@familia/sdk";
 
 import { api } from "../../lib/api";
+import { dayOf, useDayInWords } from "../../lib/dates";
 import { useDates } from "../../lib/me/dates";
 import { notice } from "../../lib/notice";
 import { keepTime } from "../../lib/one-line";
@@ -56,13 +58,30 @@ function Devices({
   refresh: () => Promise<void>;
 }) {
   const { locale } = useDates();
-  // With the seconds: two devices of the same kind can have signed in within a minute.
-  const words = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" });
-  const second = (time: string) => keepTime(words.format(new Date(time)));
+  const inWords = useDayInWords();
+  const format = (options: Intl.DateTimeFormatOptions) => {
+    const words = new Intl.DateTimeFormat(locale, options);
+    return (time: string) => keepTime(words.format(new Date(time)));
+  };
+  const clock = format({ timeStyle: "short" });
+  const minute = format({ dateStyle: "medium", timeStyle: "short" });
+  const second = format({ dateStyle: "medium", timeStyle: "medium" });
+  const near = (time: string) => {
+    const at = new Date(time);
+    const isNear = [todayHere(), addDays(todayHere(), -1)].includes(dayOf(at));
+    return isNear ? `${inWords(at)}, ${clock(time)}` : minute(time);
+  };
+  const asWords = (one: SessionSummary) =>
+    [deviceLabel(one), near(one.lastSeenAt), near(one.signedInAt)].join();
+  const said = sessions.map(asWords);
+  /** The seconds only where two would read the same: then they are all that tells them apart. */
+  const isTwice = (one: SessionSummary) =>
+    said.filter((other) => other === asWords(one)).length > 1;
   return (
     <Rows>
       {sessions.map((one) => {
-        const [lastUsed, signedIn] = [second(one.lastSeenAt), second(one.signedInAt)];
+        const inTime = isTwice(one) ? second : near;
+        const [lastUsed, signedIn] = [inTime(one.lastSeenAt), inTime(one.signedInAt)];
         return (
           <Row
             key={one.id}
@@ -78,7 +97,7 @@ function Devices({
                     <SignOut
                       id={one.id}
                       device={deviceLabel(one)}
-                      times={t("en", "sessions.times", { lastUsed, signedIn })}
+                      times={t("en", "phone.devices.times", { lastUsed, signedIn })}
                       refresh={refresh}
                     />
                   ),

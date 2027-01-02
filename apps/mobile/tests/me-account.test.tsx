@@ -880,7 +880,7 @@ describe("the devices", () => {
     ...{ signedInAt: "2026-01-02T12:00:00.000Z", lastSeenAt: "2026-01-03T12:00:00.000Z" },
   };
   const other = { ...one, id: "2", kind: "web", browser: "Firefox", system: "Windows" };
-  const OUT = /^Sign out Firefox on Windows\. Last used 3 Jan 2026/;
+  const OUT = /^Sign out Firefox on Windows\. Last used: 3 Jan 2026/;
   const said = vi.spyOn(notice, "show");
   const pressOut = async () => {
     const [found] = root().findAll(
@@ -897,13 +897,28 @@ describe("the devices", () => {
     expect(words()).toContain("Firefox on Windows");
     expect(words().match(/This phone/g)).toHaveLength(1);
     expect(words().indexOf("This phone")).toBeLessThan(words().indexOf("Firefox on Windows"));
-    // To tell apart two that signed in within a minute.
-    expect(words()).toMatch(/Signed in 2 Jan 2026, \d\d:00:00/);
+    expect(words()).toMatch(/Signed in: 2 Jan 2026, \d\d:00$/m);
     expect(words().match(/Sign out/g)).toHaveLength(1);
     expect(words()).toContain(t("en", "sessions.widgets"));
     expect(words()).not.toContain("website");
     await setPhone({ width: 360, height: 640, fontScale: 2 });
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
+  });
+
+  it("say how near a time is, and the seconds only if two would read the same", async () => {
+    const at = new Date();
+    at.setHours(0, 0, 7, 0);
+    const time = at.toISOString();
+    const twin = { ...other, current: false, signedInAt: time, lastSeenAt: time };
+    const later = new Date(at.getTime() + 20_000).toISOString();
+    api.listSessions.mockResolvedValue([twin, one]);
+    await show(<DevicesScreen />, DETAILS);
+    expect(words()).toMatch(/Signed in: Today, 00:00$/m);
+    api.listSessions.mockResolvedValue([twin, { ...twin, id: "3", signedInAt: later }, one]);
+    await show(<DevicesScreen />, DETAILS);
+    expect(words()).toMatch(/Signed in: .*00:00:07$/m);
+    expect(words()).toMatch(/Signed in: .*00:00:27$/m);
+    expect(words()).toMatch(/Signed in: 2 Jan 2026, \d\d:00$/m);
   });
 
   it("are signed out after asking, and the list is asked for again", async () => {

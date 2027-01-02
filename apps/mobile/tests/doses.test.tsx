@@ -518,6 +518,28 @@ describe("past doses", () => {
     );
   });
 
+  it("leave out what is not due yet today", async () => {
+    const day = "2026-05-14";
+    const doses = [
+      dose({ at: `${day}T08:00`, state: "open" }),
+      dose({ at: `${day}T20:00`, state: "open" }),
+      // Taken early: it is done, so it stays.
+      dose({ at: `${day}T21:00`, state: "taken", markId: "early" }),
+    ];
+    api.getDoseHistory.mockResolvedValue({ ...history(day), days: [{ day, doses }] });
+    await show(<PastDosesScreen />);
+    expect(words()).toContain("1 of 2 marked\n08:00");
+    expect(words()).not.toContain("20:00");
+    expect(words()).toContain("21:00");
+    // At eight in the morning only what comes later is there, and that is nothing past.
+    api.getDoseHistory.mockResolvedValue({
+      ...history(day),
+      ...{ now: `${day}T07:00`, days: [{ day, doses: doses.slice(0, 2) }] },
+    });
+    await show(<PastDosesScreen />);
+    expect(words()).toContain("There are no doses here yet.");
+  });
+
   it("show what was saved also if they can't be loaded again, and in a fold", async () => {
     api.getDoseHistory.mockResolvedValue(history("2026-05-13"));
     await show(<PastDosesScreen />);
