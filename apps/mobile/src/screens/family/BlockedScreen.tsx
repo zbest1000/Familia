@@ -1,14 +1,15 @@
 import { t } from "@familia/copy";
 import { useState } from "react";
+import { View } from "react-native";
 
 import { api } from "../../lib/api";
 import { fullName, whyOf } from "../../lib/family/family";
 import { useDates } from "../../lib/me/dates";
 import { useLoad } from "../../lib/use-load";
-import { Row, Rows, Screen, Text, WhenLoaded } from "../../ui";
+import { Card, Screen, Text, WhenLoaded } from "../../ui";
 import { AskFirst } from "../me/parts";
 
-import { OnlyWithFamilies, WordHere, type Word } from "./parts";
+import { OnlyWithFamilies, styles, WordHere, type Word } from "./parts";
 
 export const BlockedScreen = () => (
   <OnlyWithFamilies>
@@ -31,44 +32,43 @@ function Blocked() {
             <Text emphasis="secondary">
               {t("en", people.length > 0 ? "blocked.intro" : "blocked.nobody")}
             </Text>
-            {people.length > 0 ? (
-              <Rows>
-                {people.map(({ userId, firstName, lastName, blockedAt }) => {
-                  const date = day(blockedAt);
-                  const name = firstName
-                    ? fullName({ firstName, lastName })
-                    : t("en", "blocked.someone", { date });
-                  return (
-                    <Row
-                      key={userId}
-                      title={name}
-                      note={firstName ? t("en", "blocked.on", { date }) : undefined}
-                      beside={
-                        <AskFirst
-                          compact
-                          open={t("en", "blocked.undo")}
-                          label={`${t("en", "blocked.undo")}: ${name}`}
-                          title={t("en", "blocked.undo.title")}
-                          text={t("en", "blocked.undo.does")}
-                          yes={t("en", "blocked.undo")}
-                          no={t("en", "blocked.keep")}
-                          look="main"
-                          why={whyOf(t("en", "blocked.undo.failed"))}
-                          onYes={async () => {
-                            await api.unblockPerson(userId);
-                            setWord((last) => ({
-                              done: t("en", "blocked.undo.done"),
-                              count: (last?.count ?? 0) + 1,
-                            }));
-                            await refresh();
-                          }}
-                        />
-                      }
-                    />
-                  );
-                })}
-              </Rows>
-            ) : null}
+            {people.map(({ userId, firstName, lastName, blockedAt }) => {
+              const date = day(blockedAt);
+              const name = firstName
+                ? fullName({ firstName, lastName })
+                : t("en", "blocked.someone", { date });
+              return (
+                <Card key={userId} style={styles.part}>
+                  <View>
+                    <Text strong>{name}</Text>
+                    {firstName ? (
+                      <Text variant="bodySmall" emphasis="secondary">
+                        {t("en", "blocked.on", { date })}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <AskFirst
+                    compact
+                    open={t("en", "blocked.undo")}
+                    label={`${t("en", "blocked.undo")}: ${name}`}
+                    title={t("en", "blocked.undo.title")}
+                    text={t("en", "blocked.undo.does")}
+                    yes={t("en", "blocked.undo")}
+                    no={t("en", "blocked.keep")}
+                    look="main"
+                    why={whyOf(t("en", "blocked.undo.failed"))}
+                    onYes={async () => {
+                      await api.unblockPerson(userId);
+                      setWord((last) => ({
+                        done: t("en", "blocked.undo.done"),
+                        count: (last?.count ?? 0) + 1,
+                      }));
+                      await refresh();
+                    }}
+                  />
+                </Card>
+              );
+            })}
           </>
         )}
       </WhenLoaded>

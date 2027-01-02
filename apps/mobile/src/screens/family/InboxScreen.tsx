@@ -100,7 +100,7 @@ function One({
           look={type === "emergency" ? "soon" : "quiet"}
         />
         {sentAt ? (
-          <Text variant="bodySmall" emphasis="secondary">
+          <Text variant="bodySmall" emphasis="secondary" style={styles.when}>
             {moment(sentAt)}
           </Text>
         ) : null}
@@ -125,5 +125,6 @@ function One({
 
 const styles = StyleSheet.create({
   card: { gap: space.s3 },
+  when: { flexShrink: 1 },
   about: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.s2 },
 });

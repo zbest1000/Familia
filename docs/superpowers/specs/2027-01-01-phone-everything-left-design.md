@@ -249,8 +249,8 @@ Without a Mac this can't be seen. The builder says so, and adds the picture at 4
 - No family yet: `Empty` with `family.empty`, `main` "Create a family" and `second` "Join a family". With a family both are `second` and stand side by side. With 10 families both go, and `family.tooMany` stands there.
 - Taking back a request: `AskSheet` with `family.asked.cancel.title`, `.does`, `.keep`, then `family.asked.cancelled`.
 - **People an invite connected you with** (`proposedFamilies`): a part `family.proposed.title` with agree (box `family.agree`, text to read) and decline (`AskSheet`). All `family.proposed.*`. In place of `family.proposed.textChanged` new `phone.agree.changed` "This text has changed. Update the app to read the new one, then try again."
-- **News**, here as one `Note` each: unread alerts, open requests, offers, notices, in the order of `apps/web/src/lib/family-news.tsx`. An urgent alert comes first and never says what it is about. On Home one `Note` with at most two lines and a way to the tab. With three or more the second line is new `phone.family.news.more` "And {count} more.", so that none is left out without a word. `family.news.read` marks a notice as seen with `markNoticeSeen`. Alerts open the website's `/inbox` until C.
-- Until C, the two rows at the end open the website (`/family/sharing`, `/family/shared`: add them to `WebsitePage`).
+- **News**, here as one `Note` each: unread alerts, open requests, offers, notices, in the order of `apps/web/src/lib/family-news.tsx`. An urgent alert comes first and never says what it is about. On Home one `Note` with at most two lines and a way to the tab. With three or more the second line is new `phone.family.news.more` "And {count} more.", so that none is left out without a word. `family.news.read` marks a notice as seen with `markNoticeSeen`. Alerts open `Inbox`. **Corrected with C:** before it they opened the website's `/inbox`.
+- **Corrected with C:** the two rows at the end open `FamilyShared` and `FamilySharing`. Until then they opened the website.
 
 ### B3. Create a family (`FamilyNew`)
 
@@ -347,11 +347,11 @@ Move `apps/web/src/lib/sharing/words.ts` (`kindsInWords`, `notesInWords`, `recor
   Stop sharing everything             only if something is shared
 ```
 
-- A family opens `ShareWithFamily` (`{ familyId }`), a person `ShareWithPerson` (`{ userId }`). Each shows first what is so now, and the form below a `second` button "Choose". Nothing opens from choices that may be old: the form loads them anew.
+- A family opens `ShareWithFamily` (`{ familyId }`), a person `ShareWithPerson` (`{ userId }`). Each shows first what is so now, and the form behind "Choose". **Corrected:** that is the `main` button, because it is the one thing to do there. Nothing opens from choices that may be old: the form loads them anew.
 - **The form**: `ManyChoices` with the nine kinds and their hints, none ticked that isn't shared today. Then `sharing.form.notes` as a separate box, off. Foot `action.save`. Above it, in words, who it is for: `sharing.family.who`, with the names. Exactly those names are sent, so that someone who joined meanwhile isn't included.
 - **Sensitive records**, only for one person: a `Fold` that is closed, with `sharing.form.sensitive.about`. Its content is loaded only on `sharing.form.sensitive.show`, because that is written in the log. Each has its own box, off. With a newly chosen one, the box `sharing.form.sensitive.sure` must be ticked. If one changed meanwhile: `sharing.form.changed`, it isn't chosen any more, and nothing was saved.
 - New members: `sharing.family.new` with `sharing.family.include`.
-- **See what Theo sees** (`sharing.person.preview`): the same page as C2, filled with `previewShared`.
+- **See what Theo sees** (`sharing.person.preview`): a page of its own (`SharePreview`, `{ userId }`) with the parts of C2, filled with `previewShared`.
 - `sharing.person.asFamily` and **stop everything** ask first. Afterwards `sharing.stop.done`. Lost answer: `sharing.unsure` / `sharing.stop.unsure` with `sharing.lookAgain`, and no form until it has loaded.
 - `sharing.never` and `sharing.takeBack` stand at the end of the page.
 
@@ -381,18 +381,18 @@ A list of people with the kinds they share. A person's page has `shared.from.abo
 - Relation: `FamilyRelated`, one choice from the list of the website and "No answer", then the question about blood with `family.blood.hint`. It is optional, and none is chosen beforehand.
 - Alerts: a `Switch` with the new name `phone.family.alertsFrom` "Alerts from {name}". After it `family.mute.isOn` or `.isOff`.
 - **Block**: `AskSheet` with `block.does` and the three `block.limit.*`, a `Fold` `block.limits` with `BLOCK_LIMITS`, and `block.yes` as `danger`. Then back to the family, `block.done`. Nothing tells the other person, and the app doesn't suggest to tell them.
-- A person without an age: only the name, and "Remove" for the manager. One that they blocked: `family.person.blocked` and the way to the list of blocks.
+- A person without an age: only the name, and "Remove" for the manager. So they can't be blocked from the phone, as they can on the website. One that they blocked: `family.person.blocked` and the way to the list of blocks.
 
 ### C4. Tree (`FamilyTree`, `{ familyId }`)
 
-From a row `familyTree.open` on the page of a family. By `familyTree()` of `@familia/domain`, as the website: each generation is a part with its name, people as small white cards in rows that wrap, in the middle a card "You" with the ink edge. A thin line in `hairline` joins the generations. No branches between single people: the tree never says whose child or parent someone is. Below: `familyTree.others`, and `familyTree.unplaced` with a way to say what they are. Two answers that don't fit: `familyTree.clash` on that person, seen only by this person. With large text it is a list. A screen reader hears each group with its name, then the people.
+From a row `familyTree.open` on the page of a family. By `familyTree()` of `@familia/domain`, as the website: one part `familyTree.tree`, in which each group of a generation has its name (**corrected:** a generation can hold several groups, such as parents and aunts), people as small white cards in rows that wrap, in the middle a card "You" with the ink edge. A card opens the page of the person. A short thin line joins the generations (**corrected:** in `edge`, as `hairline` was too faint alone). No branches between single people: the tree never says whose child or parent someone is. Below: `familyTree.others`, and `familyTree.unplaced` with a way to say what they are. Two answers that don't fit: `familyTree.clash` in a `Note` below the cards of the group, with a way to change the answer, seen only by this person. With large text it is a list. A screen reader hears each group with its name, then the people.
 
 ### C5. Blocks, notes, alerts
 
 - **Blocking people** (`Blocked`), from a row at the end of the Family tab: `blocked.*`, `blocked.undo` asks first.
 - **Private notes** (`family.notes.*`): a part on the tab, only if there are any.
-- **Send an alert** (`AlertNew`, perhaps with `{ userId }`): kind, topic, who (members with an age whom they haven't blocked), nobody chosen beforehand except the one they came from. `family.alert.whatTheySee`, `family.alert.howItArrives`. For `hereditary_risk` also `family.alert.hereditary`. For `emergency` `family.alert.phoneInstead` stands **above** the button. The draft ID of the website's form, for 10 minutes. Too many: the text of the API and `family.alert.leaveOut`.
-- **Inbox** (`Inbox`): `inbox.*`, unread ones first as the API gives them, "Mark as read" for each. Opening the page marks nothing. Home and the tab now lead here.
+- **Send an alert** (`AlertNew`, perhaps with `{ userId }`): kind, topic, who (members with an age whom they haven't blocked), nobody chosen beforehand except the one they came from. `family.alert.whatTheySee`, `family.alert.howItArrives`. For `hereditary_risk` also `family.alert.hereditary`. For `emergency` `family.alert.phoneInstead` stands **above** the button. The same draft ID for the very same answers, for 10 minutes, as on the website. The form of the phone keeps an ID while answers change, and the API would take a changed alert for a repeat, so `useForm` has `onlySame` for this. Too many: the text of the API and `family.alert.leaveOut`.
+- **Inbox** (`Inbox`): `inbox.*`, unread ones first as the API gives them, "Mark as read" for each. Opening the page marks nothing. The news on the tab leads here, and Home leads to the tab.
 - **News** on the tab and Home: now also for these.
 - Remove the last links to `/family…` and `/inbox` from `WebsitePage`, and `family.onPhone`.
 
