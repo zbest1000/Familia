@@ -19,7 +19,10 @@ export function GuardianCodeScreen() {
       <WhenLoaded of={loaded}>
         {({ link }) =>
           link ? (
-            <QrCode isLarge text={link.url} label={t("en", "teen.link.code")} />
+            <>
+              <QrCode isLarge text={link.url} label={t("en", "teen.link.code")} />
+              <Text style={{ textAlign: "center" }}>{t("en", "phone.join.scanThis")}</Text>
+            </>
           ) : (
             <Text>{t("en", "teen.link.ended")}</Text>
           )

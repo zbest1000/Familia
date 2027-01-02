@@ -136,6 +136,21 @@ it("says so if they refuse, with the way to the settings, and pasting still work
   expect(onToken).toHaveBeenCalledExactlyOnceWith(TOKEN);
 });
 
+it("says what to do if it finds nothing for a while", async () => {
+  await open();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    await press(SCAN);
+    expect(words()).toContain(t("en", "join.scanning"));
+    await act(async () => void vi.advanceTimersByTime(8000));
+    expect(words()).toContain(t("en", "phone.join.nothingYet"));
+    expect(isOn()).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(words()).toContain(t("en", "phone.join.pasteHint"));
+});
+
 describe("on an iPhone", () => {
   const sees = (data: string) => act(async () => view()?.props.onBarcodeScanned({ data }));
 

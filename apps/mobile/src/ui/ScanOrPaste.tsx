@@ -140,6 +140,7 @@ export function ScanOrPaste({
           name={FIELD}
           // eslint-disable-next-line security/detect-object-injection -- one of two names
           label={t("en", PASTE[path])}
+          hint={t("en", "phone.join.pasteHint")}
           value={link}
           onChange={(text) => {
             setLink(text);
@@ -160,8 +161,16 @@ export function ScanOrPaste({
 
 type Seen = { onText: (text: string) => void; onFail: () => void };
 
+/** After this, whoever holds the phone would think that it doesn't work. */
+const LONG_MS = 8000;
+
 function Scanning({ onStop, ...seen }: Seen & { onStop: () => void }) {
-  const says = t("en", "join.scanning");
+  const [isSlow, setSlow] = useState(false);
+  useEffect(() => {
+    const wait = setTimeout(() => setSlow(true), LONG_MS);
+    return () => clearTimeout(wait);
+  }, []);
+  const says = t("en", isSlow ? "phone.join.nothingYet" : "join.scanning");
   useEffect(() => AccessibilityInfo.announceForAccessibility(says), [says]);
   return (
     <IntoView>

@@ -531,7 +531,9 @@ describe("waiting for a guardian", () => {
     expect(words()).toContain(TEEN_URL(TEEN_TOKEN));
     expect(words()).toContain("It works until January 8, 2027.");
     await press(`${say("action.share")}: ${say("teen.link.label")}`);
-    expect(share).toHaveBeenCalledWith({ message: TEEN_URL(TEEN_TOKEN) });
+    expect(share).toHaveBeenCalledWith({
+      message: say("teen.link.message", { url: TEEN_URL(TEEN_TOKEN) }),
+    });
     await press(say("family.link.big"));
     // No secret in the way to it.
     expect(went).toEqual([["GuardianCode", undefined]]);

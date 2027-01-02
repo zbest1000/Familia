@@ -9,6 +9,7 @@ import { api } from "../../../lib/api";
 import { useBack } from "../../../lib/use-back";
 import { whyNotSurelySaved } from "../../../lib/why-failed";
 import {
+  AskSheet,
   Button,
   Checkbox,
   Foot,
@@ -22,6 +23,14 @@ import {
 import { styles } from "../parts";
 
 import { isSameItem, SensitiveItems } from "./SensitiveItems";
+import { KIND_OF } from "./words";
+
+const sameOnes = <T,>(a: readonly T[], b: readonly T[], isSame: (a: T, b: T) => boolean) =>
+  a.length === b.length && a.every((one) => b.some((other) => isSame(one, other)));
+const isSameSetting = (a: PersonSharing, b: PersonSharing): boolean =>
+  a.notes === b.notes &&
+  sameOnes(a.kinds, b.kinds, Object.is) &&
+  sameOnes(a.items, b.items, isSameItem);
 
 const NOTHING: PersonSharing = { kinds: [], notes: false, items: [] };
 
@@ -61,6 +70,7 @@ export function KindsForm({
   const [problem, setProblem] = useState<{ text: string; isUnsure: boolean; count: number }>();
   /** The list of sensitive records is closed again with each. */
   const [round, setRound] = useState(0);
+  const [isLeaving, setLeaving] = useState(false);
   const isLarge = useLargeText();
 
   /** Only what is new needs a yes of its own. */
@@ -112,8 +122,12 @@ export function KindsForm({
     return setBusy(false);
   }
 
+  /** What was lost may be saved, so then there is nothing to warn of: the page looks how it is. */
+  const isChanged = !isLost && !isSameSetting(choice, saved ?? NOTHING);
   function cancel() {
-    if (!busy) onCancel(isLost);
+    if (busy) return true;
+    if (isChanged) setLeaving(true);
+    else onCancel(isLost);
     return true;
   }
   useBack(cancel, true);
@@ -148,6 +162,8 @@ export function KindsForm({
         choices={SHARED_KINDS.map((kind) => ({
           value: kind,
           label: kindInWords(kind),
+          // eslint-disable-next-line security/detect-object-injection -- one of our own names
+          kind: KIND_OF[kind],
           hint: t("en", `sharing.kind.${kind}.hint`),
         }))}
         values={choice.kinds}
@@ -194,6 +210,16 @@ export function KindsForm({
           label={t("en", "action.cancel")}
           disabled={busy}
           onPress={() => void cancel()}
+        />
+        <AskSheet
+          isOpen={isLeaving}
+          title={t("en", "phone.family.leave.title")}
+          text={t("en", "phone.family.leave.does")}
+          yes={t("en", "phone.family.leave.yes")}
+          no={t("en", "phone.family.leave.no")}
+          look="main"
+          onYes={() => onCancel(false)}
+          onNo={() => setLeaving(false)}
         />
       </View>
     </Screen>

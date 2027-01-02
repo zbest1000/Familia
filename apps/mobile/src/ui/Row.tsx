@@ -5,6 +5,7 @@ import { Children, createContext, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { Icon, ICONS, KindIcon, type Kind } from "./Icon";
+import { Initials } from "./Initials";
 import { colors, corners, VERY_LARGE } from "./looks";
 import { useGrown, useLargeText, useSignScale } from "./phone";
 import { Tag, type TagLook } from "./Tag";
@@ -21,6 +22,8 @@ type Props = {
   note?: string | string[] | undefined;
   /** For the icon in front. Only where the rows are of different kinds. */
   kind?: Kind | undefined;
+  /** The name of whoever it is about, for their initials in front. */
+  person?: string | undefined;
   /** One of `ICONS`, for a sign that belongs to no kind of record. */
   icon?: string | undefined;
   /** At the right. It goes below the title if both don't fit. */
@@ -74,6 +77,7 @@ function Pressed({
   title,
   note,
   kind,
+  person,
   icon,
   value,
   isCount = false,
@@ -99,7 +103,7 @@ function Pressed({
   const notes = [note ?? []].flat();
   // Both stand beside the first line: with very large text always, so that all rows of a list are
   // alike, and else beside many lines. Beside a tag, which is in the middle, the arrow is there too.
-  const isAtTop = Boolean(kind) && (isVeryLarge || (isTall && (isLarge || !tag)));
+  const isAtTop = Boolean(kind ?? person) && (isVeryLarge || (isTall && (isLarge || !tag)));
   const firstLine = grown(LETTERS.body.lineHeight);
   const middleOf = (size: number) => ({ paddingTop: Math.max(0, (firstLine - size) / 2) });
   const tile = isVeryLarge ? SMALL_TILE : TILE;
@@ -108,9 +112,13 @@ function Pressed({
     accessibilityLabel ?? [title, ...notes, value, tag?.text, mark].filter(Boolean).join(", ");
   const inside = (
     <>
-      {kind ? (
+      {kind || person ? (
         <View style={isAtTop && [styles.top, middleOf(tile)]}>
-          <KindIcon kind={kind} size={tile} />
+          {kind ? (
+            <KindIcon kind={kind} size={tile} />
+          ) : (
+            <Initials name={person ?? ""} size={tile} />
+          )}
         </View>
       ) : null}
       {icon ? <Icon lines={icon} color={disabled ? colors.offText : colors.text} /> : null}

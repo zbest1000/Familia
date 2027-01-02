@@ -49,7 +49,8 @@ export function LinkWithCode({
 
   async function onShare(url: string) {
     try {
-      await errand(() => Share.share({ message: url }));
+      // With a sentence: whoever gets a bare address doesn't know what it is, or whether to open it.
+      await errand(() => Share.share({ message: t("en", `${words}.message`, { url }) }));
     } catch {
       onNotShared(t("en", `${words}.shareFailed`));
     }
@@ -60,6 +61,12 @@ export function LinkWithCode({
       <Text>{t("en", `${words}.intro`)}</Text>
       {link ? (
         <>
+          <Button
+            look={look}
+            label={t("en", "action.share")}
+            accessibilityLabel={`${t("en", "action.share")}: ${t("en", `${words}.label`)}`}
+            onPress={() => void onShare(link.url)}
+          />
           <CardFrame>
             <View style={styles.part}>
               <QrCode text={link.url} label={t("en", `${words}.code`)} />
@@ -68,12 +75,6 @@ export function LinkWithCode({
               </Text>
             </View>
           </CardFrame>
-          <Button
-            look={look}
-            label={t("en", "action.share")}
-            accessibilityLabel={`${t("en", "action.share")}: ${t("en", `${words}.label`)}`}
-            onPress={() => void onShare(link.url)}
-          />
           <Facts>
             <Fact copies name={t("en", `${words}.label`)} value={link.url} />
           </Facts>

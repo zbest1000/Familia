@@ -2,6 +2,7 @@ import { t } from "@familia/copy";
 import { RelationshipAnswer } from "@familia/domain";
 import { isNotFound, mayHaveWorked } from "@familia/sdk";
 import { useState } from "react";
+import { View } from "react-native";
 
 import { api } from "../../lib/api";
 import { sayNext } from "../../lib/say-next";
@@ -9,10 +10,11 @@ import { useLoad } from "../../lib/use-load";
 import { useGo } from "../../navigation/go";
 import { Button, Foot, IntoView, OneChoice, Problem, Screen, Text, WhenLoaded } from "../../ui";
 
-import { OnlyWithFamilies } from "./parts";
+import { OnlyWithFamilies, styles } from "./parts";
 import { inWords, savedAs, whyNotOf } from "./related";
 
 import type { ScreenProps } from "../../features/types";
+import type { Choice } from "../../ui";
 import type { FamilyAnswers, FamilyPerson } from "@familia/sdk";
 
 type Params = { familyId: string; userId: string };
@@ -51,6 +53,11 @@ function Load(params: Params) {
 }
 
 const NO_ANSWER = "";
+type Chosen = RelationshipAnswer | typeof NO_ANSWER;
+const ANSWERS: Choice<Chosen>[] = [
+  ...RelationshipAnswer.options.map((value) => ({ value, label: inWords(value) })),
+  { value: NO_ANSWER, label: t("en", "family.related.none") },
+];
 
 function Form({
   person: { userId, firstName: name },
@@ -61,9 +68,9 @@ function Form({
 }) {
   const go = useGo();
   // Not among the drafts of the app: this can reveal an adoption, and is quickly chosen again.
-  const [type, setType] = useState<RelationshipAnswer | typeof NO_ANSWER | undefined>(
-    mine.type ?? undefined,
-  );
+  const [type, setType] = useState<Chosen | undefined>(mine.type ?? undefined);
+  // Once there is an answer, the others make room: what comes next stands right below it.
+  const [isChoosing, setChoosing] = useState(type === undefined);
   const [blood, setBlood] = useState(mine.biologicalLink ?? undefined);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{ text: string; isUnsure: boolean; count: number }>();
@@ -103,17 +110,28 @@ function Form({
         </Foot>
       }
     >
-      <OneChoice
-        label={t("en", "family.related", { name })}
-        hint={t("en", "family.related.whoSees", { name })}
-        choices={[
-          ...RelationshipAnswer.options.map((value) => ({ value, label: inWords(value) })),
-          { value: NO_ANSWER, label: t("en", "family.related.none") },
-        ]}
-        value={type}
-        onChange={setType}
-        disabled={busy}
-      />
+      <View style={styles.part}>
+        <OneChoice
+          label={t("en", "family.related", { name })}
+          hint={t("en", "family.related.whoSees", { name })}
+          choices={ANSWERS.filter(({ value }) => isChoosing || value === type)}
+          value={type}
+          onChange={(next) => {
+            setType(next);
+            setChoosing(next === undefined);
+          }}
+          disabled={busy}
+        />
+        {isChoosing ? null : (
+          <Button
+            look="quiet"
+            label={t("en", "familyTree.change")}
+            accessibilityLabel={t("en", "familyTree.changeFor", { name })}
+            disabled={busy}
+            onPress={() => setChoosing(true)}
+          />
+        )}
+      </View>
       {type ? (
         <OneChoice
           label={t("en", "family.blood")}

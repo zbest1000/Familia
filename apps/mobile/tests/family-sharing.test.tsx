@@ -221,7 +221,7 @@ describe("what I share", () => {
 
 describe("sharing with a family", () => {
   const see = () => open("ShareWithFamily", { familyId: "f1" });
-  const CHOOSE = say("sharing.family.changeFor", { name: "The Lovelaces" });
+  const CHOOSE = say("phone.family.family.choose");
 
   it("has nine boxes and one for notes, and none is ticked", async () => {
     await see();
@@ -325,8 +325,17 @@ describe("sharing with a family", () => {
   it("forgets what was ticked and not saved", async () => {
     await see();
     await press(CHOOSE);
+    // Nothing was changed, so nothing is asked.
+    await press(CANCEL);
+    expect(words()).not.toContain(say("phone.family.leave.title"));
+    await press(CHOOSE);
     await press(kind("allergies"));
     await press(CANCEL);
+    expect(words()).toContain(say("phone.family.leave.title"));
+    await press(say("phone.family.leave.no"));
+    expect(ticked()).toHaveLength(1);
+    await press(CANCEL);
+    await press(say("phone.family.leave.yes"));
     expect(sentTo("PUT sharing/family")).toEqual([]);
     expect(words()).not.toContain(say("sharing.unsure"));
     await press(CHOOSE);
@@ -347,7 +356,8 @@ describe("sharing with a family", () => {
 
 describe("sharing with one person", () => {
   const see = () => open("ShareWithPerson", { userId: "u1" });
-  const CHOOSE = say("sharing.person.changeFor", { name: "Byron" });
+  const CHOOSE = say("phone.family.person.choose", { name: "Byron" });
+  const CHANGE = say("phone.family.person.change", { name: "Byron" });
   const SHOW = say("sharing.form.sensitive.show");
   const SENSITIVE = say("sharing.form.sensitive");
   const ONE = "Conditions: Depression · 2019";
@@ -360,7 +370,7 @@ describe("sharing with one person", () => {
     now.choices = mine("conditions");
     await see();
     expect(words()).toContain(say("sharing.person.family"));
-    await press(CHOOSE);
+    await press(CHANGE);
     expect(ticked()).toEqual([kind("conditions")]);
     await press(SENSITIVE);
     expect(words()).toContain(say("sharing.form.sensitive.about", { name: "Byron" }));
@@ -434,7 +444,7 @@ describe("sharing with one person", () => {
       { userId: "u1", kinds: [], notes: false, items: [{ kind: "conditions", id: "c1" }] },
     ];
     await see();
-    await press(CHOOSE);
+    await press(CHANGE);
     expect(words()).toContain(say("sharing.form.sensitive.count", { count: 1 }));
     await press(`${SENSITIVE}, ${say("sharing.form.sensitive.count", { count: 1 })}`);
     await press(SHOW);
@@ -456,7 +466,7 @@ describe("sharing with one person", () => {
     ];
     await see();
     expect(words()).toContain("Your notes only with: Conditions.");
-    await press(CHOOSE);
+    await press(CHANGE);
     expect(words()).toContain(say("sharing.person.someNotes", { name: "Byron" }));
     expect(ticked()).toEqual([kind("conditions"), kind("allergies")]);
   });

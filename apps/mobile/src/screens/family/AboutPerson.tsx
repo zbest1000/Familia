@@ -37,14 +37,20 @@ export function AboutPerson({ familyId, person }: Given) {
       )}
       <Rows>
         <Row
+          kind="shared"
           title={t("en", "shared.from", { name })}
           onPress={() => go.to("SharedFrom", { userId })}
         />
         <Row
+          kind="privacy"
           title={t("en", "phone.family.shareWith", { name })}
           onPress={() => go.to("ShareWithPerson", { userId })}
         />
-        <Row title={t("en", "family.alert.open")} onPress={() => go.to("AlertNew", { userId })} />
+        <Row
+          kind="support"
+          title={t("en", "family.alert.open")}
+          onPress={() => go.to("AlertNew", { userId })}
+        />
       </Rows>
       {data ? <Alerts {...{ userId, name, refresh }} isMuted={data.muted} /> : null}
     </>
@@ -64,6 +70,7 @@ function Related({
       <WordHere word={word} />
       <Rows>
         <Row
+          kind="family"
           title={mine.type ? inWords(mine.type) : t("en", "family.related.none")}
           accessibilityLabel={`${t("en", "family.related", { name })}, ${
             mine.type ? inWords(mine.type) : t("en", "family.related.none")
@@ -193,7 +200,7 @@ export function BlockedByMe({ person }: { person: FamilyPerson }) {
     <View style={styles.part}>
       <Text>{t("en", "family.person.blocked")}</Text>
       <Rows>
-        <Row kind="privacy" title={t("en", "blocked.title")} onPress={() => go.to("Blocked")} />
+        <Row kind="security" title={t("en", "blocked.title")} onPress={() => go.to("Blocked")} />
       </Rows>
     </View>
   );

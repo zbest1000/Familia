@@ -33,7 +33,10 @@ function Code({ id }: { id: string }) {
       <WhenLoaded of={loaded}>
         {({ url }) =>
           url ? (
-            <QrCode isLarge text={url} label={t("en", "family.link.code")} />
+            <>
+              <QrCode isLarge text={url} label={t("en", "family.link.code")} />
+              <Text style={{ textAlign: "center" }}>{t("en", "phone.join.scanThis")}</Text>
+            </>
           ) : (
             <Text>{t("en", "family.link.ended")}</Text>
           )

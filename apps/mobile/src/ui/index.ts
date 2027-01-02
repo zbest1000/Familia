@@ -27,6 +27,7 @@ export { Checkbox, fieldLook, Question, Signed, useFocus, Wrong } from "./field-
 export { Fade } from "./Fade";
 export { Fold } from "./Fold";
 export { Heading } from "./Heading";
+export { Initials } from "./Initials";
 export { Input } from "./Input";
 export { IntoView } from "./IntoView";
 export { colorsOf, Icon, ICONS, KindIcon, type Kind } from "./Icon";

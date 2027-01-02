@@ -1,12 +1,25 @@
 // What someone shares, in whole sentences. As on the website.
 
 import { t } from "@familia/copy";
-import { sharedWith, type EffectiveSharing, type SharingChoices } from "@familia/domain";
+import {
+  sharedWith,
+  type EffectiveSharing,
+  type SharedKind,
+  type SharingChoices,
+} from "@familia/domain";
 import { inOneList, kindsInWords, notesInWords } from "@familia/records";
 
 import { fullName } from "../../../lib/family/family";
 
+import type { Kind } from "../../../ui";
 import type { FamilyPerson } from "@familia/sdk";
+
+/** The icon of each, the same as where this person has their own. */
+export const KIND_OF: Record<SharedKind, Kind> = {
+  ...{ conditions: "conditions", medications: "medications", allergies: "allergies" },
+  ...{ vaccines: "vaccines", visits: "visits", lab_results: "results" },
+  ...{ measurements: "measurements", check_ins: "checkIns", emergency_card: "emergency" },
+};
 
 export type FamilyChoice = SharingChoices["families"][number];
 

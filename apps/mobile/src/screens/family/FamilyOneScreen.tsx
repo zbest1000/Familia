@@ -127,16 +127,20 @@ type Given = {
 function Inside({ all, onDone, whyMissing }: Given) {
   const { family, people, requests, link } = all;
   const { id, isCreator, offerId } = family;
+  const list = <People familyId={id} people={people} />;
+  // Until someone is there, the next step is to invite them.
+  const isFirst = !people.some(({ state }) => state === "member");
   return (
     <>
       {offerId ? <Offer offerId={offerId} from={family.creatorFirstName} onDone={onDone} /> : null}
       {requests.length > 0 ? (
         <Requests familyId={id} {...{ requests, onDone, whyMissing }} />
       ) : null}
-      <People familyId={id} people={people} />
+      {isCreator && isFirst ? null : list}
       {isCreator ? (
         <InviteWithLink familyId={id} isMain={!offerId} {...{ link, onDone, whyMissing }} />
       ) : null}
+      {isCreator && isFirst ? list : null}
       {isCreator ? <Manage {...{ all, onDone, whyMissing }} /> : <Leave {...{ all, whyMissing }} />}
     </>
   );
@@ -191,7 +195,7 @@ function Requests({
 }: Omit<Given, "all"> & { familyId: string; requests: JoinRequest[] }) {
   const [busy, setBusy] = useState<string | null>(null);
   async function answer({ id, firstName: name }: JoinRequest, approve: boolean) {
-    setBusy(`${approve}-${id}`);
+    setBusy(id);
     try {
       await api.answerJoinRequest(familyId, id, approve);
       await onDone({
@@ -211,20 +215,9 @@ function Requests({
     <Part title={t("en", "family.requests.title")}>
       <Text>{t("en", "family.requests.intro")}</Text>
       {requests.map((request) => {
+        const { firstName: name } = request;
         const who = fullName(request);
-        const button = (approve: boolean) => {
-          const label = t("en", approve ? "family.requests.approve" : "family.requests.decline");
-          return (
-            <Button
-              look={approve ? "second" : "quiet"}
-              label={label}
-              accessibilityLabel={`${label}: ${who}`}
-              busy={busy === `${approve}-${request.id}`}
-              disabled={busy !== null}
-              onPress={() => void answer(request, approve)}
-            />
-          );
-        };
+        const label = (key: "approve" | "decline") => t("en", `family.requests.${key}`);
         return (
           <Card key={request.id} style={styles.part}>
             <Heading level={3}>{who}</Heading>
@@ -233,8 +226,26 @@ function Requests({
             )}
             {request.iBlockedThem ? <Text>{t("en", "family.requests.youBlocked")}</Text> : null}
             <Buttons>
-              {button(true)}
-              {button(false)}
+              <Button
+                look="second"
+                label={label("approve")}
+                accessibilityLabel={`${label("approve")}: ${who}`}
+                busy={busy === request.id}
+                disabled={busy !== null}
+                onPress={() => void answer(request, true)}
+              />
+              {/* They are told, and the same link doesn't let them ask again. So not by one press. */}
+              <AskFirst
+                opener="quiet"
+                open={label("decline")}
+                label={`${label("decline")}: ${who}`}
+                title={t("en", "family.requests.decline.title", { name })}
+                text={t("en", "family.requests.decline.does", { name })}
+                yes={label("decline")}
+                no={t("en", "action.cancel")}
+                why={whyOf(t("en", "family.requests.failed"))}
+                onYes={() => answer(request, false)}
+              />
             </Buttons>
           </Card>
         );
@@ -258,6 +269,7 @@ function People({ familyId, people }: { familyId: string; people: FamilyPerson[]
           {members.map((person) => (
             <Row
               key={person.userId}
+              person={fullName(person)}
               title={fullName(person)}
               note={person.age === null ? undefined : ageInWords(person.age)}
               onPress={() => go.to("FamilyPerson", { familyId, userId: person.userId })}
@@ -267,9 +279,15 @@ function People({ familyId, people }: { familyId: string; people: FamilyPerson[]
       ) : (
         <Text>{t("en", "family.people.none")}</Text>
       )}
-      <Rows>
-        <Row title={t("en", "familyTree.open")} onPress={() => go.to("FamilyTree", { familyId })} />
-      </Rows>
+      {members.length > 0 ? (
+        <Rows>
+          <Row
+            kind="family"
+            title={t("en", "familyTree.open")}
+            onPress={() => go.to("FamilyTree", { familyId })}
+          />
+        </Rows>
+      ) : null}
       {left.map((person) => (
         <Text key={person.userId} variant="bodySmall" emphasis="secondary">
           {t("en", "family.person.left", { name: fullName(person) })}

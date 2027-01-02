@@ -173,7 +173,7 @@ describe("one person", () => {
     expect(sent.map(({ what }) => what)).not.toContain("GET families/people/u1");
     now.families = [family({ isCreator: true })];
     await see();
-    expect(words().trim()).toBe(`Byron King\n${block}\n${say("family.remove")}`);
+    expect(words().trim()).toBe(`Byron King\n${block}\n${say("family.removeFrom", BYRON)}`);
   });
 
   it.each([
@@ -235,6 +235,10 @@ describe("what someone is to me", () => {
     expect(button(`${BLOOD}: ${say("family.blood.yes")}`).props.accessibilityState.checked).toBe(
       true,
     );
+    // The answer stands there alone until they want another one.
+    expect(words()).not.toContain("Cousin");
+    await press(say("familyTree.changeFor", BYRON));
+    expect(words()).toContain("Cousin");
     await press(`${QUESTION}: ${say("family.related.none")}`);
     await press(SAVE);
     expect(sentTo(PUT)).toEqual([{ type: null, biologicalLink: null }]);
@@ -293,7 +297,8 @@ describe("the family tree", () => {
       const places = [
         ...[say("familyTree.group.parents"), "Byron King", `${say("familyTree.you")}\n`],
         ...[
-          say("familyTree.group.siblings"),
+          // On small cards it stands on the card, and with large text above the row.
+          ...(fontScale === 1 ? [] : [say("familyTree.group.siblings")]),
           "Anne",
           say("familyTree.group.children"),
           "Mary Somer",
@@ -301,6 +306,11 @@ describe("the family tree", () => {
         ...[say("familyTree.others"), "Claire", say("familyTree.unplaced"), "Ralph"],
       ].map(at);
       expect(places).toEqual([...places].sort((a, b) => a - b));
+      expect(words()).toContain(
+        fontScale === 1 ? "Anne\n30 years old\nSibling" : "Anne\n30 years old\n",
+      );
+      // The heading has said it already, and a screen reader hears it all the same.
+      expect(words()).not.toMatch(/61 years old\nParent$/m);
       expect(pressablesWithoutNameOrRoom()).toEqual([]);
       await press("Byron King, 61 years old, Parent");
       await press(say("family.related", { name: "Ralph" }));

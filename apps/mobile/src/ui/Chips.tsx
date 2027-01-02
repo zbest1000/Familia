@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { Question, type Asked } from "./field-parts";
-import { Icon, ICONS } from "./Icon";
+import { Icon, ICONS, KindIcon, type Kind } from "./Icon";
 import { colors, corners, MIN_TARGET } from "./looks";
 import { useReduceMotion, useSignScale } from "./phone";
 import { Tag } from "./Tag";
@@ -16,6 +16,8 @@ export type Choice<V> = {
   tag?: string | undefined;
   /** What belongs to it, below its words, where one answer stands on each line. */
   hint?: string | undefined;
+  /** For the icon of a kind of record in front of it, where one answer stands on each line. */
+  kind?: Kind | undefined;
 };
 
 type Shared<V> = Asked & {
@@ -179,6 +181,11 @@ function Chip<V>({
           )}
         </View>
       ) : null}
+      {choice.kind && isStacked ? (
+        <View style={styles.kind}>
+          <KindIcon kind={choice.kind} size={36} />
+        </View>
+      ) : null}
       {choice.tag ? (
         <View style={styles.tagged}>
           {words}
@@ -330,6 +337,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.edge,
   },
+  kind: { marginRight: space.s2 },
   markOfMany: { borderRadius: 4 },
   withHint: { flex: 1, gap: 2, paddingVertical: space.s1 },
   words: { flexShrink: 1 },

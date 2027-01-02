@@ -42,8 +42,9 @@ function Everyone() {
               {people.map((person) => (
                 <Row
                   key={person.userId}
+                  person={fullName(person)}
                   title={fullName(person)}
-                  note={inOneList(person.kinds.map(kindInWords))}
+                  note={[inOneList(person.kinds.map(kindInWords))]}
                   onPress={() => go.to("SharedFrom", { userId: person.userId })}
                 />
               ))}

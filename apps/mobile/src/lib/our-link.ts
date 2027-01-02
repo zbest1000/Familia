@@ -34,6 +34,12 @@ const WHY: Record<LinkPath, Record<LinkProblem, CopyKey>> = {
   },
 };
 
+/** Our own message has a sentence before the link, and people paste all of it. */
+function linkIn(text: string): string {
+  const [link, ...others] = text.match(/(?<!\S)https?:\/\/\S+/gi) ?? [];
+  return link && others.length === 0 ? link : text;
+}
+
 /** 32 random bytes as the API writes them. */
 const WHOLE = /^[A-Za-z0-9_-]{43}$/;
 
@@ -49,7 +55,7 @@ export function readLink(
   text: string,
   path: LinkPath,
 ): { token: string } | { problem: LinkProblem } {
-  const trimmed = text.trim();
+  const trimmed = linkIn(text.trim());
   if (!trimmed) return { problem: "none" };
   const url = /^https?:\/\//i.test(trimmed) ? urlOf(trimmed) : null;
   if (!url) return { problem: "notALink" };

@@ -672,6 +672,10 @@ describe("one family, for whoever manages it", () => {
     expect(sentTo("POST families/f1/requests/r1")).toEqual([{ approve: true }]);
     expect(words()).toContain(wordsOf("family.requests.approved", { name: "Mary" }));
     await press(`${wordsOf("family.requests.decline")}: Joan Somer`);
+    // One press beside Approve is soon made by accident.
+    expect(words()).toContain(wordsOf("family.requests.decline.title", { name: "Joan" }));
+    expect(sentTo("POST families/f1/requests/r2")).toEqual([]);
+    await press(wordsOf("family.requests.decline"));
     expect(sentTo("POST families/f1/requests/r2")).toEqual([{ approve: false }]);
     expect(words()).toContain(wordsOf("family.requests.declined", { name: "Joan" }));
   });
@@ -696,7 +700,9 @@ describe("one family, for whoever manages it", () => {
     const first = now.link ?? "";
     expect(words()).toContain(URL_OF(first));
     await press(`${wordsOf("action.share")}: ${wordsOf("family.link.label")}`);
-    expect(share).toHaveBeenCalledExactlyOnceWith({ message: URL_OF(first) });
+    expect(share).toHaveBeenCalledExactlyOnceWith({
+      message: wordsOf("family.link.message", { url: URL_OF(first) }),
+    });
     await press(wordsOf("family.link.big"));
     // By the family, and never with the link.
     expect(went).toEqual([["FamilyCode", { id: "f1" }]]);
@@ -821,7 +827,7 @@ describe("the large code", () => {
 
 describe("one person", () => {
   const see = () => open("FamilyPerson", { familyId: "f1", userId: "u1" });
-  const REMOVE = wordsOf("family.removeFor", { name: "Byron King" });
+  const REMOVE = wordsOf("family.removeFrom", { name: "Byron" });
   beforeEach(() => {
     now.families = [family({ isCreator: true })];
     now.people = [person()];
@@ -890,7 +896,7 @@ describe("one person", () => {
 
 describe("handing over", () => {
   const see = () => open("FamilyHandOver", { id: "f1" });
-  const YES = wordsOf("family.handOver.yes");
+  const YES = wordsOf("phone.family.handOver.yes");
   beforeEach(() => {
     now.families = [family({ isCreator: true })];
     now.people = [person(), person({ userId: "u2", firstName: "Mary", age: null })];

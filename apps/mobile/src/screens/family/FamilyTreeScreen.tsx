@@ -2,7 +2,7 @@ import { t } from "@familia/copy";
 import { ageOn, answersClash, familyTree, todayHere } from "@familia/domain";
 import { isNotFound, type TreePerson } from "@familia/sdk";
 import { space } from "@familia/tokens";
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
@@ -16,6 +16,7 @@ import {
   colors,
   corners,
   Heading,
+  Initials,
   Note,
   Part,
   Press,
@@ -31,6 +32,7 @@ import { Gone, OnlyWithFamilies, styles as shared, WordHere, type Word } from ".
 import { Confirm, inWords, theySaid } from "./related";
 
 import type { ScreenProps } from "../../features/types";
+import type { RelationshipAnswer, TreeGroup } from "@familia/domain";
 
 type Params = { familyId: string };
 
@@ -88,12 +90,22 @@ type About = {
   onDone: (said: Omit<Word, "count">) => Promise<void>;
 };
 
+const isBesideMe = ({ group }: { group: TreeGroup }) =>
+  group === "partners" || group === "siblings";
+
+/** What the heading above them says already. */
+const SAID_ABOVE: Record<TreeGroup, RelationshipAnswer> = {
+  ...({ grandparents: "grandparent", parents: "parent", aunts_uncles: "aunt_uncle" } as const),
+  ...({ partners: "partner", siblings: "sibling", cousins: "cousin" } as const),
+  ...({ children: "child", nieces_nephews: "niece_nephew", grandchildren: "grandchild" } as const),
+};
+
 function Inside({ familyId, people, onDone }: About) {
   const isLarge = useLargeText();
   const { generations, others, unplaced } = familyTree(people);
   return (
     <>
-      <Part title={t("en", "familyTree.tree")}>
+      <View style={shared.part}>
         {people.length === 0 ? <Text>{t("en", "family.people.none")}</Text> : null}
         <View style={isLarge && styles.list}>
           {generations.map(({ isMine, groups }, at) => (
@@ -101,18 +113,30 @@ function Inside({ familyId, people, onDone }: About) {
               {/* Only between generations. Whose child someone is, nobody said, so no line says it. */}
               {at > 0 && !isLarge ? <View style={styles.line} /> : null}
               <View style={styles.generation}>
-                {isMine ? <You /> : null}
-                {groups.map(({ group, people: some }) => (
-                  <View key={group} style={shared.part}>
-                    <Heading level={3}>{t("en", `familyTree.group.${group}`)}</Heading>
-                    <People {...{ familyId, onDone }} people={some} />
-                  </View>
-                ))}
+                {isMine && isLarge ? <You /> : null}
+                {isMine && !isLarge ? (
+                  // Beside them: whoever is as close as that. Each card says what they are.
+                  <People
+                    {...{ familyId, onDone }}
+                    people={groups.filter(isBesideMe).flatMap((one) => one.people)}
+                    lead={<You />}
+                  />
+                ) : null}
+                {groups
+                  .filter((one) => !(isMine && !isLarge && isBesideMe(one)))
+                  .map(({ group, people: some }) => (
+                    <View key={group} style={shared.part}>
+                      <View style={!isLarge && styles.middle}>
+                        <Heading level={3}>{t("en", `familyTree.group.${group}`)}</Heading>
+                      </View>
+                      <People {...{ familyId, onDone, group }} people={some} />
+                    </View>
+                  ))}
               </View>
             </Fragment>
           ))}
         </View>
-      </Part>
+      </View>
       {others.length > 0 ? (
         <Part title={t("en", "familyTree.others")}>
           <People {...{ familyId, onDone }} people={others} />
@@ -136,11 +160,14 @@ function Inside({ familyId, people, onDone }: About) {
 
 function You() {
   const me = useMe();
+  const isLarge = useLargeText();
   const age = ageOn(me.dateOfBirth.slice(0, 10), todayHere());
   return (
-    <View accessible style={[styles.card, styles.you]}>
+    <View accessible style={[styles.card, !isLarge && styles.person, styles.you]}>
       <Text variant="label">{t("en", "familyTree.you")}</Text>
-      <Text strong>{fullName(me)}</Text>
+      <Text strong {...(!isLarge && { style: styles.centred })}>
+        {fullName(me)}
+      </Text>
       <Text variant="bodySmall" emphasis="secondary">
         {ageInWords(age)}
       </Text>
@@ -148,8 +175,16 @@ function You() {
   );
 }
 
-/** Small cards, two beside each other, or rows with large text. Each opens the page of the person. */
-function People({ familyId, people }: About) {
+/**
+ * Small cards in the middle, two beside each other, or rows with large text. Each opens the page of the
+ * person. `group`: of which the heading stands above. `lead` is a card before the others.
+ */
+function People({
+  familyId,
+  people,
+  group,
+  lead,
+}: About & { group?: TreeGroup; lead?: ReactNode }) {
   const go = useGo();
   const isLarge = useLargeText();
   const shown = people.map((person) => {
@@ -157,7 +192,12 @@ function People({ familyId, people }: About) {
     return {
       userId,
       name: fullName(person),
-      about: [ageInWords(age), ...(mine ? [inWords(mine)] : [])],
+      all: [ageInWords(age), ...(mine ? [inWords(mine)] : [])],
+      about: [
+        ageInWords(age),
+        // eslint-disable-next-line security/detect-object-injection -- one of our own names
+        ...(mine && !(group && SAID_ABOVE[group] === mine) ? [inWords(mine)] : []),
+      ],
       onPress: () => go.to("FamilyPerson", { familyId, userId }),
     };
   });
@@ -165,24 +205,35 @@ function People({ familyId, people }: About) {
     <>
       {isLarge ? (
         <Rows>
-          {shown.map(({ userId, name, about, onPress }) => (
-            <Row key={userId} title={name} note={about} onPress={onPress} />
+          {shown.map(({ userId, name, about, all, onPress }) => (
+            <Row
+              key={userId}
+              person={name}
+              title={name}
+              note={about}
+              accessibilityLabel={[name, ...all].join(", ")}
+              onPress={onPress}
+            />
           ))}
         </Rows>
       ) : (
         <View style={styles.cards}>
-          {shown.map(({ userId, name, about, onPress }) => (
+          {lead}
+          {shown.map(({ userId, name, about, all, onPress }) => (
             <Press
               key={userId}
               accessibilityRole="button"
-              accessibilityLabel={[name, ...about].join(", ")}
+              accessibilityLabel={[name, ...all].join(", ")}
               onPress={onPress}
               android_ripple={{ color: colors.hairline }}
               style={({ pressed }) => [styles.card, styles.person, pressed && styles.pressed]}
             >
-              <Text strong>{name}</Text>
+              <Initials name={name} size={36} />
+              <Text strong style={styles.centred}>
+                {name}
+              </Text>
               {about.map((line) => (
-                <Text key={line} variant="bodySmall" emphasis="secondary">
+                <Text key={line} variant="bodySmall" emphasis="secondary" style={styles.centred}>
                   {line}
                 </Text>
               ))}
@@ -275,17 +326,25 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     backgroundColor: colors.edge,
   },
-  cards: { flexDirection: "row", flexWrap: "wrap", gap: space.s3 },
+  cards: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.s3 },
+  middle: { alignItems: "center" },
+  centred: { textAlign: "center" },
   card: {
     gap: 2,
-    padding: space.s3,
+    padding: space.s4,
     borderWidth: 1,
     borderColor: colors.hairline,
     borderRadius: corners.card,
     backgroundColor: colors.page,
   },
-  // Two have room beside each other, and one alone doesn't get as wide as the page.
-  person: { flexBasis: "46%", flexGrow: 1, maxWidth: "100%", minHeight: 64 },
+  // Two have room beside each other, and one alone stands in the middle, as wide as they are.
+  person: {
+    flexBasis: "46%",
+    flexGrow: 0,
+    minHeight: 64,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   pressed: { backgroundColor: colors.soft },
-  you: { borderWidth: 2, padding: space.s3 - 1, borderColor: colors.text },
+  you: { borderWidth: 2, padding: space.s4 - 1, borderColor: colors.text },
 });

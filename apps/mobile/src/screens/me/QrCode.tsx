@@ -54,7 +54,7 @@ export function QrCode({
       accessible
       accessibilityRole="image"
       accessibilityLabel={label}
-      style={{ ...styles.frame, width: side, height: side }}
+      style={{ ...styles.frame, ...(isLarge && styles.large), width: side, height: side }}
     >
       <Svg width="100%" height="100%" viewBox={`0 0 ${size} ${size}`}>
         <Path d={path} fill="#000000" />
@@ -71,4 +71,6 @@ const styles = StyleSheet.create({
     borderRadius: corners.card,
     backgroundColor: "#FFFFFF",
   },
+  // With the white side of the page, still four squares.
+  large: { padding: space.s4 },
 });

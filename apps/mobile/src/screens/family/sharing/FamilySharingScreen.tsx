@@ -102,6 +102,7 @@ function Whom({ now: { families, people, choices } }: { now: SharingNow }) {
           {families.map(({ id, name }) => (
             <Row
               key={id}
+              kind="family"
               title={name}
               note={[familyGets(choices.families.find(({ familyId }) => familyId === id))]}
               onPress={() => go.to("ShareWithFamily", { familyId: id })}
@@ -118,6 +119,7 @@ function Whom({ now: { families, people, choices } }: { now: SharingNow }) {
             {people.map((person) => (
               <Row
                 key={person.userId}
+                person={fullName(person)}
                 title={fullName(person)}
                 note={[personGets(person, choices)]}
                 onPress={() => go.to("ShareWithPerson", { userId: person.userId })}

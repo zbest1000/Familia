@@ -76,7 +76,7 @@ function useSharing() {
  * Looks how it is now before the form is there, so that it can't begin with something old: saving
  * that would share again what they took back elsewhere.
  */
-function Choose({ name, onOpen }: { name: string; onOpen: (now: SharingNow) => void }) {
+function Choose({ label, onOpen }: { label: string; onOpen: (now: SharingNow) => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   async function onPress() {
@@ -91,12 +91,7 @@ function Choose({ name, onOpen }: { name: string; onOpen: (now: SharingNow) => v
   }
   return (
     <>
-      <Button
-        label={t("en", "sharing.person.change")}
-        accessibilityLabel={t("en", "sharing.family.changeFor", { name })}
-        busy={busy}
-        onPress={() => void onPress()}
-      />
+      <Button label={label} busy={busy} onPress={() => void onPress()} />
       <Problem text={problem} isOffline />
     </>
   );
@@ -158,7 +153,7 @@ function WithFamily({ familyId }: { familyId: string }) {
 }
 
 function FamilyNow({
-  family: { id, name, members },
+  family: { id, members },
   choice,
   sharing: { onDone, unsure, open },
 }: {
@@ -208,7 +203,10 @@ function FamilyNow({
         </>
       ) : null}
       {members.length > 0 ? (
-        <Choose name={name} onOpen={open} />
+        <Choose
+          label={t("en", isShared ? "phone.family.family.change" : "phone.family.family.choose")}
+          onOpen={open}
+        />
       ) : (
         <Text emphasis="secondary">{t("en", "sharing.family.nobodyYet")}</Text>
       )}
@@ -284,7 +282,10 @@ function WithPerson({ userId }: { userId: string }) {
     );
   }
   return (
-    <Screen title={person && fullName(person)} refresh={loaded.refresh}>
+    <Screen
+      title={person && t("en", "phone.family.shareWith", { name: person.firstName })}
+      refresh={loaded.refresh}
+    >
       {sharing.wordHere}
       <WhenLoaded of={loaded}>
         {(now) =>
@@ -323,7 +324,16 @@ function PersonNow({
           })}
         </Text>
       )}
-      <Choose name={name} onOpen={open} />
+      <Choose
+        label={t(
+          "en",
+          kindsOf(gets).length > 0 ? "phone.family.person.change" : "phone.family.person.choose",
+          {
+            name,
+          },
+        )}
+        onOpen={open}
+      />
       {kindsOf(gets).length > 0 ? (
         <Button
           look="second"

@@ -43,7 +43,11 @@ function HandOver({ id }: { id: string }) {
     await refresh();
   }
   return (
-    <Screen refresh={refresh} parts>
+    <Screen
+      intro={data ? t("en", "phone.family.handOver.intro") : undefined}
+      refresh={refresh}
+      parts
+    >
       <WordHere word={word} />
       <WhenLoaded of={loaded}>
         {({ all }) => all && <Who {...{ all, onDone, whyMissing }} />}
@@ -165,7 +169,7 @@ function Ask({
       />
       <Problem text={isMissing ? t("en", "phone.family.handOver.choose") : null} />
       <Button
-        label={t("en", "family.handOver.yes")}
+        label={t("en", "phone.family.handOver.yes")}
         onPress={() => {
           setProblem(null);
           if (person) setOpen(true);
@@ -176,7 +180,7 @@ function Ask({
         isOpen={isOpen && person !== undefined}
         title={t("en", "family.handOver.title", { name })}
         text={t("en", "family.handOver.does", { name })}
-        yes={t("en", "family.handOver.yes")}
+        yes={t("en", "phone.family.handOver.yes")}
         no={t("en", "action.cancel")}
         look="main"
         busy={busy}

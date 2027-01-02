@@ -17,6 +17,7 @@ import { PrivateNotes } from "./family/PrivateNotes";
 import { Proposed } from "./family/Proposed";
 import { AskFirst } from "./me/parts";
 
+import type { Kind } from "../ui";
 import type { CopyKey } from "@familia/copy";
 
 type Asked = Awaited<ReturnType<typeof api.myJoinRequests>>;
@@ -45,7 +46,6 @@ export function FamilyScreen() {
   return (
     <Screen
       is="tab"
-      kind="family"
       title={t("en", "nav.family")}
       intro={t("en", "family.intro")}
       refresh={refresh}
@@ -87,6 +87,7 @@ function Families({ families }: { families: Family[] }) {
         {families.map(({ id, name, isCreator, creatorFirstName }) => (
           <Row
             key={id}
+            kind="family"
             title={name}
             note={
               isCreator
@@ -167,23 +168,28 @@ function ProposedOnes({ proposed, onDone }: { proposed: ProposedFamily[]; onDone
 /** What the people in their families share with each other, and send each other. */
 function Ways() {
   const go = useGo();
-  const row = (route: string, title: CopyKey, about?: CopyKey) => (
-    <Row title={t("en", title)} note={about && t("en", about)} onPress={() => go.to(route)} />
+  const row = (route: string, kind: Kind, title: CopyKey, about?: CopyKey) => (
+    <Row
+      kind={kind}
+      title={t("en", title)}
+      note={about && t("en", about)}
+      onPress={() => go.to(route)}
+    />
   );
   return (
     <>
       <Rows>
-        {row("FamilyShared", "shared.title", "shared.about")}
-        {row("FamilySharing", "sharing.title", "sharing.about")}
+        {row("FamilyShared", "shared", "shared.title", "shared.about")}
+        {row("FamilySharing", "privacy", "sharing.title", "sharing.about")}
       </Rows>
       <Part title={t("en", "family.alerts")}>
         <Rows>
-          {row("Inbox", "family.inbox")}
-          {row("AlertNew", "family.alert.open")}
+          {row("Inbox", "reminders", "family.inbox")}
+          {row("AlertNew", "support", "family.alert.open")}
         </Rows>
       </Part>
       {/* The same for everyone: whoever looks at the phone learns nothing from it. */}
-      <Rows>{row("Blocked", "blocked.title")}</Rows>
+      <Rows>{row("Blocked", "security", "blocked.title")}</Rows>
     </>
   );
 }

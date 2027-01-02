@@ -50,8 +50,8 @@ function One({ familyId, userId }: Params) {
     return (
       <AskFirst
         opener="quiet"
-        open={t("en", "family.remove")}
-        label={t("en", "family.removeFor", { name: fullName(person) })}
+        open={t("en", "family.removeFrom", { name })}
+        label={t("en", "family.removeFrom", { name: fullName(person) })}
         title={t("en", "family.remove.title", { name })}
         text={t("en", "family.remove.does", { name })}
         yes={t("en", "family.remove")}

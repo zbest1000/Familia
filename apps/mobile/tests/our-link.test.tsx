@@ -19,6 +19,14 @@ it("takes the link of a family, also with spaces or a line around it", () => {
   }
 });
 
+it("takes the whole message that the app sends, but not one with another link in it", () => {
+  const message = t("en", "family.link.message", { url: OURS });
+  expect(readLink(message, "/join")).toEqual({ token: TOKEN });
+  expect(readLink(`${message}\nSent from my phone`, "/join")).toEqual({ token: TOKEN });
+  expect(readLink(`${message} https://evil.test/`, "/join")).toEqual({ problem: "notALink" });
+  expect(readLink("Look: https://evil.test/join", "/join")).toEqual({ problem: "otherSite" });
+});
+
 const WRONG: [string, LinkProblem][] = [
   ["", "none"],
   ["  \n", "none"],
