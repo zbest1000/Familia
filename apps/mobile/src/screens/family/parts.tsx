@@ -72,9 +72,6 @@ export function Agree({
   disabled?: boolean;
 }) {
   const go = useGo();
-  const problem = useRef<View>(null);
-  const label = t("en", "family.agree");
-  const box = useFindable(name, label, () => readFrom(problem));
   return (
     <View style={styles.part}>
       {whoSees ? <Text>{whoSees}</Text> : null}
@@ -84,11 +81,39 @@ export function Agree({
           onPress={() => go.to("AgreedText", { kind: "family_name_age" })}
         />
       </Rows>
-      <View ref={box} collapsable={false} style={styles.part}>
-        <Checkbox label={label} isOn={isOn} onChange={onChange} disabled={disabled} />
-        <View ref={problem} collapsable={false}>
-          <Problem text={isMissing ? t("en", "family.agree.missing") : null} />
-        </View>
+      <AgreeBox
+        {...{ name, isOn, onChange, disabled }}
+        label={t("en", "family.agree")}
+        problem={isMissing ? t("en", "family.agree.missing") : null}
+      />
+    </View>
+  );
+}
+
+/** A box that has to be ticked. `name`: the page goes to it if it is not. */
+export function AgreeBox({
+  name,
+  label,
+  isOn,
+  onChange,
+  problem,
+  disabled = false,
+}: {
+  name: string;
+  label: string;
+  isOn: boolean;
+  onChange: (isOn: boolean) => void;
+  /** What to say if it is missing. */
+  problem: string | null;
+  disabled?: boolean;
+}) {
+  const wrong = useRef<View>(null);
+  const box = useFindable(name, label, () => readFrom(wrong));
+  return (
+    <View ref={box} collapsable={false} style={styles.part}>
+      <Checkbox label={label} isOn={isOn} onChange={onChange} disabled={disabled} />
+      <View ref={wrong} collapsable={false}>
+        <Problem text={problem} />
       </View>
     </View>
   );
