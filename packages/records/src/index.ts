@@ -4,7 +4,16 @@
 
 export { recordCalls, type RecordCalls } from "./calls.js";
 export { questionInWords, scoresInWords, symptomInWords, SYMPTOMS } from "./check-ins.js";
+export { importLines, missingLines } from "./connect.js";
 export { dateInWords, visitInWords } from "./dates.js";
+export {
+  doctorSectionInWords,
+  isShownToDoctor,
+  itemKindInWords,
+  type NoteRow,
+  noteRowsOf,
+  noteTextsOf,
+} from "./doctor.js";
 export {
   ALWAYS_SENSITIVE,
   DOCUMENT_KINDS,
@@ -55,6 +64,17 @@ export {
 } from "./form.js";
 export { draftKey, isRecordKind, label, type SavedRecord, textOf, valueOf } from "./kinds.js";
 export { allOf, marksOf, marksOfMeasurement } from "./marks.js";
+export { dayInWords, valueInWords } from "./measurements.js";
+export {
+  isPacketIncomplete,
+  isPrinted,
+  itemKey,
+  NO_PACKET,
+  type PacketDraft,
+  packetToSend,
+  type UnprintableRecord,
+  unprintableRecords,
+} from "./packet.js";
 export {
   cardInWords,
   type CardPart,

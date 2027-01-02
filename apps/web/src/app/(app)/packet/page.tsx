@@ -1,13 +1,8 @@
 "use client";
 
 import { t } from "@familia/copy";
-import {
-  PACKET_SECTION_OF,
-  type PacketChoices,
-  type PacketItemRef,
-  PacketSection,
-  TEXT_LIMITS,
-} from "@familia/domain";
+import { type PacketChoices, PacketSection, TEXT_LIMITS } from "@familia/domain";
+import { isPacketIncomplete, NO_PACKET, type PacketDraft, packetToSend } from "@familia/records";
 import { type PacketProblem, packetProblem } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -20,22 +15,17 @@ import { Field, type FieldProblem, findProblem, goToProblem } from "@/lib/field"
 import { useFreshAuth } from "@/lib/fresh-auth";
 import { LoadFailed } from "@/lib/load-failed";
 import { PacketProblemText } from "@/lib/packet/problem";
-import { isPrinted, SensitiveItems } from "@/lib/packet/sensitive-items";
+import { SensitiveItems } from "@/lib/packet/sensitive-items";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
 import { useSaving } from "@/lib/saving";
 import { useSession } from "@/lib/session";
 import { whyNotSaved } from "@/lib/why-failed";
 
-const refOf = ({ kind, id }: PacketItemRef): PacketItemRef => ({ kind, id });
-
-/** What goes into the PDF is what is not in `left`. Nothing sensitive is chosen beforehand. */
-const EMPTY = { reason: "", left: [] as PacketSection[], chosen: [] as string[] };
-
 export default function PacketPage() {
-  const [draft, setDraft, forget] = useDraft("packet", EMPTY);
+  const [draft, setDraft, forget] = useDraft("packet", NO_PACKET);
   const { reason, left, chosen } = draft;
-  const set = (some: Partial<typeof EMPTY>) => {
+  const set = (some: Partial<PacketDraft>) => {
     setDraft({ ...draft, ...some });
     setMade(null);
   };
@@ -64,10 +54,6 @@ export default function PacketPage() {
 
   const items = choices?.items ?? [];
   const unchecked = choices?.unchecked ?? [];
-  const isWanted = (section: PacketSection | null) => !section || !left.includes(section);
-  const included = items.filter((item) => isPrinted(item, { left, chosen }));
-  const isIncomplete = left.length > 0 || included.length < items.length || unchecked.length > 0;
-
   async function onGenerate(e: FormEvent) {
     e.preventDefault();
     if (!choices) return;
@@ -85,19 +71,7 @@ export default function PacketPage() {
     let wrong: FieldProblem | null = null;
     try {
       const packet = await withFreshAuth(() =>
-        api.generateDoctorPacket({
-          ...(reason.trim() && { reason: reason.trim() }),
-          sections: PacketSection.options.filter((section) => !left.includes(section)),
-          includeSensitive: included.map(refOf),
-          // What this page says is missing. Without exactly that by now, no PDF is made.
-          leftOut: [
-            ...items.filter((item) => !included.includes(item) && isWanted(item.section)),
-            ...unchecked.filter(
-              ({ kind }) => kind !== "answer" && isWanted(PACKET_SECTION_OF[kind]),
-            ),
-          ].map(refOf),
-          nameByHand: choices.nameByHand,
-        }),
+        api.generateDoctorPacket(packetToSend(choices, draft)),
       );
       if (!packet) {
         if (!isHere()) tell({ failed: true, text: t("en", "left.packet.notYet"), page });
@@ -111,7 +85,9 @@ export default function PacketPage() {
       forget();
       if (!isHere()) return tell({ text: t("en", "left.packet.ready"), file });
       download(file.blob, file.name);
-      setMade(t("en", isIncomplete ? "packet.madeIncomplete" : "packet.made"));
+      setMade(
+        t("en", isPacketIncomplete(choices, draft) ? "packet.madeIncomplete" : "packet.made"),
+      );
     } catch (err) {
       if (!isHere()) {
         // Not why, which could say something about their records.

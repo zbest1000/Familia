@@ -1,18 +1,13 @@
 "use client";
 
-import { type CopyKey, t } from "@familia/copy";
+import { t } from "@familia/copy";
+import { isShownToDoctor, itemKey, itemKindInWords } from "@familia/records";
 import { Heading, Text } from "@familia/ui-web";
 import { useId, useState } from "react";
 
 import { SECOND_BUTTON } from "@/lib/buttons";
 
 import type { DoctorShareItem, DoctorShareSection } from "@familia/domain";
-
-export const keyOf = ({ kind, id }: Pick<DoctorShareItem, "kind" | "id">) => `${kind} ${id}`;
-
-/** Without its part, an item isn't shown, also if it was chosen. */
-export const isShown = (item: DoctorShareItem, sections: DoctorShareSection[], chosen: string[]) =>
-  chosen.includes(keyOf(item)) && !(item.section && !sections.includes(item.section));
 
 /**
  * The sensitive items, to choose one by one. As for the PDF (lib/packet/sensitive-items): it is
@@ -31,7 +26,7 @@ export function SensitiveItems({
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const id = useId();
-  const count = items.filter((item) => !isShown(item, sections, chosen)).length;
+  const count = items.filter((item) => !isShownToDoctor(item, sections, chosen)).length;
   if (items.length === 0) return null;
   return (
     <section aria-labelledby={id} className="flex flex-col gap-2">
@@ -53,15 +48,17 @@ export function SensitiveItems({
       {isOpen ? (
         <ul id={`${id}-list`} className="divide-y divide-ink-200 rounded-md border border-ink-300">
           {items.map((item) => (
-            <li key={keyOf(item)}>
+            <li key={itemKey(item)}>
               <Item
                 item={item}
                 withNotes={sections.includes("notes")}
                 isOff={item.section !== null && !sections.includes(item.section)}
-                isChosen={chosen.includes(keyOf(item))}
+                isChosen={chosen.includes(itemKey(item))}
                 onChange={(on) =>
                   onChange(
-                    on ? [...chosen, keyOf(item)] : chosen.filter((other) => other !== keyOf(item)),
+                    on
+                      ? [...chosen, itemKey(item)]
+                      : chosen.filter((other) => other !== itemKey(item)),
                   )
                 }
               />
@@ -97,7 +94,6 @@ function Item({
   onChange: (on: boolean) => void;
 }) {
   const id = useId();
-  const label = kind === "labResult" ? "results.one" : (`packet.item.${kind}` as CopyKey);
   return (
     <div className="px-3 py-2">
       <label className="flex min-h-11 items-center gap-3 py-1 text-sm">
@@ -110,7 +106,7 @@ function Item({
           onChange={(e) => onChange(e.target.checked)}
         />
         <span className="min-w-0 [overflow-wrap:anywhere]">
-          {t("en", label)}: <strong>{name}</strong>
+          {itemKindInWords(kind)}: <strong>{name}</strong>
         </span>
       </label>
       <div id={id} className="pl-8 text-sm [overflow-wrap:anywhere]">

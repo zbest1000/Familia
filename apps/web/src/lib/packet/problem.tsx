@@ -1,62 +1,13 @@
 "use client";
 
-import { type CopyKey, t } from "@familia/copy";
+import { t } from "@familia/copy";
+import { unprintableRecords } from "@familia/records";
 import { Text } from "@familia/ui-web";
 import Link from "next/link";
 
-import { label, type RecordKind, recordPage } from "@/lib/records/kinds";
+import { recordPage } from "@/lib/records/kinds";
 
-import type { PacketItemKind, UnprintablePlace } from "@familia/domain";
 import type { PacketProblem } from "@familia/sdk";
-
-const PAGES: Partial<Record<UnprintablePlace["kind"], RecordKind>> = {
-  allergy: "allergies",
-  medication: "medications",
-  condition: "conditions",
-  immunization: "vaccines",
-  encounter: "visits",
-} satisfies Partial<Record<PacketItemKind, RecordKind>>;
-
-/** What each field is called in the form of its record. */
-const FIELDS: Record<string, CopyKey> = {
-  name: "field.name",
-  allergen: "field.allergen",
-  reaction: "field.reaction",
-  doseText: "field.dose",
-  doseUnit: "field.dose",
-  route: "field.route",
-  frequencyText: "field.frequency",
-  prescriber: "field.prescriber",
-  pharmacy: "field.pharmacy",
-  lotNumber: "field.lotNumber",
-  providerName: "field.providerName",
-  facilityName: "field.facilityName",
-  location: "field.location",
-  notes: "field.notes",
-};
-const fieldOf = ({ kind, field }: UnprintablePlace): string => {
-  if (field === "reason") {
-    return t("en", kind === "encounter" ? "field.visitReason" : "field.reason");
-  }
-  return Object.hasOwn(FIELDS, field) ? t("en", FIELDS[field] as CopyKey) : "";
-};
-
-/** One line for each record. Of a sensitive one, it says that it is one, and never its name. */
-function linesOf(places: UnprintablePlace[]) {
-  const records = new Map<
-    string,
-    { kind: RecordKind; place: UnprintablePlace; fields: string[] }
-  >();
-  for (const place of places) {
-    const kind = PAGES[place.kind];
-    if (!kind || !place.id) continue;
-    const key = `${place.kind} ${place.id}`;
-    const line = records.get(key) ?? { kind, place, fields: [] };
-    line.fields = [...new Set([...line.fields, fieldOf(place)])];
-    records.set(key, line);
-  }
-  return [...records.values()];
-}
 
 /** Why there is no PDF, where the reason is something that the person can change. */
 export function PacketProblemText({ problem }: { problem: PacketProblem }) {
@@ -75,16 +26,13 @@ export function PacketProblemText({ problem }: { problem: PacketProblem }) {
         {t("en", "packet.unprintable")}
       </Text>
       <ul className="text-sm">
-        {linesOf(places).map(({ kind, place, fields }) => (
-          <li key={place.id}>
+        {unprintableRecords(places).map(({ kind, id, text }) => (
+          <li key={id}>
             <Link
-              href={recordPage(kind, place.id ?? "")}
+              href={recordPage(kind, id)}
               className="inline-flex min-h-11 items-center underline"
             >
-              {t("en", "packet.unprintable.place", {
-                kind: t("en", label(kind, place.sensitive ? "sensitive" : "one")),
-                field: fields.join(", "),
-              })}
+              {text}
             </Link>
           </li>
         ))}

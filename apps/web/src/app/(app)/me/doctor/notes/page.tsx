@@ -2,6 +2,7 @@
 
 import { t } from "@familia/copy";
 import { type DoctorNote, looksSensitive } from "@familia/domain";
+import { noteRowsOf, noteTextsOf } from "@familia/records";
 import { healthProfileProblem } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
@@ -11,7 +12,7 @@ import { api } from "@/lib/api";
 import { AskFirst } from "@/lib/ask-first";
 import { SECOND_BUTTON } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
-import { recordOf, rowsOf, textsOf } from "@/lib/doctor/words";
+import { recordOf } from "@/lib/doctor/words";
 import { LoadFailed } from "@/lib/load-failed";
 import { SensitiveSwitch } from "@/lib/records/sensitive-switch";
 import { useRefocus } from "@/lib/refocus";
@@ -101,7 +102,7 @@ function Note({
   const isSuggestion = kind !== "note";
   // A measurement has no such setting.
   const canBeSensitive = isSuggestion && kind !== "measurement";
-  const suggested = canBeSensitive && content !== null && looksSensitive(...textsOf(content));
+  const suggested = canBeSensitive && content !== null && looksSensitive(...noteTextsOf(content));
   const [sensitive, setSensitive] = useState(suggested);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -141,7 +142,7 @@ function Note({
         <Text className="whitespace-pre-wrap">{content.text}</Text>
       ) : content ? (
         <dl className="space-y-2">
-          {rowsOf(content, locale).map(({ label, value }) => (
+          {noteRowsOf(content, locale).map(({ label, value }) => (
             <div key={label}>
               <dt className="text-sm text-ink-600">{t("en", label)}</dt>
               <dd className="whitespace-pre-wrap">{value}</dd>

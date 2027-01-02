@@ -1,20 +1,13 @@
 "use client";
 
-import { type CopyKey, t } from "@familia/copy";
+import { t } from "@familia/copy";
+import { isPrinted, itemKey, itemKindInWords } from "@familia/records";
 import { Heading, Text } from "@familia/ui-web";
 import { useId, useState } from "react";
 
 import { SECOND_BUTTON } from "@/lib/buttons";
 
 import type { PacketItem, PacketSection } from "@familia/domain";
-
-export const keyOf = ({ kind, id }: Pick<PacketItem, "kind" | "id">) => `${kind} ${id}`;
-
-/** Without its part of the PDF, an item isn't printed, also if it was chosen. */
-export const isPrinted = (
-  item: PacketItem,
-  { left, chosen }: { left: PacketSection[]; chosen: string[] },
-) => chosen.includes(keyOf(item)) && !(item.section && left.includes(item.section));
 
 /**
  * The sensitive items, to choose one by one. This list is the only place outside of a record's
@@ -72,15 +65,17 @@ export function SensitiveItems({
       {isOpen ? (
         <ul id={`${id}-list`} className="divide-y divide-ink-200 rounded-md border border-ink-300">
           {items.map((item) => (
-            <li key={keyOf(item)}>
+            <li key={itemKey(item)}>
               <Item
                 item={item}
                 withNotes={!left.includes("notes")}
                 isOff={item.section !== null && left.includes(item.section)}
-                isChosen={chosen.includes(keyOf(item))}
+                isChosen={chosen.includes(itemKey(item))}
                 onChange={(on) =>
                   onChange(
-                    on ? [...chosen, keyOf(item)] : chosen.filter((other) => other !== keyOf(item)),
+                    on
+                      ? [...chosen, itemKey(item)]
+                      : chosen.filter((other) => other !== itemKey(item)),
                   )
                 }
               />
@@ -131,7 +126,7 @@ function Item({
           onChange={(e) => onChange(e.target.checked)}
         />
         <span className="min-w-0 [overflow-wrap:anywhere]">
-          {t("en", `packet.item.${kind}` as CopyKey)}: <strong>{name}</strong>
+          {itemKindInWords(kind)}: <strong>{name}</strong>
         </span>
       </label>
       <div id={id} className="pl-8 text-sm [overflow-wrap:anywhere]">

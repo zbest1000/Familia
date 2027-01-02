@@ -1,26 +1,13 @@
 // Measurements in words, as on the website. Nothing says what a value means.
 
 import { t } from "@familia/copy";
+import { plain } from "@familia/records";
 
 import type { MeasurementKind, Reading, TypedHeight } from "@familia/domain";
 
+export { plain, valueInWords } from "@familia/records";
+
 export const KINDS: MeasurementKind[] = ["weight", "blood_pressure", "heart_rate"];
-
-/** As it was typed, or with two decimals if it came from elsewhere with more. */
-export const plain = (value: number): string => String(Number(value.toFixed(2)));
-
-/** "70 kg", "121 over 79 mmHg" or "61 beats a minute". */
-export function valueInWords(reading: Reading): string {
-  if (reading.kind === "weight") {
-    const { value, unit } = reading.typed;
-    return t("en", `measurements.value.${unit}`, { value: plain(value) });
-  }
-  if (reading.kind === "heart_rate") {
-    return t("en", "measurements.value.heart_rate", { value: reading.perMinute });
-  }
-  const { systolic, diastolic } = reading;
-  return t("en", "measurements.value.blood_pressure", { systolic, diastolic });
-}
 
 /** "kg", "mmHg" or "beats a minute". */
 export const unitOf = (kind: MeasurementKind, weight: "kg" | "lb"): string =>
