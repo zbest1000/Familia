@@ -103,6 +103,7 @@ export function AskFirst({
   still,
   why,
   onYes,
+  children,
 }: {
   open: string;
   /** More than `open`, for a screen reader. */
@@ -121,6 +122,8 @@ export function AskFirst({
   still?: boolean;
   why: (err: unknown) => string;
   onYes: () => Promise<unknown>;
+  /** More than `text`, below it. */
+  children?: ReactNode;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -160,7 +163,9 @@ export function AskFirst({
         {...{ isOpen, title, text, yes, no, look, still, busy, problem, isUnsure }}
         onYes={() => void onPress()}
         onNo={() => setIsOpen(false)}
-      />
+      >
+        {children}
+      </AskSheet>
     </>
   );
 }

@@ -4,6 +4,16 @@ import { FamilyJoinScreen } from "../screens/family/FamilyJoinScreen";
 import { FamilyNewScreen } from "../screens/family/FamilyNewScreen";
 import { FamilyOneScreen } from "../screens/family/FamilyOneScreen";
 import { FamilyPersonScreen } from "../screens/family/FamilyPersonScreen";
+import { FamilySharingScreen } from "../screens/family/sharing/FamilySharingScreen";
+import {
+  FamilySharedScreen,
+  SharedFromScreen,
+  SharePreviewScreen,
+} from "../screens/family/sharing/SharedScreens";
+import {
+  ShareWithFamilyScreen,
+  ShareWithPersonScreen,
+} from "../screens/family/sharing/ShareScreens";
 
 import type { Feature } from "./types";
 
@@ -23,5 +33,11 @@ export const family: Feature = {
     { route: "FamilyPerson", title: "phone.family.person", screen: FamilyPersonScreen },
     { route: "FamilyHandOver", title: "family.handOver", screen: FamilyHandOverScreen },
     { route: "FamilyCode", title: "family.link.code", screen: FamilyCodeScreen },
+    { route: "FamilySharing", title: "sharing.title", screen: FamilySharingScreen },
+    { route: "ShareWithFamily", title: "sharing.families", screen: ShareWithFamilyScreen },
+    { route: "ShareWithPerson", title: "sharing.people", screen: ShareWithPersonScreen },
+    { route: "SharePreview", title: "phone.family.preview", screen: SharePreviewScreen },
+    { route: "FamilyShared", title: "shared.title", screen: FamilySharedScreen },
+    { route: "SharedFrom", title: "phone.family.sharedFrom", screen: SharedFromScreen },
   ],
 };

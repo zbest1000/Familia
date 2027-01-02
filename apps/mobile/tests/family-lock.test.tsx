@@ -73,6 +73,11 @@ beforeEach(async () => {
   now.families = [family({ isCreator: true })];
   now.people = [person()];
   now.requests = [request()];
+  now.choices = {
+    families: [{ familyId: "f1", kinds: ["visits"], notes: false, people: ["u1"] }],
+    people: [],
+  };
+  now.withMe = [{ userId: "u1", firstName: "Byron", lastName: "King", kinds: ["visits"] }];
   now.link = TOKEN;
   // The real session code of the app, in front of the API of the tests.
   vi.stubGlobal("fetch", (input: Request) => serve(input));

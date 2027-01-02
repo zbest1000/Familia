@@ -16,6 +16,17 @@ export const phoneFamily = {
   /** Above the page until the name is there. */
   "phone.family.person": "Someone in your family",
   "phone.family.person.gone": "This person is not in this family any more.",
+  /** In place of a page about someone. It gives no reason, because the reason can be a block. */
+  "phone.family.person.nothing": "There is nothing to show for this person.",
+  "phone.family.shareWith": "What I share with {name}",
+  /** Above these two pages until the name is there. */
+  "phone.family.preview": "What someone sees",
+  "phone.family.sharedFrom": "What someone shares with you",
+  /** The title of a page. The button that leads to it says "See what {name} sees". */
+  "phone.family.seenBy": "What {name} sees",
+  "phone.family.seenBy.about": "Open a part to see it the way they do. Only you can see this page.",
+  /** A switch, so it is a name and not what pressing it does. */
+  "phone.family.alertsFrom": "Alerts from {name}",
   "phone.family.handOver.choose": "Choose who you want to ask.",
   "phone.family.handOver.nobody": "There is nobody here you can ask right now.",
 

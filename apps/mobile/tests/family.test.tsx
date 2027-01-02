@@ -139,16 +139,14 @@ describe("the Family tab", () => {
     expect(words()).toContain("The Lovelaces");
   });
 
-  it("opens the website for what they share and what others share", async () => {
+  it("opens what others share and what they share", async () => {
     await tab();
-    for (const key of ["sharing", "shared"] as const) {
-      await press(
-        `${wordsOf(`${key}.title`)}, ${wordsOf(`${key}.about`)}, ${wordsOf("phone.onWebsite")}`,
-      );
+    for (const key of ["shared", "sharing"] as const) {
+      await press(`${wordsOf(`${key}.title`)}, ${wordsOf(`${key}.about`)}`);
     }
-    expect(opened).toEqual([
-      "http://localhost:3001/family/sharing",
-      "http://localhost:3001/family/shared",
+    expect(went).toEqual([
+      ["FamilyShared", undefined],
+      ["FamilySharing", undefined],
     ]);
   });
 

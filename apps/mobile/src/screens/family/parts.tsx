@@ -25,15 +25,29 @@ import { useFindable } from "../../ui/page";
 export const ACCEPT = { family_name_age: LEGAL.family_name_age.version };
 
 /** What was done, or why not. `count` makes the same words new again. */
-export type Word = { done?: string | null; problem?: string | null; count: number };
+export type Word = {
+  done?: string | null;
+  problem?: string | null;
+  /** Nobody knows whether it worked. Then `problem` is no mistake of theirs. */
+  isUnsure?: boolean;
+  count: number;
+};
 
-/** At the top of a page with several things to press, which goes there: they may be far below. */
-export function WordHere({ word }: { word: Word | null }) {
+/**
+ * At the top of a page with several things to press, which goes there: they may be far below.
+ * `onLook`: to look at how it is now, if nobody knows.
+ */
+export function WordHere({ word, onLook }: { word: Word | null; onLook?: () => void }) {
   if (!word || (!word.done && !word.problem)) return null;
   return (
     <IntoView key={word.count}>
       <Said text={word.done ?? null} />
-      <Problem text={word.problem ?? null} />
+      <View style={styles.part}>
+        <Problem text={word.problem ?? null} isUnsure={word.isUnsure ?? false} />
+        {word.isUnsure && onLook ? (
+          <Button look="second" label={t("en", "sharing.lookAgain")} onPress={onLook} />
+        ) : null}
+      </View>
     </IntoView>
   );
 }

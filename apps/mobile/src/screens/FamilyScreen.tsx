@@ -8,7 +8,6 @@ import { whyOf } from "../lib/family/family";
 import { loadBefore, newsFrom } from "../lib/family/news";
 import { useDates } from "../lib/me/dates";
 import { useLoad } from "../lib/use-load";
-import { openWebsite, type WebsitePage } from "../lib/website";
 import { useGo } from "../navigation/go";
 import { Button, Buttons, Empty, Part, Row, Rows, Screen, Text, WhenLoaded } from "../ui";
 
@@ -162,23 +161,23 @@ function ProposedOnes({ proposed, onDone }: { proposed: ProposedFamily[]; onDone
   );
 }
 
-const SHARING: { page: WebsitePage; title: CopyKey; about: CopyKey }[] = [
-  { page: "/family/sharing", title: "sharing.title", about: "sharing.about" },
-  { page: "/family/shared", title: "shared.title", about: "shared.about" },
+const SHARING: { route: string; title: CopyKey; about: CopyKey }[] = [
+  { route: "FamilyShared", title: "shared.title", about: "shared.about" },
+  { route: "FamilySharing", title: "sharing.title", about: "sharing.about" },
 ];
 
-/** Both are only on the website for now. */
-const Sharing = () => (
-  <Rows>
-    {SHARING.map(({ page, title, about }) => (
-      <Row
-        key={page}
-        title={t("en", title)}
-        note={t("en", about)}
-        role="link"
-        opensWebsite
-        onPress={() => void openWebsite(page)}
-      />
-    ))}
-  </Rows>
-);
+function Sharing() {
+  const go = useGo();
+  return (
+    <Rows>
+      {SHARING.map(({ route, title, about }) => (
+        <Row
+          key={route}
+          title={t("en", title)}
+          note={t("en", about)}
+          onPress={() => go.to(route)}
+        />
+      ))}
+    </Rows>
+  );
+}

@@ -14,6 +14,8 @@ export type Choice<V> = {
   label: string;
   /** A word about it, such as "New", where one answer stands on each line. It goes below if both don't fit. */
   tag?: string | undefined;
+  /** What belongs to it, below its words, where one answer stands on each line. */
+  hint?: string | undefined;
 };
 
 type Shared<V> = Asked & {
@@ -128,11 +130,21 @@ function Chip<V>({
   onPress: () => void;
 }) {
   const tick = TICK * useSignScale();
-  const words = <Text style={disabled ? styles.offWords : styles.words}>{choice.label}</Text>;
+  const label = <Text style={disabled ? styles.offWords : styles.words}>{choice.label}</Text>;
+  const words = choice.hint ? (
+    <View style={styles.withHint}>
+      {label}
+      <Text variant="bodySmall" emphasis="secondary" {...(disabled && { style: styles.offWords })}>
+        {choice.hint}
+      </Text>
+    </View>
+  ) : (
+    label
+  );
   return (
     <Pressable
       accessibilityRole={role}
-      accessibilityLabel={`${question}: ${[choice.label, choice.tag].filter(Boolean).join(", ")}`}
+      accessibilityLabel={`${question}: ${[choice.label, choice.tag, choice.hint].filter(Boolean).join(", ")}`}
       accessibilityState={{ checked: isOn, disabled }}
       disabled={disabled}
       onPress={onPress}
@@ -319,6 +331,7 @@ const styles = StyleSheet.create({
     borderColor: colors.edge,
   },
   markOfMany: { borderRadius: 4 },
+  withHint: { flex: 1, gap: 2, paddingVertical: space.s1 },
   words: { flexShrink: 1 },
   tagged: {
     flex: 1,

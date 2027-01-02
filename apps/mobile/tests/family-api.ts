@@ -2,7 +2,16 @@
 
 import { answers } from "./server";
 
-import type { Family, FamilyPerson, JoinRequest, Notice } from "@familia/sdk";
+import type { SensitiveToShare, SharedBy, SharingChoices, SharingView } from "@familia/domain";
+import type {
+  BlockedPerson,
+  Family,
+  FamilyAnswers,
+  FamilyPerson,
+  JoinRequest,
+  Notice,
+  TreePerson,
+} from "@familia/sdk";
 
 export const TOKEN = "aB3_-".repeat(8) + "xyz";
 export const URL_OF = (token: string) => `http://localhost:3001/join#${token}`;
@@ -26,6 +35,22 @@ export const notice = (some: Partial<Notice>): Notice =>
     ...{ seenAt: null, ...some },
   }) as Notice;
 
+/** What the two said about each other. By default nothing. */
+export const said = (some: Partial<FamilyAnswers> = {}): FamilyAnswers => ({
+  ...{ mine: { type: null, biologicalLink: null }, theirs: null, suggested: null, muted: false },
+  ...some,
+});
+export const inTree = (some: Partial<TreePerson> = {}): TreePerson => ({
+  ...{ userId: "u1", firstName: "Byron", lastName: "King", age: 61 },
+  ...{ mine: null, theirs: null, suggested: null },
+  ...some,
+});
+export const alert = (some: object = {}) => ({
+  ...{ alertId: "a1", type: "general_health_update", topic: "A new diagnosis" },
+  ...{ sentAt: "2026-12-30T10:00:00Z", renderedMessage: "Byron wants you to know.", state: "sent" },
+  ...some,
+});
+
 /** What is there now. A test changes it, and the API answers with it. */
 export const now = {
   families: [] as Family[],
@@ -36,6 +61,15 @@ export const now = {
   alerts: { unread: 0, urgent: false },
   asked: [] as { id: string; familyName: string; expiresAt: string }[],
   proposed: [] as object[],
+  choices: { families: [], people: [] } as SharingChoices,
+  views: [] as SharingView[],
+  withMe: [] as SharedBy[],
+  sensitive: [] as SensitiveToShare[],
+  answers: said(),
+  tree: [] as TreePerson[],
+  blocks: [] as BlockedPerson[],
+  notes: [] as object[],
+  inbox: [] as object[],
 };
 
 const NOTHING: [number, unknown] = [200, {}];
@@ -47,6 +81,18 @@ export const UNTIL = "2027-01-08T10:00:00.000Z";
 export function startFamilies(): void {
   Object.assign(now, { families: [], people: [], requests: [], link: null, notices: [] });
   Object.assign(now, { alerts: { unread: 0, urgent: false }, asked: [], proposed: [] });
+  Object.assign(now, { choices: { families: [], people: [] }, views: [], withMe: [] });
+  Object.assign(now, { sensitive: [], answers: said(), tree: [], blocks: [], notes: [] });
+  Object.assign(now, { inbox: [] });
+  answers("GET sharing", () => [200, now.choices]);
+  answers("GET sharing/views", () => [200, now.views]);
+  answers("GET sharing/with-me", () => [200, now.withMe]);
+  answers("GET sharing/sensitive", () => [200, now.sensitive]);
+  answers("GET families/people/u1", () => [200, now.answers]);
+  answers("GET families/f1/tree", () => [200, now.tree]);
+  answers("GET blocks", () => [200, now.blocks]);
+  answers("GET family/notes", () => [200, now.notes]);
+  answers("GET family/alerts/inbox", () => [200, now.inbox]);
   answers("GET families", () => [200, now.families]);
   answers("GET families/f1/people", () => [200, now.people]);
   answers("GET families/f1/requests", () => [200, now.requests]);

@@ -152,6 +152,7 @@ export function AskSheet({
   still = false,
   onYes,
   onNo,
+  children,
 }: {
   isOpen: boolean;
   title: string;
@@ -171,6 +172,8 @@ export function AskSheet({
   still?: boolean;
   onYes: () => void;
   onNo: () => void;
+  /** More than `text` about what happens, below it. */
+  children?: ReactNode;
 }) {
   const others = { look: "second", disabled: busy } as const;
   const foot = (
@@ -190,6 +193,7 @@ export function AskSheet({
   return (
     <Sheet {...{ isOpen, title, busy, still, foot }} onClose={onNo}>
       {text && (!again || again.isStillThere) ? <Text>{text}</Text> : null}
+      {children}
       <Problem text={problem} isUnsure={isUnsure} />
     </Sheet>
   );
