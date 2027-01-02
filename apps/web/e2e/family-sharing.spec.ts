@@ -1,9 +1,8 @@
 // Sharing health records with family: what someone chooses, what the other one then sees, and
 // how it ends.
 
+import { recordsInWords } from "@familia/records";
 import { expect, type Locator, type Page } from "@playwright/test";
-
-import { recordsInWords } from "../src/lib/sharing/words";
 
 import { hardToRead } from "./contrast";
 import { familyOf, idOf, join, makeFamily, send } from "./families";

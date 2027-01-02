@@ -2,6 +2,7 @@
 
 import { t } from "@familia/copy";
 import { notIncluded, type SharedKind, type SharingChoices } from "@familia/domain";
+import { inOneList, kindsInWords } from "@familia/records";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useState } from "react";
 
@@ -10,7 +11,6 @@ import { SECOND_BUTTON } from "@/lib/buttons";
 import { fullName } from "@/lib/names";
 import { useRefocus } from "@/lib/refocus";
 import { KindsForm } from "@/lib/sharing/kinds-form";
-import { inOneList, kindsInWords } from "@/lib/sharing/words";
 import { whyNotSurelySaved } from "@/lib/why-failed";
 
 import type { FamilyPerson } from "@familia/sdk";

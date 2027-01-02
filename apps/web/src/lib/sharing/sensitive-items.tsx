@@ -1,6 +1,7 @@
 "use client";
 
 import { type CopyKey, t } from "@familia/copy";
+import { kindInWords, known } from "@familia/records";
 import { Text } from "@familia/ui-web";
 import { useCallback, useEffect, useId, useState } from "react";
 
@@ -9,7 +10,6 @@ import { SECOND_BUTTON } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
 import { LoadFailed } from "@/lib/load-failed";
 import { Tick } from "@/lib/sharing/tick";
-import { kindInWords, known } from "@/lib/sharing/words";
 
 import type { SensitiveToShare, SharedItem } from "@familia/domain";
 

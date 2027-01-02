@@ -1,4 +1,4 @@
-// What is shared, in words.
+// What someone shares with their family, in words.
 
 import { type CopyKey, doseOf, t } from "@familia/copy";
 import {
@@ -11,9 +11,11 @@ import {
   type SharedRecords,
 } from "@familia/domain";
 
-import { scoresInWords, symptomInWords } from "@/lib/check-ins/answers";
-import { plain } from "@/lib/measurements/words";
-import { dateInWords } from "@/lib/records/dates";
+import { scoresInWords, symptomInWords } from "./check-ins.js";
+import { dateInWords } from "./dates.js";
+
+/** A number as it was typed, or with two decimals if it came from elsewhere with more. */
+export const plain = (value: number): string => String(Number(value.toFixed(2)));
 
 /** "2019", "2019-06" or "2019-06-14" in words, as much as is known. */
 export const known = (locale: string, date: string | null) => {

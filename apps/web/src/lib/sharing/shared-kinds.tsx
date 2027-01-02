@@ -1,6 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
+import { cardInWords, kindInWords, recordsInWords, type Shown } from "@familia/records";
 import { isNotFound } from "@familia/sdk";
 import { Text } from "@familia/ui-web";
 import { useState } from "react";
@@ -9,7 +10,6 @@ import { SECOND_BUTTON } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
 import { useInOrder } from "@/lib/in-order";
 import { LoadFailed } from "@/lib/load-failed";
-import { cardInWords, kindInWords, recordsInWords, type Shown } from "@/lib/sharing/words";
 
 import type { SharedContents, SharedKind } from "@familia/domain";
 

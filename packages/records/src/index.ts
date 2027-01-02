@@ -3,6 +3,7 @@
 // phone app both use these, so that they never ask or say something else.
 
 export { recordCalls, type RecordCalls } from "./calls.js";
+export { questionInWords, scoresInWords, symptomInWords, SYMPTOMS } from "./check-ins.js";
 export { dateInWords, visitInWords } from "./dates.js";
 export {
   ALWAYS_SENSITIVE,
@@ -54,4 +55,16 @@ export {
 } from "./form.js";
 export { draftKey, isRecordKind, label, type SavedRecord, textOf, valueOf } from "./kinds.js";
 export { allOf, marksOf, marksOfMeasurement } from "./marks.js";
+export {
+  cardInWords,
+  type CardPart,
+  inOneList,
+  kindInWords,
+  kindsInWords,
+  known,
+  notesInWords,
+  plain,
+  recordsInWords,
+  type Shown,
+} from "./sharing.js";
 export { inWords, nameOf, type Row, rowsOf, summaryOf, testValue } from "./show.js";

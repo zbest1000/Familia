@@ -1,17 +1,17 @@
 import { t } from "@familia/copy";
+import { plain } from "@familia/records";
 
 import { dateInWords } from "@/lib/records/dates";
 
 import type { MeasurementKind, Reading } from "@familia/domain";
+
+export { plain };
 
 export const KINDS: MeasurementKind[] = ["weight", "blood_pressure", "heart_rate"];
 
 export const LIST = "/records/measurements" as const;
 export const NEW = "/records/measurements/new" as const;
 export const editPage = (id: string) => `/records/measurements/${id}/edit` as const;
-
-/** As it was typed, or with two decimals if it came from elsewhere with more. */
-export const plain = (value: number): string => String(Number(value.toFixed(2)));
 
 /** "70 kg", "121 over 79 mmHg" or "61 beats a minute". */
 export function valueInWords(reading: Reading): string {
