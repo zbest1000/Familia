@@ -1,4 +1,5 @@
 import { t } from "@familia/copy";
+import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { linkOf } from "../../lib/family/family";
@@ -35,14 +36,21 @@ function Code({ id }: { id: string }) {
           url ? (
             <>
               <QrCode isLarge text={url} label={t("en", "family.link.code")} />
-              <Text style={{ textAlign: "center" }}>{t("en", "phone.join.scanThis")}</Text>
+              <Text style={styles.centred}>{t("en", "phone.join.scanThis")}</Text>
             </>
           ) : (
             <Text>{t("en", "family.link.ended")}</Text>
           )
         }
       </WhenLoaded>
-      <Button look="second" label={t("en", "family.link.close")} onPress={go.back} />
+      <View style={styles.middle}>
+        <Button look="second" label={t("en", "family.link.close")} onPress={go.back} />
+      </View>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  centred: { textAlign: "center" },
+  middle: { alignItems: "center" },
+});

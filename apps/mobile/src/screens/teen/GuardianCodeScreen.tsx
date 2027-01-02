@@ -1,4 +1,5 @@
 import { t } from "@familia/copy";
+import { StyleSheet, View } from "react-native";
 
 import { api } from "../../lib/api";
 import { useLoad } from "../../lib/use-load";
@@ -21,14 +22,21 @@ export function GuardianCodeScreen() {
           link ? (
             <>
               <QrCode isLarge text={link.url} label={t("en", "teen.link.code")} />
-              <Text style={{ textAlign: "center" }}>{t("en", "phone.join.scanThis")}</Text>
+              <Text style={styles.centred}>{t("en", "phone.join.scanThis")}</Text>
             </>
           ) : (
             <Text>{t("en", "teen.link.ended")}</Text>
           )
         }
       </WhenLoaded>
-      <Button look="second" label={t("en", "family.link.close")} onPress={go.back} />
+      <View style={styles.middle}>
+        <Button look="second" label={t("en", "family.link.close")} onPress={go.back} />
+      </View>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  centred: { textAlign: "center" },
+  middle: { alignItems: "center" },
+});

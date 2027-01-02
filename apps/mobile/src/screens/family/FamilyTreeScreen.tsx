@@ -164,6 +164,7 @@ function You() {
   const age = ageOn(me.dateOfBirth.slice(0, 10), todayHere());
   return (
     <View accessible style={[styles.card, !isLarge && styles.person, styles.you]}>
+      {isLarge ? null : <Initials name={fullName(me)} size={36} />}
       <Text variant="label">{t("en", "familyTree.you")}</Text>
       <Text strong {...(!isLarge && { style: styles.centred })}>
         {fullName(me)}
