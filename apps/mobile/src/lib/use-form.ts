@@ -1,5 +1,11 @@
 import { t } from "@familia/copy";
-import { checkupProblem, isNotFound, mayHaveWorked, savedAlready } from "@familia/sdk";
+import {
+  checkupProblem,
+  familyProblem,
+  isNotFound,
+  mayHaveWorked,
+  savedAlready,
+} from "@familia/sdk";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useRef } from "react";
 import { AccessibilityInfo } from "react-native";
@@ -184,6 +190,8 @@ export function useForm<V extends object>(options: Options<V>): Form<V> {
       }
       // For a checkup it doesn't say which one. The same ID would be refused each time.
       if ((await checkupProblem(err)) === "already_saved") change(name, { tried: undefined });
+      // It was made, and is over by now. The next try is about a new one.
+      if ((await familyProblem(err)) === "family_ended") change(name, { tried: undefined });
       return tellWhy(err);
     }
     return finish();

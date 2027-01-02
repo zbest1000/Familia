@@ -33,7 +33,6 @@ export type WebsitePage =
   | "/setup/account"
   | "/setup/guardian"
   | "/home"
-  | "/family"
   | "/family/sharing"
   | "/family/shared"
   | "/inbox"

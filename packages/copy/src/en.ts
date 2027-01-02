@@ -258,9 +258,6 @@ export const en = {
   "privacy.leftFamilies": "You withdrew it. You left all your families.",
   "privacy.withdraw.unsure": "We don't know if that worked. Try again.",
 
-  // Phone app: family
-  "family.onPhone": "You can see your family on the website.",
-
   // Phone app: health
   "health.onPhone": "You can see your health records, and add to them, on the website.",
 

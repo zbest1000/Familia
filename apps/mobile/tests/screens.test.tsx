@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { notice } from "../src/lib/notice";
 import { MainNavigator } from "../src/navigation/MainNavigator";
-import { FamilyScreen } from "../src/screens/FamilyScreen";
 import { HomeScreen } from "../src/screens/HomeScreen";
 import { MeScreen } from "../src/screens/PlaceScreens";
 import { Fade } from "../src/ui";
@@ -39,6 +38,11 @@ const { api, signOut } = vi.hoisted(() => ({
     getMedicationDay: vi.fn(),
     pregnancyOnHome: async () => null,
     getCycleSettings: async () => ({ on: false, showOnHome: false }),
+    listNotices: async () => ({ unseen: 0, notices: [] }),
+    unreadAlerts: async () => ({ unread: 0, urgent: false }),
+    listFamilies: async () => [],
+    myJoinRequests: async () => [],
+    proposedFamilies: async () => [],
   },
   signOut: vi.fn(),
 }));
@@ -478,15 +482,4 @@ describe("Records, Add and Me", () => {
     expect(cut).toEqual([]);
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
-});
-
-it("the family screen doesn't say that there are no relatives, which it doesn't know", async () => {
-  await show(<FamilyScreen />);
-  expect(words().trim()).toBe(`Family\n${t("en", "family.intro")}\nOpen on the website`);
-  // Nor does it ask for anything about them.
-  for (const call of Object.values(api)) {
-    if (vi.isMockFunction(call)) expect(call).not.toHaveBeenCalled();
-  }
-  await press("Open on the website");
-  expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/family");
 });

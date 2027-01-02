@@ -62,6 +62,8 @@ import {
 } from "../ui";
 import { looks } from "../ui/looks";
 
+import { FamilyNewsOnHome } from "./family/FamilyNews";
+
 /** What each kind of record is. Only how many: others can see it. */
 const KINDS = RECORD_KINDS.map((kind) => ({ kind, entry: entryAt("records", kind) }));
 
@@ -97,6 +99,7 @@ function Home() {
         <HomeCard key={key} />
       ))}
       {lists.data ? <NextVisit lists={lists.data} isOld={lists.isOld} /> : null}
+      {me.familyEnabled ? <FamilyNewsOnHome /> : null}
       {/* Also one that shows nothing and brings in numbers from the health app of the phone. */}
       {OTHERS.map(({ key, HomeCard }) => (
         <HomeCard key={key} />

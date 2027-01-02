@@ -57,5 +57,4 @@ export const phoneUi = {
   // Below "Medication" in Add, where there is room for one short line. The last two words stay
   // together, so that none of them stands alone.
   "phone.home.medication.add": "Prescribed or\u00a0not",
-  "phone.home.family.open": "Open on the website",
 } as const;

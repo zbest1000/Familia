@@ -249,7 +249,7 @@ Without a Mac this can't be seen. The builder says so, and adds the picture at 4
 - No family yet: `Empty` with `family.empty`, `main` "Create a family" and `second` "Join a family". With a family both are `second` and stand side by side. With 10 families both go, and `family.tooMany` stands there.
 - Taking back a request: `AskSheet` with `family.asked.cancel.title`, `.does`, `.keep`, then `family.asked.cancelled`.
 - **People an invite connected you with** (`proposedFamilies`): a part `family.proposed.title` with agree (box `family.agree`, text to read) and decline (`AskSheet`). All `family.proposed.*`. In place of `family.proposed.textChanged` new `phone.agree.changed` "This text has changed. Update the app to read the new one, then try again."
-- **News**, here and on Home as one `Note` each: unread alerts, open requests, offers, notices, in the order of `apps/web/src/lib/family-news.tsx`. An urgent alert comes first and never says what it is about. On Home at most two lines and a way to the tab. `family.news.read` marks a notice as seen with `markNoticeSeen`. Alerts open the website's `/inbox` until C.
+- **News**, here as one `Note` each: unread alerts, open requests, offers, notices, in the order of `apps/web/src/lib/family-news.tsx`. An urgent alert comes first and never says what it is about. On Home one `Note` with at most two lines and a way to the tab. With three or more the second line is new `phone.family.news.more` "And {count} more.", so that none is left out without a word. `family.news.read` marks a notice as seen with `markNoticeSeen`. Alerts open the website's `/inbox` until C.
 - Until C, the two rows at the end open the website (`/family/sharing`, `/family/shared`: add them to `WebsitePage`).
 
 ### B3. Create a family (`FamilyNew`)
@@ -310,11 +310,11 @@ The header has the name of the family. Its ID in the params is random and allowe
   | Close this family                |
 ```
 
-- **A person** opens `FamilyPerson` with `{ familyId, userId }`. B builds: name, age, `family.remove` for the manager. C adds the rest. Nobody is removed from the list itself: it would be too close to opening.
+- **A person** opens `FamilyPerson` with `{ familyId, userId }`. B builds: name, age, `family.remove` for the manager, and new `phone.family.person.gone` "This person is not in this family any more." C adds the rest. Nobody is removed from the list itself: it would be too close to opening.
 - Left people: one quiet line, no arrow, for the days that the API lists them.
 - **Link**: with a link the page shows the QR code, the date, `action.share` (`main` there only if the page has no other), the link as text, and quiet `family.link.big`, `family.link.replace`, `family.link.end`. "Show the code large" is a page of its own, white, with the code as wide as the phone, the name of the family and "Close". It stays bright only as far as the phone is. Replacing and ending ask first.
 - **Requests**: approving asks nothing, as they can remove again. Declining asks nothing either, as on the website. Each says what became of it. `iBlockedThem` shows `family.requests.youBlocked`.
-- **Hand over**: screen `FamilyHandOver` with one choice among members with an age, then `AskSheet` `family.handOver.title`. While it waits: `family.handOver.waiting` and `family.takeBack`.
+- **Hand over**: screen `FamilyHandOver` with one choice among members with an age, then `AskSheet` `family.handOver.title`. While it waits: `family.handOver.waiting` and `family.takeBack`. New `phone.family.handOver.choose` "Choose who you want to ask." if nobody was chosen, and `phone.family.handOver.nobody` "There is nobody here you can ask right now.", which gives no reason, because the reason can be a block.
 - **Leave**, for everyone else: `quiet` at the very end, `AskSheet` with `family.leave.does` (`FAMILY_LIMITS.leftDays`). The manager reads `family.leave.handOverFirst` if others are there.
 - **Close**: `AskSheet`, `danger`.
 - Not in it any more, or no longer the manager: `family.one.gone`, `family.one.notAnyMore`, `family.one.notManager`, with `family.one.back`. Nothing of the family stays in sight.

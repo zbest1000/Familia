@@ -38,6 +38,9 @@ const { api, askAgain } = vi.hoisted(() => ({
     getCycle: vi.fn(),
     changeHealthProfile: vi.fn(),
     endSensitiveNotice: vi.fn(),
+    listNotices: vi.fn(),
+    unreadAlerts: vi.fn(),
+    listFamilies: vi.fn(),
   },
   askAgain: vi.fn(),
 }));
@@ -90,6 +93,9 @@ beforeEach(() => {
   api.listMedications.mockResolvedValue([record()]);
   api.getHealthProfile.mockResolvedValue({ answers: {}, familyHistory: [] });
   api.pregnancyOnHome.mockResolvedValue(null);
+  api.listNotices.mockResolvedValue({ unseen: 0, notices: [] });
+  api.unreadAlerts.mockResolvedValue({ unread: 0, urgent: false });
+  api.listFamilies.mockResolvedValue([]);
   api.getCycleSettings.mockResolvedValue({ on: false, showOnHome: false });
   setDay([dose("08:00", { state: "taken" }), dose("08:00", { state: "skipped" }), dose("11:00")]);
 });
