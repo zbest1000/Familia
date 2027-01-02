@@ -26,6 +26,7 @@ import {
   turnOn,
   words,
 } from "./helpers";
+import { NodeLocale } from "./like-the-phone";
 
 import type { CycleAnswers, CycleCalendar, CycleDay } from "@familia/domain";
 import type { ReactTestInstance } from "react-test-renderer";
@@ -1234,7 +1235,7 @@ describe("the rules of the month", () => {
   it("weeks start on a day that is right for each country that people can choose", () => {
     type Known = Intl.Locale & { getWeekInfo?: () => { firstDay: number } };
     const wrong = CountryCode.options.filter((country) => {
-      const known = (new Intl.Locale(`en-${country}`) as Known).getWeekInfo?.().firstDay;
+      const known = (new NodeLocale(`en-${country}`) as Known).getWeekInfo?.().firstDay;
       return known !== undefined && known % 7 !== weekStartIn(country);
     });
     expect(wrong).toEqual([]);

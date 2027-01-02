@@ -36,6 +36,8 @@ export const familySharing = {
   "sharing.kind.check_ins.hint": "How you felt, with pain, mood and symptoms.",
   "sharing.kind.emergency_card.hint":
     "What you put on it, with your contacts and their phone numbers. Your birth date and sensitive records are left out.",
+  /** The end of every list in a sentence. */
+  "list.and": "{first} and {last}",
   "sharing.some": "{kind} (only those you chose one by one)",
 
   // For a whole family

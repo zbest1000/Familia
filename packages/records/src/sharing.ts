@@ -3,7 +3,6 @@
 import { type CopyKey, doseOf, t } from "@familia/copy";
 import {
   type EffectiveSharing,
-  localeOf,
   notesIn,
   type RecordMark,
   type SharedContents,
@@ -25,8 +24,12 @@ export const known = (locale: string, date: string | null) => {
 
 export const kindInWords = (kind: SharedKind): string => t("en", `sharing.kind.${kind}`);
 
-export const inOneList = (words: string[]): string =>
-  new Intl.ListFormat(localeOf(null), { type: "conjunction" }).format(words);
+/** "Ben, Mia and Theo". Not with `Intl.ListFormat`: the JavaScript of a phone comes without it. */
+export function inOneList(words: string[]): string {
+  const last = words.at(-1) ?? "";
+  if (words.length < 2) return last;
+  return t("en", "list.and", { first: words.slice(0, -1).join(", "), last });
+}
 
 /** Such as "Allergies, Visits and Lab results (only those you chose one by one)". */
 export const kindsInWords = ({ kinds, someOf }: Pick<EffectiveSharing, "kinds" | "someOf">) =>

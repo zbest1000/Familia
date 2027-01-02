@@ -31,5 +31,9 @@ export default defineConfig({
   },
   // A test that draws a whole month at many sizes takes seconds on a busy CI machine. One that
   // runs out of time also leaves its screen behind, and every test after it fails with it.
-  test: { include: ["tests/**/*.test.{tsx,mjs}"], testTimeout: 30_000 },
+  test: {
+    include: ["tests/**/*.test.{tsx,mjs}"],
+    setupFiles: ["./tests/like-the-phone.ts"],
+    testTimeout: 30_000,
+  },
 });

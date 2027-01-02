@@ -29,7 +29,6 @@ export const mobileReminders = {
   "reminders.phone.now": "You asked to be reminded",
   "reminders.phone.now.gone":
     "This reminder was changed or deleted after the notification was planned.",
-  "reminders.phone.and": "{first} and {last}",
   "reminders.phone.byEmail": "This one comes by email too.",
   "phone.care.zone": "Reminder emails go by the time in {zone}.",
 

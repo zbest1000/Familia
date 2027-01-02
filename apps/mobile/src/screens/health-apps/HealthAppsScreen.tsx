@@ -1,11 +1,11 @@
 import { t } from "@familia/copy";
+import { inOneList } from "@familia/records";
 import { space } from "@familia/tokens";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { HEALTH_TYPES, type HealthType } from "../../lib/health-source";
 import { keepTime } from "../../lib/one-line";
-import { listOf } from "../../lib/reminders/words";
 import { useLocale } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
 import {
@@ -151,7 +151,7 @@ function Kinds({ sync, view }: { sync: HealthSync; view: HealthView }) {
             <Text>
               {t("en", "phone.care.notAllowed.some", {
                 app,
-                kinds: listOf(notAllowed.map((type) => t("en", `healthApps.type.${type}`))),
+                kinds: inOneList(notAllowed.map((type) => t("en", `healthApps.type.${type}`))),
               })}
             </Text>
           </View>

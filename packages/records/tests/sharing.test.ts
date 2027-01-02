@@ -1,8 +1,9 @@
 import { type SharedContents, type SharedRecords } from "@familia/domain";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   cardInWords,
+  inOneList,
   kindsInWords,
   known,
   notesInWords,
@@ -18,6 +19,25 @@ const BARE = { notes: null, marks: [], status: "active" };
 const DOSE = { doseText: null, doseValue: null, doseUnit: null, route: null, frequency: null };
 
 describe("what someone shares", () => {
+  it("is one list, also on a phone, whose JavaScript has no Intl.ListFormat", () => {
+    const names = ["Ben", "Mia", "Theo", "Lina"];
+    const inBrowser = new Intl.ListFormat("en-GB", { type: "conjunction" });
+    const phone = vi.spyOn(Intl, "ListFormat").mockImplementation(() => {
+      throw new TypeError("not on a phone");
+    });
+    const said = [0, 1, 2, 3, 4].map((count) => inOneList(names.slice(0, count)));
+    phone.mockRestore();
+    expect(said).toEqual([
+      "",
+      "Ben",
+      "Ben and Mia",
+      "Ben, Mia and Theo",
+      "Ben, Mia, Theo and Lina",
+    ]);
+    // As it was before, and as the website's own lists are.
+    expect(said).toEqual([0, 1, 2, 3, 4].map((count) => inBrowser.format(names.slice(0, count))));
+  });
+
   it("names the kinds, and says of which there are only single records", () => {
     expect(kindsInWords({ kinds: ["allergies", "visits"], someOf: ["lab_results"] })).toBe(
       "Allergies, Visits and Lab results (only those you chose one by one)",

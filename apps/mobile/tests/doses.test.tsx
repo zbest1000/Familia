@@ -487,12 +487,9 @@ describe("today's doses", () => {
 });
 
 it("dose times on some days are said in words, without help that the phone lacks", () => {
-  const listFormat = vi.spyOn(Intl, "ListFormat").mockImplementation(() => {
-    throw new TypeError("not on a phone");
-  });
+  expect(Intl).not.toHaveProperty("ListFormat");
   const some = { kind: "times" as const, times: ["08:00"], weekdays: [1, 3] };
   expect(scheduleInWords("en-US", some)).toBe("Monday, Wednesday at 8:00\u00a0AM");
-  listFormat.mockRestore();
   expect(scheduleInWords("en-US", null)).toBe("No dose times yet.");
 });
 
