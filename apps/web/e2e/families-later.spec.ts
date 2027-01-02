@@ -241,7 +241,7 @@ test("a new alert: told on Home and Family and in the bar, without what it is ab
     );
   }
 
-  await lines.first().getByRole("link", { name: "Open your inbox" }).click();
+  await lines.first().getByRole("link", { name: "See your alerts" }).click();
   await expect(ben.getByText("Marked as urgent")).toBeVisible();
   const read = ben.getByRole("button", { name: "Mark as read" });
   await expect(read).toHaveCount(2);

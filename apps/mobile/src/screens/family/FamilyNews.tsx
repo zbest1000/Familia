@@ -86,8 +86,8 @@ export function FamilyNewsOnHome() {
   if (!data || data.length === 0) return null;
   const lines =
     data.length <= MOST_LINES
-      ? data.map(({ text }) => text)
-      : [data[0]?.text, t("en", "phone.family.news.more", { count: data.length - 1 })];
+      ? data.map(({ textOnHome }) => textOnHome)
+      : [data[0]?.textOnHome, t("en", "phone.family.news.more", { count: data.length - 1 })];
   return (
     <Note>
       {lines.map((line, at) => (

@@ -34,6 +34,8 @@ const TO_READ: Partial<Record<NoticeKind, CopyKey>> = {
   blocked_person_joined: "family.news.blockedJoined",
   blocked_person_creator: "family.news.blockedCreator",
 };
+/** These two say that this person blocked someone. */
+const ABOUT_BLOCK: readonly NoticeKind[] = ["blocked_person_joined", "blocked_person_creator"];
 /** The same for one that is about no family that this person is in. */
 const WITHOUT_FAMILY: Partial<Record<NoticeKind, CopyKey>> = {
   not_accepted: "family.news.notAccepted",
@@ -44,6 +46,8 @@ export type FamilyNewsItem = {
   /** For a list. */
   id: string;
   text: string;
+  /** The same for Home, which others may see: nothing there says that this person blocked someone. */
+  textOnHome: string;
   /** The ID of the family that it is about, or the alerts. Null: it leads nowhere. */
   opens: string | null;
   /** The notice that they can mark as read here. Null for what goes once it is answered. */
@@ -67,7 +71,7 @@ export function familyNews({
   /** Answered already, or about a family that they have left: these can be marked as read by themselves. */
   over: string[];
 } {
-  const toAnswer = families.flatMap(
+  const toAnswer: FamilyNewsItem[] = families.flatMap(
     ({ id, name, openRequests: count, offerId, creatorFirstName: creator }) => {
       const asked = count === 1 ? "family.news.request" : "family.news.requests";
       return [
@@ -75,7 +79,7 @@ export function familyNews({
         ...(offerId
           ? [{ id: offerId, text: t("en", "family.news.offer", { name, creator }) }]
           : []),
-      ].map((one) => ({ ...one, opens: id, noticeId: null }));
+      ].map((one) => ({ ...one, textOnHome: one.text, opens: id, noticeId: null }));
     },
   );
 
@@ -85,10 +89,13 @@ export function familyNews({
     const family = families.find((one) => one.id === familyId);
     // eslint-disable-next-line security/detect-object-injection -- one of a few names
     const [about, alone] = [TO_READ[kind], WITHOUT_FAMILY[kind]];
-    if (alone) toRead.push({ id, text: t("en", alone), opens: null, noticeId: id });
-    else if (about && family) {
+    if (alone) {
+      const text = t("en", alone);
+      toRead.push({ id, text, textOnHome: text, opens: null, noticeId: id });
+    } else if (about && family) {
       const text = t("en", about, { name: family.name });
-      toRead.push({ id, text, opens: family.id, noticeId: id });
+      const textOnHome = ABOUT_BLOCK.includes(kind) ? t("en", "family.news.somethingNew") : text;
+      toRead.push({ id, text, textOnHome, opens: family.id, noticeId: id });
     } else if (!isOpen(kind, family)) over.push(id);
   }
 
@@ -96,7 +103,9 @@ export function familyNews({
   // An urgent one is only in the first place.
   const { unread: count, urgent } = alerts;
   const text = t("en", count === 1 ? "family.news.alert" : "family.news.alerts", { count });
-  const fromAlerts = count ? [{ id: "alerts", text, opens: "alerts", noticeId: null }] : [];
+  const fromAlerts = count
+    ? [{ id: "alerts", text, textOnHome: text, opens: "alerts", noticeId: null }]
+    : [];
   const others = [...toAnswer, ...toRead];
   return { news: urgent ? [...fromAlerts, ...others] : [...others, ...fromAlerts], over };
 }

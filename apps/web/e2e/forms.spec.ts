@@ -167,7 +167,7 @@ test("alerts: each change is said, and the keyboard goes on", async ({ page }) =
   await expect(topic).toBeFocused();
   await topic.fill("New glasses");
   await press(button(ada, "Send"));
-  await expect(focused(ada)).toHaveText("Sent. It's in their inbox.");
+  await expect(focused(ada)).toHaveText("Sent. They find it under Alerts for you.");
   // Nothing is left to cancel.
   await expect(button(ada, "Cancel")).toHaveCount(0);
   await expect(button(ada, "Send an alert")).toBeVisible();

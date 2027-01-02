@@ -198,14 +198,14 @@ test("an uncertain record says so in the words for a reader", () => {
   const records = [...marks.map(one), { ...about, name: "Confirmed", marks: [] }];
   const contents = { kind: "conditions", records, more: false };
   expect(recordsInWords(contents as Parameters<typeof recordsInWords>[0], dates)).toEqual([
-    { name: "differential", details: ["one of several possible diagnoses"] },
-    { name: "provisional", details: ["provisional diagnosis"] },
-    { name: "unconfirmed", details: ["unconfirmed"] },
-    { name: "confirmationNotStated", details: ["confirmation not stated"] },
-    { name: "statusNotStated", details: ["status not stated"] },
-    { name: "reportedByPatient", details: ["added by them"] },
-    { name: "fromClinician", details: ["written by a clinician, not verified"] },
-    { name: "Confirmed", details: [] },
+    { name: "differential", details: [], marks: ["one of several possible diagnoses"] },
+    { name: "provisional", details: [], marks: ["provisional diagnosis"] },
+    { name: "unconfirmed", details: [], marks: ["unconfirmed"] },
+    { name: "confirmationNotStated", details: [], marks: ["confirmation not stated"] },
+    { name: "statusNotStated", details: [], marks: ["status not stated"] },
+    { name: "reportedByPatient", details: [], marks: ["added by them"] },
+    { name: "fromClinician", details: [], marks: ["written by a clinician, not verified"] },
+    { name: "Confirmed", details: [], marks: [] },
   ]);
   const weight = {
     ...{ kind: "weight", value: 70, secondValue: null, unit: "kg", date: "2026-03-04" },
@@ -213,7 +213,7 @@ test("an uncertain record says so in the words for a reader", () => {
   };
   const measured = { kind: "measurements", records: [weight], more: false };
   expect(
-    recordsInWords(measured as Parameters<typeof recordsInWords>[0], dates)[0]?.details,
+    recordsInWords(measured as Parameters<typeof recordsInWords>[0], dates)[0]?.marks,
   ).toContain("written by a clinician, not verified");
 });
 

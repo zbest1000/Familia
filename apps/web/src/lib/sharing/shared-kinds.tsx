@@ -129,14 +129,18 @@ const Nothing = () => <Text className="text-sm">{t("en", "shared.empty")}</Text>
 
 const Lines = ({ items }: { items: Shown[] }) => (
   <ul className="flex flex-col gap-3">
-    {items.map(({ name, details }, i) => (
+    {items.map(({ name, tag, details, marks }, i) => (
       <li key={i} className="[overflow-wrap:anywhere]">
         <strong className="block font-medium">{name}</strong>
+        {tag ? <strong className="block text-sm font-semibold">{tag}</strong> : null}
         {details.map((line, n) => (
           <span key={n} className="block whitespace-pre-line text-sm text-ink-600">
             {line}
           </span>
         ))}
+        {marks.length > 0 ? (
+          <span className="block text-xs text-ink-600">{marks.join(" · ")}</span>
+        ) : null}
       </li>
     ))}
   </ul>

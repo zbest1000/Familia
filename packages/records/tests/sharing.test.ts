@@ -64,7 +64,7 @@ describe("what the other person reads", () => {
   it("has each kind, and nothing of what is not known", () => {
     expect(
       inWords("conditions", { ...BARE, name: "Asthma", severity: "unknown", since: null }),
-    ).toEqual([{ name: "Asthma", details: [] }]);
+    ).toEqual([{ name: "Asthma", details: [], marks: [] }]);
     const medication = { ...BARE, ...DOSE, name: "Aspirin", status: "paused", reason: "Headache" };
     expect(
       inWords("medications", {
@@ -77,6 +77,7 @@ describe("what the other person reads", () => {
       {
         name: "Aspirin",
         details: ["10 mg", "paused", "Since 2020", "Reason: Headache", "Note: Mornings"],
+        marks: [],
       },
     ]);
     expect(inWords("vaccines", { ...BARE, name: "Flu", date: "2024-10" })[0]?.details).toEqual([
@@ -93,6 +94,28 @@ describe("what the other person reads", () => {
     const details = inWords("lab_results", { ...sugar, referenceRange: "4-6", date: null })[0];
     expect(details?.details[0]).toBe("5.1 mmol/L");
     expect(details?.details).toHaveLength(3);
+  });
+
+  it("puts what matters most first, and who added it last", () => {
+    const marks = ["reportedByPatient", "unconfirmed"];
+    const aspirin = { ...BARE, ...DOSE, name: "Aspirin", marks, since: null, reason: null };
+    expect(inWords("medications", { ...aspirin, doseText: "10 mg", frequency: "Daily" })).toEqual([
+      { name: "Aspirin", details: ["10 mg", "Daily"], marks: ["added by them", "unconfirmed"] },
+    ]);
+    const latex = { ...BARE, name: "Latex", marks, reaction: "Rash" };
+    // Severe stands beside the name, as in someone's own list. What is not severe doesn't stand out.
+    expect(
+      inWords("allergies", { ...latex, severity: "severe" }, { ...latex, severity: "mild" }),
+    ).toEqual([
+      {
+        ...{ name: "Latex", tag: "Severe", details: ["Reaction: Rash"] },
+        marks: ["added by them", "unconfirmed"],
+      },
+      {
+        ...{ name: "Latex", details: ["Reaction: Rash", "Mild"] },
+        marks: ["added by them", "unconfirmed"],
+      },
+    ]);
   });
 
   it("has a measurement and a check-in as the person's own pages say them", () => {
@@ -119,9 +142,9 @@ describe("what the other person reads", () => {
       contacts: [{ name: "Grace", relation: "Aunt", phone: "555 0100" }],
     } as unknown as SharedRecords["emergency_card"];
     expect(cardInWords(card).map(({ items }) => items)).toEqual([
-      [{ name: "Aspirin", details: [] }],
-      [{ name: "O+", details: [] }],
-      [{ name: "Grace", details: ["Aunt", "555 0100"] }],
+      [{ name: "Aspirin", details: [], marks: [] }],
+      [{ name: "O+", details: [], marks: [] }],
+      [{ name: "Grace", details: ["Aunt", "555 0100"], marks: [] }],
     ]);
     expect(inWords("emergency_card", card)).toEqual([]);
   });

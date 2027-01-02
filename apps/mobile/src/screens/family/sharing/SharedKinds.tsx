@@ -22,6 +22,8 @@ import {
 } from "../../../ui";
 import { styles } from "../parts";
 
+import { KIND_OF } from "./words";
+
 type Opened = SharedContents | "loading" | "gone" | "failed";
 
 /**
@@ -82,6 +84,8 @@ export function SharedKinds({
         return (
           <Fold
             key={kind}
+            // eslint-disable-next-line security/detect-object-injection -- one of our own names
+            kind={KIND_OF[kind]}
             title={name}
             accessibilityLabel={t("en", what ? "shared.hideKind" : "shared.showKind", {
               kind: name,
@@ -129,9 +133,15 @@ function Contents({ contents, canCall }: { contents: SharedContents; canCall: bo
 
 const Records = ({ records }: { records: Shown[] }) => (
   <Rows>
-    {records.map(({ name, details }, at) => (
-      // They come without an ID, and nothing here can be pressed or changes its place.
-      <Row key={at} title={name} note={inOneLine(details) || undefined} />
+    {records.map(({ name, tag, details, marks }, at) => (
+      // They come without an ID, and nothing here can be pressed or changes its place. Each line is
+      // whole: where a reaction or a dose would be cut, nobody could open it to read the rest.
+      <Row
+        key={at}
+        title={name}
+        tag={tag ? { text: tag, look: "severe" } : undefined}
+        note={[inOneLine(details), inOneLine(marks)].filter(Boolean)}
+      />
     ))}
   </Rows>
 );

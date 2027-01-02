@@ -46,13 +46,21 @@ export const notesInWords = (sharing: EffectiveSharing): string => {
   return t("en", "sharing.someNotes", { kinds: inOneList(sharing.notesOf.map(kindInWords)) });
 };
 
-/** One record: what it is, and what is known about it. */
-export type Shown = { name: string; details: string[] };
+/** One record: what it is, and what is known about it, with what matters most first. */
+export type Shown = {
+  name: string;
+  /** Only how severe an allergy is, if it is. It stands out beside the name. */
+  tag?: string;
+  details: string[];
+  /** What a reader must know before relying on it, such as who added it. Below the rest, and quieter. */
+  marks: string[];
+};
 type Maybe = string | null | undefined | false;
-const shown = (name: string, ...details: Maybe[]): Shown => ({
-  name,
-  details: details.filter((one): one is string => Boolean(one)),
-});
+const there = (some: Maybe[]) => some.filter((one): one is string => Boolean(one));
+const shown = (
+  { name, marks = [] }: { name: string; marks?: RecordMark[] },
+  ...details: Maybe[]
+): Shown => ({ name, details: there(details), marks: marks.map(markInWords) });
 
 /** Those that a mark or a word is needed for. What everyone expects says nothing. */
 const STATUS: Record<string, CopyKey> = {
@@ -66,13 +74,21 @@ const statusOf = (status: string): Maybe => {
   const key = Object.entries(STATUS).find(([one]) => one === status)?.[1];
   return key && t("en", key);
 };
-/** What a reader must know before relying on it. They are not the one who added it. */
-const marksOf = ({ marks }: { marks: RecordMark[] }): Maybe =>
-  marks
-    .map((mark) => t("en", mark === "reportedByPatient" ? "shared.addedByThem" : `record.${mark}`))
-    .join(" · ");
+/** They are not the one who added it. */
+const markInWords = (mark: RecordMark): string =>
+  t("en", mark === "reportedByPatient" ? "shared.addedByThem" : `record.${mark}`);
 const severityOf = (severity: string | null): Maybe =>
   severity && severity !== "unknown" && t("en", `field.severity.${severity}` as CopyKey);
+/** As on this person's own allergies: what is not severe is said among the rest. */
+const isSevere = (severity: string | null) => severity === "severe" || severity === "anaphylaxis";
+const allergy = (one: SharedRecords["emergency_card"]["allergies"][number], ...more: Maybe[]) => {
+  const severity = severityOf(one.severity);
+  const stands = isSevere(one.severity) && severity;
+  return {
+    ...shown(one, reactionOf(one.reaction), !stands && severity, ...more),
+    ...(stands && { tag: stands }),
+  };
+};
 const reactionOf = (reaction: string | null): Maybe =>
   reaction && t("en", "shared.reaction", { reaction });
 const reasonOf = (reason: string | null): Maybe => reason && t("en", "shared.reason", { reason });
@@ -102,47 +118,31 @@ export function recordsInWords(contents: SharedContents, { locale, moment }: Dat
   switch (contents.kind) {
     case "conditions":
       return contents.records.map((one) =>
-        shown(
-          ...([one.name, marksOf(one), severityOf(one.severity), statusOf(one.status)] as const),
-          ...[since(one.since), noteOf(one)],
-        ),
+        shown(one, statusOf(one.status), severityOf(one.severity), since(one.since), noteOf(one)),
       );
     case "medications":
       return contents.records.map((one) =>
         shown(
-          ...([one.name, marksOf(one), doseOf(one), one.frequency, statusOf(one.status)] as const),
+          ...([one, doseOf(one), one.frequency, statusOf(one.status)] as const),
           ...[since(one.since), reasonOf(one.reason), noteOf(one)],
         ),
       );
     case "allergies":
-      return contents.records.map((one) =>
-        shown(
-          ...([
-            one.name,
-            marksOf(one),
-            severityOf(one.severity),
-            reactionOf(one.reaction),
-          ] as const),
-          noteOf(one),
-        ),
-      );
+      return contents.records.map((one) => allergy(one, noteOf(one)));
     case "vaccines":
-      return contents.records.map((one) =>
-        shown(one.name, marksOf(one), day(one.date), noteOf(one)),
-      );
+      return contents.records.map((one) => shown(one, day(one.date), noteOf(one)));
     case "visits":
       return contents.records.map((one) =>
         shown(
-          t("en", `field.visitType.${one.type}` as CopyKey),
-          ...[marksOf(one), day(one.date), statusOf(one.status), one.provider, one.facility],
+          { name: t("en", `field.visitType.${one.type}` as CopyKey), marks: one.marks },
+          ...[day(one.date), statusOf(one.status), one.provider, one.facility],
           ...[reasonOf(one.reason), noteOf(one)],
         ),
       );
     case "lab_results":
       return contents.records.map((one) =>
         shown(
-          one.name,
-          marksOf(one),
+          one,
           one.value && [one.value, one.unit].filter(Boolean).join(" "),
           one.referenceRange && t("en", "shared.range", { range: one.referenceRange }),
           one.flag && t("en", "shared.flag", { flag: one.flag }),
@@ -151,14 +151,14 @@ export function recordsInWords(contents: SharedContents, { locale, moment }: Dat
       );
     case "measurements":
       return contents.records.map((one) =>
-        shown(measured(one), marksOf(one), day(one.date), noteOf(one)),
+        shown({ name: measured(one), marks: one.marks }, day(one.date), noteOf(one)),
       );
     case "check_ins":
       return contents.records.map((one) => {
         const { symptoms, at } = one;
         const said = inOneList(symptoms.map(symptomInWords));
         return shown(
-          moment(at),
+          { name: moment(at) },
           ...scoresInWords(one),
           symptoms.length > 0 && t("en", "shared.symptoms", { symptoms: said }),
           noteOf(one),
@@ -176,27 +176,25 @@ export function cardInWords(card: SharedRecords["emergency_card"]): CardPart[] {
   const parts: CardPart[] = [
     {
       title: kindInWords("allergies"),
-      items: card.allergies.map((one) =>
-        shown(one.name, marksOf(one), reactionOf(one.reaction), severityOf(one.severity)),
-      ),
+      items: card.allergies.map((one) => allergy(one)),
     },
     {
       title: kindInWords("medications"),
       items: card.medications.map((one) =>
-        shown(one.name, marksOf(one), doseOf(one), one.frequency, statusOf(one.status)),
+        shown(one, doseOf(one), one.frequency, statusOf(one.status)),
       ),
     },
     {
       title: kindInWords("conditions"),
-      items: card.conditions.map((one) => shown(one.name, marksOf(one), statusOf(one.status))),
+      items: card.conditions.map((one) => shown(one, statusOf(one.status))),
     },
     {
       title: t("en", "shared.bloodType"),
-      items: card.bloodType ? [shown(card.bloodType)] : [],
+      items: card.bloodType ? [shown({ name: card.bloodType })] : [],
     },
     {
       title: t("en", "shared.contacts"),
-      items: card.contacts.map((one) => shown(one.name, one.relation, one.phone)),
+      items: card.contacts.map(({ name, relation, phone }) => shown({ name }, relation, phone)),
     },
   ];
   return parts.filter(({ items }) => items.length > 0);

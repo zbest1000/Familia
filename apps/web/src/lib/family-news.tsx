@@ -106,12 +106,18 @@ export function FamilyNewsProvider({ children }: { children: ReactNode }) {
 }
 
 /** What is new in this person's families, for Home and the Family page. */
-export function FamilyNews() {
+export function FamilyNews({ isOnHome = false }: { isOnHome?: boolean }) {
   const { notices, families, alerts, see } = useFamilyNews();
   if (!families && alerts.unread === 0) return null;
   // If the families can't be loaded, their notices are not here, and stay new.
   return (
-    <News notices={families ? notices : []} families={families ?? []} alerts={alerts} see={see} />
+    <News
+      notices={families ? notices : []}
+      families={families ?? []}
+      alerts={alerts}
+      see={see}
+      isOnHome={isOnHome}
+    />
   );
 }
 
@@ -120,7 +126,10 @@ function News({
   families,
   alerts,
   see,
+  isOnHome,
 }: {
+  /** There, nothing says whom this person blocked: others may see that page. */
+  isOnHome: boolean;
   notices: Notice[];
   families: Family[];
   alerts: Alerts;
@@ -170,37 +179,40 @@ function News({
         </Text>
       ) : null}
       <ul className="mt-2 space-y-2">
-        {all.map(({ id, text, opens, noticeId }) => (
-          <li key={id}>
-            <Card className="break-words">
-              <Text>{text}</Text>
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-                {opens ? (
-                  <Link
-                    href={(opens === "alerts" ? "/inbox" : `/family/${opens}`) as Route}
-                    className="inline-flex min-h-11 items-center underline"
-                  >
-                    {t("en", opens === "alerts" ? "family.news.toInbox" : "family.news.open")}
-                  </Link>
-                ) : null}
-                {noticeId ? (
-                  // A new one when an item goes, because the next one moves to where it was.
-                  <Settled key={all.length}>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void onRead(noticeId)}
-                      aria-label={`${t("en", "family.news.read")}: ${text}`}
-                      className={SECOND_BUTTON}
+        {all.map(({ id, text: whole, textOnHome, opens, noticeId }) => {
+          const text = isOnHome ? textOnHome : whole;
+          return (
+            <li key={id}>
+              <Card className="break-words">
+                <Text>{text}</Text>
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  {opens ? (
+                    <Link
+                      href={(opens === "alerts" ? "/inbox" : `/family/${opens}`) as Route}
+                      className="inline-flex min-h-11 items-center underline"
                     >
-                      {t("en", "family.news.read")}
-                    </button>
-                  </Settled>
-                ) : null}
-              </div>
-            </Card>
-          </li>
-        ))}
+                      {t("en", opens === "alerts" ? "family.news.toInbox" : "family.news.open")}
+                    </Link>
+                  ) : null}
+                  {noticeId ? (
+                    // A new one when an item goes, because the next one moves to where it was.
+                    <Settled key={all.length}>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void onRead(noticeId)}
+                        aria-label={`${t("en", "family.news.read")}: ${text}`}
+                        className={SECOND_BUTTON}
+                      >
+                        {t("en", "family.news.read")}
+                      </button>
+                    </Settled>
+                  ) : null}
+                </div>
+              </Card>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

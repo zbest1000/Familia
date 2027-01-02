@@ -84,3 +84,18 @@ it("names of others arrive ready to be shown, and nothing else changes", () => {
   expect(shown("/users/families")[0]?.firstName).toBe(nasty);
   expect(shownNamesIn("https://api.test/api/families", "<html>")).toBe("<html>");
 });
+
+it("Home never says that this person blocked someone, and the page of their families does", () => {
+  const { news } = familyNews({
+    families: [RIVERA],
+    notices: [notice("blocked_person_joined"), notice("blocked_person_creator"), notice("joined")],
+    alerts: NONE,
+  });
+  const neutral = t("en", "family.news.somethingNew");
+  expect(news.map(({ textOnHome }) => textOnHome)).toEqual([
+    neutral,
+    neutral,
+    t("en", "family.news.joined", { name: "Rivera" }),
+  ]);
+  expect(news[0]?.text).toBe(t("en", "family.news.blockedJoined", { name: "Rivera" }));
+});
