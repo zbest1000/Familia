@@ -117,15 +117,31 @@ const isOpen = (kind: NoticeKind, family: Family | undefined) =>
 /** What families and the people in them are called in the API's answers. */
 const NAMES = new Set(["firstName", "lastName", "creatorFirstName", "familyName", "name"]);
 /** The website has the API below `/api`, and the phone asks it directly. */
-const ABOUT_FAMILIES =
-  /^(https?:\/\/[^/]+)?(\/api)?\/(families|family|blocks|guardians|sharing)(\/|\?|$)/;
+const ABOUT = ["families", "family", "blocks", "guardians", "sharing"];
+
+/** Read by hand and not with a pattern, so that a long address can never be slow to check. */
+function aboutFamilies(url: string): boolean {
+  let path = url;
+  const scheme = url.startsWith("https://") ? 8 : url.startsWith("http://") ? 7 : 0;
+  if (scheme) {
+    const slash = url.indexOf("/", scheme);
+    if (slash <= scheme) return false;
+    path = url.slice(slash);
+  }
+  if (path.startsWith("/api/")) path = path.slice(4);
+  if (!path.startsWith("/")) return false;
+  const rest = path.slice(1);
+  return ABOUT.some(
+    (word) => rest.startsWith(word) && ["/", "?", undefined].includes(rest[word.length]),
+  );
+}
 
 /**
  * An answer of the API from `url`, with the names of other people and of families ready to be shown,
  * so that no page can forget it. This person's own name isn't among them: they can edit it.
  */
 export function shownNamesIn(url: string, json: string): string {
-  if (!json || !ABOUT_FAMILIES.test(url)) return json;
+  if (!json || !aboutFamilies(url)) return json;
   try {
     const shown: unknown = JSON.parse(json, (key, value: unknown) => {
       if (typeof value !== "string") return value;
@@ -141,4 +157,4 @@ export function shownNamesIn(url: string, json: string): string {
 }
 
 /** Whether `shownNamesIn` has anything to do in an answer from there. */
-export const isAboutFamilies = (url: string): boolean => ABOUT_FAMILIES.test(url);
+export const isAboutFamilies = (url: string): boolean => aboutFamilies(url);

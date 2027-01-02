@@ -57,7 +57,8 @@ export function readLink(
 ): { token: string } | { problem: LinkProblem } {
   const trimmed = linkIn(text.trim());
   if (!trimmed) return { problem: "none" };
-  const url = /^https?:\/\//i.test(trimmed) ? urlOf(trimmed) : null;
+  const start = trimmed.slice(0, 8).toLowerCase();
+  const url = start.startsWith("https://") || start.startsWith("http://") ? urlOf(trimmed) : null;
   if (!url) return { problem: "notALink" };
   const { origin, pathname, hash } = url;
   if (!OUR_ORIGINS.includes(origin)) return { problem: "otherSite" };
