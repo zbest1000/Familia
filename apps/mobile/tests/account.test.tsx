@@ -7,8 +7,10 @@ import { AccessibilityInfo, AppState, BackHandler, Linking } from "react-native"
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { askAnew } from "../src/lib/account";
 import { setSession, signOut } from "../src/lib/api";
 import { draftsInMemory, forgetInMemory, keepPage, pageInMemory } from "../src/lib/in-memory";
+import { forgetLock } from "../src/lib/lock/lock";
 import { notice } from "../src/lib/notice";
 import { RootNavigator } from "../src/navigation/RootNavigator";
 
@@ -75,8 +77,10 @@ const announced = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
 
 const json = (status: number, body: object) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-const me = (accountState: State = state) =>
-  json(200, { id: "ada", email: "ada@example.com", firstName: "Ada", accountState });
+const me = (accountState: State = state) => {
+  const about = { id: "ada", email: "ada@example.com", firstName: "Ada", country: "US" };
+  return json(200, { ...about, consents: [], familyEnabled: false, accountState });
+};
 
 beforeEach(() => {
   state = "ready";
@@ -103,6 +107,9 @@ beforeEach(() => {
       return instead ? instead() : me();
     }
     if (path === "/emergency/shown") return json(200, { card: null });
+    // These two are for a teen who waits too.
+    if (path === "/guardians") return json(200, { guardian: null, teens: [], notices: [] });
+    if (path === "/guardians/invite") return json(200, { link: null });
     if (path === "/auth/signout") return new Response(null, { status: 204 });
     if (state !== "ready") return json(403, { error: "account_not_ready", state });
     if (path === "/health-profile") return json(200, { answers: {}, familyHistory: [] });
@@ -158,7 +165,7 @@ const FINISH = "Finish setting up on the website";
 const NOT_READY: [State, string, string][] = [
   ["needs_details", FINISH, "This account isn't ready yet."],
   ["needs_consent", FINISH, "This account isn't ready yet."],
-  ["needs_guardian", "Ask a parent or guardian", "Your parent or guardian hasn't confirmed yet."],
+  ["needs_guardian", t("en", "teen.wait.title"), t("en", "teen.wait.notYet")],
   ["consent_withdrawn", "You withdrew your agreement", "You haven't agreed again yet."],
   ["restricted", "You can't use this account right now", "Nothing has changed."],
 ];
@@ -203,6 +210,21 @@ it("a finished account sees its records", async () => {
   expect(words()).not.toContain(FINISH);
 });
 
+it("closes every page at once after they withdrew here, also without an answer", async () => {
+  await start();
+  expect(words()).toContain(COUNT);
+  offline = true;
+  await act(async () => askAnew());
+  expect(words()).not.toContain(COUNT);
+  await settle();
+  expect(words()).not.toContain(COUNT);
+  offline = false;
+  state = "consent_withdrawn";
+  await comeBack();
+  expect(words()).toContain("You withdrew your agreement");
+  expect(pageInMemory("ada")).toBeUndefined();
+});
+
 describe.each(NOT_READY)("an account that is %s", (notReady, title, still) => {
   beforeEach(() => {
     state = notReady;
@@ -212,7 +234,8 @@ describe.each(NOT_READY)("an account that is %s", (notReady, title, still) => {
     await start();
     expect(words()).toContain(title);
     expect(words()).not.toMatch(/couldn't|1 now/);
-    expect(got).toEqual(["GET /users/me"]);
+    const ofGuardians = ["GET /guardians/invite", "GET /guardians"];
+    expect(got).toEqual(["GET /users/me", ...(notReady === "needs_guardian" ? ofGuardians : [])]);
     expect(said).not.toHaveBeenCalled();
   });
 
@@ -258,13 +281,47 @@ describe.each(NOT_READY)("an account that is %s", (notReady, title, still) => {
 it.each([
   ["needs_details", "/setup/account"],
   ["needs_consent", "/setup/account"],
-  ["needs_guardian", "/setup/guardian"],
   ["consent_withdrawn", "/home"],
 ] as const)("opens the website for %s, with nothing about the account", async (notReady, path) => {
   state = notReady;
   await start();
   await press("Open the website");
   expect(open.mock.calls).toEqual([[`https://www.example.com${path}`]]);
+});
+
+describe("a teen who waits for a guardian", () => {
+  beforeEach(() => {
+    state = "needs_guardian";
+    strict.is = true;
+  });
+  afterEach(() => void (strict.is = false));
+
+  it("can see what they agreed to and come back, and asks nothing that is refused", async () => {
+    await start();
+    await press(t("en", "phone.ui.agreed"));
+    expect(words()).toContain(t("en", "phone.acct.privacy"));
+    await act(async () => void (BackHandler as unknown as { press: () => boolean }).press());
+    await press(t("en", "teen.wait.check"));
+    expect(words()).toContain(t("en", "teen.wait.notYet"));
+    expect(words()).not.toContain(t("en", "phone.acct.privacy"));
+    expect(new Set(got)).toEqual(
+      new Set(["GET /users/me", "GET /guardians", "GET /guardians/invite"]),
+    );
+  });
+
+  it("goes on by itself once someone has confirmed them, and asks for a PIN first", async () => {
+    kept.delete("familia.lock.pin");
+    kept.delete("familia.lock.has");
+    await forgetLock();
+    await start();
+    expect(words()).toContain(t("en", "teen.wait.title"));
+    state = "ready";
+    await comeBack();
+    expect(words()).not.toContain(t("en", "teen.wait.title"));
+    expect(words()).toContain(t("en", "phone.lock.make"));
+    expect(words()).not.toContain(COUNT);
+    expect(got.filter((what) => what.includes("/health"))).toEqual([]);
+  });
 });
 
 it("says that someone who withdrew can agree again on the website", async () => {
@@ -402,6 +459,8 @@ it("coming back asks again for a finished account, and changes nothing without a
   expect(new Set(got.slice(before))).toEqual(
     new Set([
       "GET /users/me",
+      // Whether there is news of a guardian or a teen.
+      "GET /guardians",
       // Whether they want to see these two on Home.
       "GET /cycle/settings",
       "GET /weeks/home",

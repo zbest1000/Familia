@@ -36,6 +36,8 @@ export const familySharing = {
   "sharing.kind.check_ins.hint": "How you felt, with pain, mood and symptoms.",
   "sharing.kind.emergency_card.hint":
     "What you put on it, with your contacts and their phone numbers. Your birth date and sensitive records are left out.",
+  /** The end of every list in a sentence. */
+  "list.and": "{first} and {last}",
   "sharing.some": "{kind} (only those you chose one by one)",
 
   // For a whole family
@@ -51,6 +53,9 @@ export const familySharing = {
     "Not included: {names}. Someone who joins, or comes back, sees nothing until you include them.",
   "sharing.family.include": "Include {names}",
   "sharing.family.included.done": "Saved. {names} is included now.",
+  /** They take something back on another device, and this page doesn't know it yet. */
+  "sharing.family.changedMeanwhile":
+    "What you share with this family has changed since you opened this page, so we included nobody. Look at it now, then choose again.",
   "sharing.family.change": "Choose for this family",
   "sharing.family.changeFor": "Choose for {name}",
   "sharing.family.formFor": "For everyone in {name}",

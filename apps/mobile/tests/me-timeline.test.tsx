@@ -330,13 +330,13 @@ describe("the timeline", () => {
   });
 });
 
-it("their rows open screens of the app, and those of the website still lead there", async () => {
+it("their rows open screens of the app, and none leads to the website", async () => {
   on("listLabResults").mockResolvedValue([result("r")]);
   on("getLabResult").mockResolvedValue(result("r"));
   await show(<MainNavigator />, DETAILS);
   await press("Records");
-  expect(row("Lab results")).not.toContain("On the website");
-  expect(row("Connect")).toContain("On the website");
+  expect(words()).not.toContain("On the website");
+  expect(row("Connect")).toBe("Connect a health system");
   await press(row("Timeline"));
   await press(row("Cholesterol"));
   // One title: the one of the page itself.

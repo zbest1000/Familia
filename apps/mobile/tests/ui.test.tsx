@@ -46,6 +46,7 @@ import {
   type,
   words,
   keyboard,
+  around,
 } from "./helpers";
 
 afterEach(async () => {
@@ -543,9 +544,8 @@ it("on a tablet the button is as wide as the fields, in the column in the middle
     </Screen>,
   );
   await setPhone({ width: 820, height: 1180 });
-  const { style } = button("Send code").props;
   const flat = (one: unknown) => StyleSheet.flatten(one as never) as Record<string, unknown>;
-  expect(flat(style({ pressed: false }))).toMatchObject({
+  expect(around(button("Send code"))).toMatchObject({
     alignSelf: "stretch",
     maxWidth: "100%",
   });

@@ -120,7 +120,7 @@ const topicsFor = (page: Page) =>
     all.map((one) => one.topic).sort(),
   );
 
-const SENT = "Sent. It's in their inbox.";
+const SENT = "Sent. They find it under Alerts for you.";
 const ALREADY = /^This alert was already sent at \d{1,2}:\d{2}/;
 const ANEW = "Send it again as a new one";
 

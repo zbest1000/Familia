@@ -4,6 +4,9 @@ import { JPEG } from "./photos";
 
 export const onPhone = new Map<string, Uint8Array>();
 
+/** The folders that the app made itself. */
+export const folders = new Set<string>();
+
 export const Paths = { cache: { uri: "file:///cache/" } };
 
 const uriOf = (parts: (string | { uri: string })[]) =>
@@ -44,6 +47,10 @@ export class Directory {
   get exists() {
     return this.inside.length > 0;
   }
+  /** A phone refuses to write into a folder that isn't there. */
+  create() {
+    folders.add(this.uri);
+  }
   delete() {
     for (const uri of this.inside) onPhone.delete(uri);
   }
@@ -73,3 +80,4 @@ export const launchCameraAsync = answer;
 export const launchImageLibraryAsync = answer;
 export const getDocumentAsync = answer;
 export const requestCameraPermissionsAsync = async () => ({ granted: person.allowsCamera });
+export const UIImagePickerPreferredAssetRepresentationMode = { Compatible: "compatible" };

@@ -99,9 +99,11 @@ export function AskFirst({
   no,
   look,
   opener = "second",
+  compact = false,
   still,
   why,
   onYes,
+  children,
 }: {
   open: string;
   /** More than `open`, for a screen reader. */
@@ -114,10 +116,14 @@ export function AskFirst({
   look?: "danger" | "main";
   /** `quiet` for deleting something, below the button that changes it. */
   opener?: "second" | "quiet";
+  /** Beside the words of a row. */
+  compact?: boolean;
   /** Never move, on emergency pages. */
   still?: boolean;
   why: (err: unknown) => string;
   onYes: () => Promise<unknown>;
+  /** More than `text`, below it. */
+  children?: ReactNode;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -144,6 +150,7 @@ export function AskFirst({
     <>
       <Button
         look={opener}
+        compact={compact}
         label={open}
         {...(label && { accessibilityLabel: label })}
         onPress={() => {
@@ -156,7 +163,9 @@ export function AskFirst({
         {...{ isOpen, title, text, yes, no, look, still, busy, problem, isUnsure }}
         onYes={() => void onPress()}
         onNo={() => setIsOpen(false)}
-      />
+      >
+        {children}
+      </AskSheet>
     </>
   );
 }

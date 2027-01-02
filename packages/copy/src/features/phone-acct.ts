@@ -25,7 +25,6 @@ export const phoneAcct = {
   "phone.acct.slow": "This is taking longer than usual. Check your connection.",
   // After "Check again", when nothing has changed. One for each state.
   "phone.acct.still.setup": "This account isn't ready yet.",
-  "phone.acct.still.guardian": "Your parent or guardian hasn't confirmed yet.",
   "phone.acct.still.withdrawn": "You haven't agreed again yet.",
   "phone.acct.still.restricted": "Nothing has changed.",
   "phone.acct.support": "Write to support",
@@ -54,12 +53,20 @@ export const phoneAcct = {
   "phone.acct.devices": "These devices are signed in to your account.",
   "phone.acct.thisPhone": "This phone",
   "phone.acct.otherDevices": "Other devices",
-  "phone.acct.lastUsed": "Last used {time}",
-  "phone.acct.signedIn": "Signed in {time}",
+  "phone.acct.lastUsed": "Last used: {time}",
+  "phone.acct.signedIn": "Signed in: {time}",
+  "phone.devices.times": "Last used: {lastUsed} · Signed in: {signedIn}",
+  "phone.devices.ask": "Sign out {device}?",
+  "phone.devices.ask.does":
+    "It has to sign in again. What it has already on its screen or in a widget can stay until it next has a connection.",
 
   // What they agreed to
   "phone.acct.privacy": "Each text, with the day you agreed to it.",
   "phone.acct.privacy.textOf": "Text of {date}",
+  "phone.agree.read": "Read “{title}”",
+  "phone.agree.otherText": "You agreed to the text of {date}. This is a different one.",
+  // What a screen reader says for the button. There is one for each text.
+  "phone.agree.withdraw": "Withdraw this agreement: {title}",
 
   // Activity log. Two short names, so that both are seen beside each other. What the second one
   // leaves out stands below it.

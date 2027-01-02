@@ -19,19 +19,22 @@ export function forgetAll() {
   sent.length = 0;
 }
 
+/** What `fetch` does here. Also for a test with the real client of the app. */
+export async function serve(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const request = new Request(input instanceof URL ? input.href : input, init);
+  const path = new URL(request.url).pathname.slice(1);
+  const what = `${request.method} ${path}`;
+  const text = request.method === "GET" ? "" : await request.text();
+  const body = text.startsWith("{") ? (JSON.parse(text) as Record<string, unknown>) : {};
+  sent.push({ what, body });
+  const route = routes.get(what) ?? [404, { error: "not_found" }];
+  const answer = typeof route === "function" ? route(body) : route;
+  if (answer === "lost") throw new TypeError("Network request failed");
+  return Response.json(answer[1], { status: answer[0] });
+}
+
 export const api = new FamiliaClient({
   baseUrl: "http://api.test",
   getAuthToken: () => null,
-  fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
-    const request = new Request(input instanceof URL ? input.href : input, init);
-    const path = new URL(request.url).pathname.slice(1);
-    const what = `${request.method} ${path}`;
-    const text = request.method === "GET" ? "" : await request.text();
-    const body = text.startsWith("{") ? (JSON.parse(text) as Record<string, unknown>) : {};
-    sent.push({ what, body });
-    const route = routes.get(what) ?? [404, { error: "not_found" }];
-    const answer = typeof route === "function" ? route(body) : route;
-    if (answer === "lost") throw new TypeError("Network request failed");
-    return Response.json(answer[1], { status: answer[0] });
-  },
+  fetch: serve,
 });

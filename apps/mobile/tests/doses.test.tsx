@@ -1,7 +1,7 @@
 // Today's doses, past ones, and the card on Home that only counts them. More about it is in home.test.tsx.
 
 import { FamiliaClient } from "@familia/sdk";
-import { AccessibilityInfo, BackHandler, Linking, StyleSheet } from "react-native";
+import { AccessibilityInfo, BackHandler, StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -23,6 +23,8 @@ import {
   setPhone,
   show,
   words,
+  lookOf,
+  partAround,
 } from "./helpers";
 import { alone } from "./navigation";
 
@@ -426,7 +428,7 @@ describe("today's doses", () => {
   });
 
   it("can't be shown without dose times, and then those come first", async () => {
-    const open = vi.spyOn(Linking, "openURL");
+    const goTo = vi.spyOn(alone, "navigate");
     api.getMedicationDay.mockResolvedValue(
       today({ doses: [], medications: [medication({ schedule: null })] }),
     );
@@ -435,9 +437,9 @@ describe("today's doses", () => {
     expect(words()).not.toContain("No doses today.");
     // Open by itself: it says of which one there are no times.
     expect(words()).toContain("Metformin\n500 mg\nNo dose times yet.");
-    expect(words().match(/Set dose times and refills/g)).toHaveLength(1);
-    await press("Set dose times and refills");
-    expect(open).toHaveBeenCalledOnce();
+    expect(words().match(/Set dose times/g)).toHaveLength(1);
+    await press("Set dose times");
+    expect(goTo).toHaveBeenCalledExactlyOnceWith("DoseTimes", { id: "a" });
   });
 
   it("stay, and say that they may be old, if they can't be loaded again", async () => {
@@ -451,8 +453,8 @@ describe("today's doses", () => {
   it("wrap below each other with large text on a narrow phone", async () => {
     await show(<TodayScreen />);
     await setPhone({ width: 360, fontScale: 2 });
-    const row = button("I took it: Metformin, 08:00").parent?.parent;
-    expect(StyleSheet.flatten(row?.props.style)).toMatchObject({ flexWrap: "wrap" });
+    const row = partAround(partAround(button("I took it: Metformin, 08:00")));
+    expect(lookOf(row)).toMatchObject({ flexWrap: "wrap" });
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
     // Undo goes below the name, so that it leaves all of the line to it.
     api.getMedicationDay.mockResolvedValue(
@@ -485,12 +487,9 @@ describe("today's doses", () => {
 });
 
 it("dose times on some days are said in words, without help that the phone lacks", () => {
-  const listFormat = vi.spyOn(Intl, "ListFormat").mockImplementation(() => {
-    throw new TypeError("not on a phone");
-  });
+  expect(Intl).not.toHaveProperty("ListFormat");
   const some = { kind: "times" as const, times: ["08:00"], weekdays: [1, 3] };
   expect(scheduleInWords("en-US", some)).toBe("Monday, Wednesday at 8:00\u00a0AM");
-  listFormat.mockRestore();
   expect(scheduleInWords("en-US", null)).toBe("No dose times yet.");
 });
 
@@ -517,6 +516,28 @@ describe("past doses", () => {
     expect(api.markDose).toHaveBeenCalledWith(
       expect.objectContaining({ dueAt: "2026-05-13T08:00" }),
     );
+  });
+
+  it("leave out what is not due yet today", async () => {
+    const day = "2026-05-14";
+    const doses = [
+      dose({ at: `${day}T08:00`, state: "open" }),
+      dose({ at: `${day}T20:00`, state: "open" }),
+      // Taken early: it is done, so it stays.
+      dose({ at: `${day}T21:00`, state: "taken", markId: "early" }),
+    ];
+    api.getDoseHistory.mockResolvedValue({ ...history(day), days: [{ day, doses }] });
+    await show(<PastDosesScreen />);
+    expect(words()).toContain("1 of 2 marked\n08:00");
+    expect(words()).not.toContain("20:00");
+    expect(words()).toContain("21:00");
+    // At eight in the morning only what comes later is there, and that is nothing past.
+    api.getDoseHistory.mockResolvedValue({
+      ...history(day),
+      ...{ now: `${day}T07:00`, days: [{ day, doses: doses.slice(0, 2) }] },
+    });
+    await show(<PastDosesScreen />);
+    expect(words()).toContain("There are no doses here yet.");
   });
 
   it("show what was saved also if they can't be loaded again, and in a fold", async () => {

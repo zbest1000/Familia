@@ -1,9 +1,7 @@
 import { t, type CopyKey } from "@familia/copy";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import { useNavigation } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { useMemo, type ComponentType, type ReactNode } from "react";
-import { Platform, useWindowDimensions } from "react-native";
+import { type ComponentType } from "react";
 
 import { features, kindOf } from "../features";
 import { KnowsMyHealth } from "../lib/my-health";
@@ -11,14 +9,9 @@ import { useMe } from "../lib/signed-in";
 import { FamilyScreen } from "../screens/FamilyScreen";
 import { HomeScreen } from "../screens/HomeScreen";
 import { AddScreen, MeScreen, RecordsScreen } from "../screens/PlaceScreens";
-import { colors, HEADER } from "../ui/looks";
-import { Around } from "../ui/page";
 
+import { Page, usePageOptions } from "./Page";
 import { AboveBar, PlacesBar } from "./PlacesBar";
-import { theme } from "./theme";
-import { useSaid } from "./use-said";
-
-import type { Kind } from "../ui/Icon";
 
 type PlaceTab = {
   /** Also the name of its icon, in small letters. */
@@ -79,46 +72,12 @@ const SCREENS = features.flatMap((feature) => {
 });
 
 /**
- * Gives a page its title, which it writes itself. Only once that has moved away, it is in the
- * header, in the same words. A page with a head of its own gives `Screen` the name to say there, of a
- * doctor or of a record that is not sensitive. Without one, the header says the title of the route.
- */
-function Page({ title, kind, children }: { title: string; kind?: Kind; children: ReactNode }) {
-  const navigation = useNavigation();
-  const said = useSaid();
-  const around = useMemo(
-    () => ({
-      title,
-      kind,
-      said,
-      onUnderHeader: (gone: string | null) => navigation.setOptions({ headerTitle: gone ?? "" }),
-    }),
-    [title, kind, said, navigation],
-  );
-  return <Around value={around}>{children}</Around>;
-}
-
-/**
  * The five places, and over them every screen of the features. They are all beside each other,
  * so that any of them can be opened from anywhere, and Back leads to where the person was.
  */
 export function MainNavigator() {
-  const { fontScale } = useWindowDimensions();
-  // An iPhone keeps it at one size. Android lets it grow until it doesn't fit any more.
-  const grown = Platform.OS === "android" ? Math.max(1, fontScale / HEADER.largest) : 1;
   return (
-    <Stack.Navigator
-      screenOptions={{
-        headerTitle: "",
-        headerTintColor: colors.text,
-        headerTitleStyle: { ...theme.fonts.medium, fontSize: HEADER.fontSize / grown },
-        headerBackButtonDisplayMode: "minimal",
-        // The list of pages that an iPhone shows there would have no names.
-        headerBackButtonMenuEnabled: false,
-        headerShadowVisible: false,
-        contentStyle: { backgroundColor: colors.page },
-      }}
-    >
+    <Stack.Navigator screenOptions={usePageOptions()}>
       <Stack.Screen name="Places" component={Places} options={{ headerShown: false }} />
       {SCREENS.map(({ route, title, screen, params, kind }) => (
         <Stack.Screen

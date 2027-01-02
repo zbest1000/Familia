@@ -8,6 +8,7 @@ import {
   DoctorShareSection,
   type DoctorShareSecret,
 } from "@familia/domain";
+import { doctorSectionInWords, isShownToDoctor } from "@familia/records";
 import { doctorShareProblem } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useRouter } from "next/navigation";
@@ -16,8 +17,7 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { api } from "@/lib/api";
 import { MAIN_BUTTON } from "@/lib/buttons";
 import { Handover } from "@/lib/doctor/handover";
-import { isShown, SensitiveItems } from "@/lib/doctor/sensitive-items";
-import { sectionInWords } from "@/lib/doctor/words";
+import { SensitiveItems } from "@/lib/doctor/sensitive-items";
 import { useFreshAuth } from "@/lib/fresh-auth";
 import { LoadFailed } from "@/lib/load-failed";
 import { useRefocus } from "@/lib/refocus";
@@ -63,7 +63,7 @@ export default function NewDoctorSharePage() {
     let isMade = false;
     try {
       const includeSensitive = choices.items
-        .filter((item) => isShown(item, sections, chosen))
+        .filter((item) => isShownToDoctor(item, sections, chosen))
         .map(({ kind, id }) => ({ kind, id }));
       const made = await withFreshAuth(() =>
         api.makeDoctorShare({ sections, includeSensitive, hours }),
@@ -121,7 +121,7 @@ export default function NewDoctorSharePage() {
                       );
                     }}
                   />
-                  {sectionInWords(section)}
+                  {doctorSectionInWords(section)}
                 </label>
               ))}
               <Text emphasis="secondary" className="text-sm">

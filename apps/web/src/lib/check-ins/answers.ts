@@ -1,9 +1,14 @@
 // What was answered in a check-in: as a form has it, as the API has it, and in words.
 
-import { type CopyKey, t } from "@familia/copy";
-import { CHECK_IN_QUESTIONS, type CheckIn, type CheckInQuestion } from "@familia/domain";
-
+import type { CheckIn, CheckInQuestion } from "@familia/domain";
 import type { Route } from "next";
+
+export {
+  questionInWords as nameOf,
+  scoresInWords,
+  symptomInWords,
+  SYMPTOMS,
+} from "@familia/records";
 
 export const LIST: Route = "/records/check-ins";
 export const onePage = (id: string) => `${LIST}/${id}` as Route;
@@ -53,37 +58,6 @@ export const toSend = (answers: Answers) => ({
 
 export const saysTheSame = (one: Answers, other: Answers) =>
   JSON.stringify(toSend(one)) === JSON.stringify(toSend(other));
-
-/** The ones to tap, as they are saved. The phone app offers the same ones. */
-export const SYMPTOMS: ReadonlyMap<string, CopyKey> = new Map([
-  ["headache", "journal.symptom.headache"],
-  ["nausea", "journal.symptom.nausea"],
-  ["fatigue", "journal.symptom.fatigue"],
-  ["anxious", "journal.symptom.anxious"],
-  ["low mood", "journal.symptom.lowMood"],
-  ["joint pain", "journal.symptom.jointPain"],
-  ["back pain", "journal.symptom.backPain"],
-  ["insomnia", "journal.symptom.insomnia"],
-  ["dizziness", "journal.symptom.dizziness"],
-  ["shortness of breath", "journal.symptom.shortBreath"],
-]);
-
-/** One that came from elsewhere is shown as it was written. */
-export const symptomInWords = (saved: string): string => {
-  const known = SYMPTOMS.get(saved);
-  return known ? t("en", known) : saved;
-};
-
-export const nameOf = (question: CheckInQuestion): string => t("en", `journal.${question}`);
-
-/** Such as "Pain 7 of 10", for each question that was answered. */
-export const scoresInWords = (saved: Pick<CheckIn, CheckInQuestion>): string[] =>
-  CHECK_IN_QUESTIONS.flatMap((question) => {
-    // eslint-disable-next-line security/detect-object-injection -- one of four names
-    const value = saved[question];
-    if (value === null) return [];
-    return [t("en", "journal.answer", { question: nameOf(question), value })];
-  });
 
 const two = (number: number) => String(number).padStart(2, "0");
 

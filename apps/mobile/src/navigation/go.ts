@@ -1,8 +1,6 @@
 import { useNavigation, type NavigationProp } from "@react-navigation/native";
 import { useMemo } from "react";
 
-import { openWebsite } from "../lib/website";
-
 import type { Entry } from "../features";
 
 /** The five at the bottom of the app. */
@@ -13,7 +11,7 @@ export type Go = {
   to: (route: string, params?: object) => void;
   /** To the screen before this one. */
   back: () => void;
-  /** What a row leads to: a screen, or a page of the website. */
+  /** What a row leads to. */
   open: (entry: Entry) => void;
 };
 
@@ -29,8 +27,7 @@ export function useGo(): Go {
     return {
       to,
       back: () => navigation.goBack(),
-      open: ({ opens }) =>
-        "page" in opens ? void openWebsite(opens.page) : to(opens.route, opens.params),
+      open: ({ opens }) => to(opens.route, opens.params),
     };
   }, [navigation]);
 }

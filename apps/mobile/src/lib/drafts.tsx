@@ -24,6 +24,8 @@ export type Draft = {
   values?: unknown;
   /** The ID is the same for each try, until it is saved: by it the API knows a repeat. */
   tried?: { id: string; since: number; answers: string[] } | undefined;
+  /** In its place for a form with `onlySame`: all that were tried, each with an ID of its own. */
+  triedEach?: { id: string; since: number; answers: string[] }[];
   /** The ID of the record that this form was saved as before, if it says something else now. */
   savedAs?: string | null;
   busy?: boolean;

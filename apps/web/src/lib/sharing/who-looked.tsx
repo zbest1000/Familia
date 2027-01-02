@@ -1,13 +1,13 @@
 "use client";
 
 import { t } from "@familia/copy";
+import { kindInWords } from "@familia/records";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useState } from "react";
 
 import { SECOND_BUTTON } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
 import { fullName } from "@/lib/names";
-import { kindInWords } from "@/lib/sharing/words";
 
 import type { SharingView } from "@familia/domain";
 

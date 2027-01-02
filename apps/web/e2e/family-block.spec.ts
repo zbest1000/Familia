@@ -193,7 +193,9 @@ test("the person who manages the family is told if they blocked who asks, and ot
   await cleo.goto("/home");
   const notice =
     "Someone you blocked is in Asked by. You don't see each other there, unless one of you manages it.";
-  await expect(cleo.getByText(notice)).toBeVisible();
+  // Others may see that page, so it doesn't say whom she blocked.
+  await expect(cleo.getByText("There is news about one of your families.")).toBeVisible();
+  expect(await main(cleo)).not.toMatch(/blocked/i);
   // Opening the family doesn't make it go: only having read it does.
   await cleo.goto(`/family/${family.id}`);
   await expect(person(cleo, "Ada")).toHaveCount(1);

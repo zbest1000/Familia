@@ -7,6 +7,7 @@ import {
   type ReminderMoment,
   type ReminderSchedule,
 } from "@familia/domain";
+import { inOneList } from "@familia/records";
 
 import { keepTime } from "../one-line";
 
@@ -27,13 +28,6 @@ export const weekdayInWords = (
     new Date(Date.UTC(2024, 0, day)),
   );
 
-/** The phone has no `Intl.ListFormat`: Hermes, which runs the app, comes without it. */
-export function listOf(all: string[]): string {
-  const last = all.at(-1) ?? "";
-  if (all.length < 2) return last;
-  return t("en", "reminders.phone.and", { first: all.slice(0, -1).join(", "), last });
-}
-
 export const nameOf = ({ kind, text }: Pick<Reminder, "kind" | "text">): string =>
   text ?? t("en", `reminders.kind.${kind}`);
 
@@ -53,10 +47,10 @@ export function scheduleInWords(locale: string, schedule: ReminderSchedule): str
   const all = isDaily(schedule);
   const days = isMondayToFriday(schedule)
     ? t("en", "phone.care.weekdays")
-    : listOf(schedule.weekdays.map((weekday) => weekdayInWords(locale, weekday)));
+    : inOneList(schedule.weekdays.map((weekday) => weekdayInWords(locale, weekday)));
   const clock = (time: string) => clockInWords(locale, time);
   if (schedule.kind === "times") {
-    const times = listOf(schedule.times.map(clock));
+    const times = inOneList(schedule.times.map(clock));
     return t("en", all ? "reminders.everyDay" : "reminders.someDays", { days, times });
   }
   return t("en", "phone.care.schedule.every", {
@@ -74,9 +68,9 @@ export function timeAndDays(
 ): { time: string; days: string } {
   const some = isMondayToFriday(schedule)
     ? t("en", "phone.care.weekdays")
-    : listOf(schedule.weekdays.map((weekday) => weekdayInWords(locale, weekday, "short")));
+    : inOneList(schedule.weekdays.map((weekday) => weekdayInWords(locale, weekday, "short")));
   if (schedule.kind === "times") {
-    const time = listOf(schedule.times.map((one) => clockInWords(locale, one)));
+    const time = inOneList(schedule.times.map((one) => clockInWords(locale, one)));
     return { time, days: isDaily(schedule) ? t("en", "phone.care.everyDay.alone") : some };
   }
   return {

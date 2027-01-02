@@ -4,7 +4,9 @@
 import { CorrectCheckInScreen } from "../screens/check-ins/CorrectCheckInScreen";
 import { OneCheckInScreen } from "../screens/check-ins/OneCheckInScreen";
 import { PastCheckInsScreen } from "../screens/check-ins/PastCheckInsScreen";
+import { DoseRefillScreen } from "../screens/doses/DoseRefillScreen";
 import { DosesCard } from "../screens/doses/DosesCard";
+import { DoseTimesScreen } from "../screens/doses/DoseTimesScreen";
 import { PastDosesScreen } from "../screens/doses/PastDosesScreen";
 import { TodayScreen } from "../screens/doses/TodayScreen";
 import { AddMeasurementScreen } from "../screens/measurements/AddMeasurementScreen";
@@ -31,7 +33,11 @@ export const doses: Feature = {
   title: "doses.title",
   route: "Doses",
   screen: TodayScreen,
-  more: [{ route: "PastDoses", title: "doses.past.title", screen: PastDosesScreen }],
+  more: [
+    { route: "PastDoses", title: "doses.past.title", screen: PastDosesScreen },
+    { route: "DoseTimes", title: "doses.set.title", screen: DoseTimesScreen },
+    { route: "DoseRefill", title: "phone.doses.refill", screen: DoseRefillScreen },
+  ],
   HomeCard: DosesCard,
 };
 

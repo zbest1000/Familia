@@ -19,6 +19,8 @@ import { StyleSheet, View } from "react-native";
 
 import { entriesOf, entryAt, features } from "../features";
 import { EntryRows } from "../features/EntryRows";
+import { askAgain } from "../lib/account";
+import { api } from "../lib/api";
 import { dayInWords, todayInWords, useNow, dayOf } from "../lib/dates";
 import { visitAfterToday } from "../lib/home-day";
 import {
@@ -30,11 +32,13 @@ import {
   useMyHealth,
   type Lists,
 } from "../lib/my-health";
+import { notice } from "../lib/notice";
 import { useLocale, useMe } from "../lib/signed-in";
 import { useGo } from "../navigation/go";
 import { recordRoutes } from "../records/routes";
 import {
   Button,
+  Buttons,
   Card,
   Cell,
   Cells,
@@ -43,7 +47,9 @@ import {
   Loading,
   LoadFailed,
   MaybeOld,
+  Note,
   Part,
+  Problem,
   RoundButton,
   Rows,
   Row,
@@ -55,6 +61,9 @@ import {
   useSkyHeight,
 } from "../ui";
 import { looks } from "../ui/looks";
+
+import { FamilyNewsOnHome } from "./family/FamilyNews";
+import { GuardianNewsOnHome } from "./teen/GuardianNotices";
 
 /** What each kind of record is. Only how many: others can see it. */
 const KINDS = RECORD_KINDS.map((kind) => ({ kind, entry: entryAt("records", kind) }));
@@ -91,6 +100,8 @@ function Home() {
         <HomeCard key={key} />
       ))}
       {lists.data ? <NextVisit lists={lists.data} isOld={lists.isOld} /> : null}
+      {me.familyEnabled ? <FamilyNewsOnHome /> : null}
+      <GuardianNewsOnHome />
       {/* Also one that shows nothing and brings in numbers from the health app of the phone. */}
       {OTHERS.map(({ key, HomeCard }) => (
         <HomeCard key={key} />
@@ -98,6 +109,8 @@ function Home() {
       {entriesOf("home").map((entries) => (
         <EntryRows key={entries[0]?.key} entries={entries} />
       ))}
+      <MarkedSensitive />
+      {profile?.endedAnswers?.length ? <AnswerEnded /> : null}
 
       {isEmpty ? <GoodStart /> : null}
       {/* Its name comes with it, and with the next visit above it. Else both would jump down just when
@@ -214,6 +227,11 @@ function NextVisit({ lists, isOld }: { lists: Lists; isOld: boolean }) {
         style={styles.button}
         onPress={() => go.to(VISITS.one, { kind: "visits", id: record.id })}
       />
+      <Button
+        look="quiet"
+        label={t("en", "home.nextVisit.packet")}
+        onPress={() => go.open(entryAt("records", "packet"))}
+      />
     </Card>
   );
 }
@@ -267,32 +285,114 @@ function GoodStart() {
   );
 }
 
+/** A record says something else now than they did. Not which one: others can see this screen. */
+function AnswerEnded() {
+  const go = useGo();
+  return (
+    <Note>
+      <Text>{t("en", "home.ended")}</Text>
+      <Button
+        look="second"
+        compact
+        label={t("en", "home.endedLink")}
+        onPress={() => go.open(entryAt("me", "health"))}
+      />
+    </Note>
+  );
+}
+
+/**
+ * Some records were marked as sensitive for them. Their account keeps that, so it is closed on all
+ * their devices. If nobody hears that they closed it, it comes back the next time.
+ */
+function MarkedSensitive() {
+  const me = useMe();
+  const go = useGo();
+  const [isClosed, setClosed] = useState(false);
+  if (!me.sensitiveNoticeAt || isClosed) return null;
+  const close = () => {
+    setClosed(true);
+    void api
+      .endSensitiveNotice()
+      .then(askAgain)
+      .catch(() => undefined);
+  };
+  return (
+    <Note>
+      <Text>{t("en", "sensitive.notice")}</Text>
+      <Buttons>
+        <Button
+          look="second"
+          label={t("en", "sensitive.noticeLink")}
+          onPress={() => {
+            close();
+            go.to("Records");
+          }}
+        />
+        <Button look="quiet" label={t("en", "phone.ui.close")} onPress={close} />
+      </Buttons>
+    </Note>
+  );
+}
+
 /** To the family, and to the questions about their health until all are answered. */
 function Ways() {
   const me = useMe();
   const go = useGo();
   const answered = useAnswered();
-  const showsSetUp = answered !== null && answered < QUESTIONS;
+  const { refreshProfile } = useMyHealth();
+  const [dismissing, setDismissing] = useState<"busy" | "failed" | "done" | null>(null);
+  const showsSetUp = answered !== null && answered < QUESTIONS && dismissing !== "done";
+
+  async function dismiss() {
+    setDismissing("busy");
+    try {
+      await api.changeHealthProfile({ dismissPrompt: true });
+    } catch {
+      setDismissing("failed");
+      return;
+    }
+    setDismissing("done");
+    notice.show(t("en", "home.setUp.dismissed"));
+    refreshProfile();
+  }
+
   if (!me.familyEnabled && !showsSetUp) return null;
   return (
-    <Rows>
-      {me.familyEnabled ? (
-        <Row
-          kind="family"
-          title={t("en", "nav.family")}
-          note={t("en", "home.family")}
-          onPress={() => go.to("Family")}
-        />
-      ) : null}
+    <View style={styles.ways}>
+      <Rows>
+        {me.familyEnabled ? (
+          <Row
+            kind="family"
+            title={t("en", "nav.family")}
+            note={t("en", "home.family")}
+            onPress={() => go.to("Family")}
+          />
+        ) : null}
+        {showsSetUp ? (
+          <Row
+            kind="questions"
+            title={t("en", "home.setUp")}
+            note={t("en", "phone.home.setUp", { count: answered })}
+            onPress={() => go.open(entryAt("me", "health"))}
+          />
+        ) : null}
+      </Rows>
       {showsSetUp ? (
-        <Row
-          kind="questions"
-          title={t("en", "home.setUp")}
-          note={t("en", "phone.home.setUp", { count: answered })}
-          onPress={() => go.open(entryAt("me", "health"))}
-        />
+        <>
+          <Problem
+            text={dismissing === "failed" ? t("en", "home.setUp.dismissFailed") : null}
+            isUnsure
+          />
+          <Button
+            look="quiet"
+            busy={dismissing === "busy"}
+            label={t("en", "home.setUp.dismiss")}
+            onPress={() => void dismiss()}
+          />
+        </>
       ) : null}
-    </Rows>
+    </View>
   );
 }
 
@@ -317,4 +417,5 @@ const styles = StyleSheet.create({
   // Further from what is above it than that is from its title.
   button: { marginTop: space.s2 },
   card: { gap: space.s2 },
+  ways: { gap: space.s2 },
 });

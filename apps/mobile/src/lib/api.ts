@@ -2,6 +2,7 @@
 // expo-secure-store (hardware-backed where available). On an iPhone that can be read and written
 // only while the phone is unlocked. The app can run while it is locked, so each use can fail.
 
+import { isAboutFamilies, shownNamesIn } from "@familia/records";
 import { FamiliaClient, isUnauthorized, type Me } from "@familia/sdk";
 import Constants from "expo-constants";
 import { randomUUID } from "expo-crypto";
@@ -275,7 +276,17 @@ async function fetchSignedIn(input: RequestInfo | URL, init?: RequestInit): Prom
   const response = await sendSignedIn(input, init);
   const method = init?.method ?? (input instanceof Request ? input.method : "GET");
   if (response.ok && method.toUpperCase() !== "GET") for (const l of savedListeners) l();
-  return response;
+  return withShownNames(input instanceof Request ? input.url : String(input), response);
+}
+
+/** Names of other people and of families arrive ready to be shown, so that no page can forget it. */
+async function withShownNames(url: string, response: Response): Promise<Response> {
+  const { status, ok } = response;
+  if (!ok || status === 204 || !isAboutFamilies(url)) return response;
+  return new Response(shownNamesIn(url, await response.text()), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
 }
 
 async function sendSignedIn(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {

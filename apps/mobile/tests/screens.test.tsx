@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { notice } from "../src/lib/notice";
 import { MainNavigator } from "../src/navigation/MainNavigator";
-import { FamilyScreen } from "../src/screens/FamilyScreen";
 import { HomeScreen } from "../src/screens/HomeScreen";
 import { MeScreen } from "../src/screens/PlaceScreens";
 import { Fade } from "../src/ui";
@@ -23,6 +22,7 @@ import {
   setPhone,
   show,
   words,
+  around,
 } from "./helpers";
 import { alone } from "./navigation";
 
@@ -38,6 +38,11 @@ const { api, signOut } = vi.hoisted(() => ({
     getMedicationDay: vi.fn(),
     pregnancyOnHome: async () => null,
     getCycleSettings: async () => ({ on: false, showOnHome: false }),
+    listNotices: async () => ({ unseen: 0, notices: [] }),
+    unreadAlerts: async () => ({ unread: 0, urgent: false }),
+    listFamilies: async () => [],
+    myJoinRequests: async () => [],
+    proposedFamilies: async () => [],
   },
   signOut: vi.fn(),
 }));
@@ -133,7 +138,7 @@ describe("the home screen", () => {
               ? { backgroundColor: colors.overPicture }
               : { backgroundColor: colors.act, borderColor: colors.page },
           );
-          expect(look.width).toBe(48);
+          expect(around(help).width).toBe(48);
         }
       }
       await press("Emergency card");
@@ -292,13 +297,17 @@ describe("the places at the bottom", () => {
     expect(words()).toContain("Being in one shares no health records.");
   });
 
-  it("list every area, and open the website for one that is not on the phone", async () => {
+  it("list every area, and none of them opens the website", async () => {
     await show(<MainNavigator />);
     await press("Records");
     expect(words()).toContain("What you've written down and uploaded.");
-    await press(`Doctor packet, ${t("en", "records.packet.about")}, On the website`);
-    expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/packet");
+    expect(words()).not.toContain("On the website");
+    await press(`Doctor packet, ${t("en", "records.packet.about")}`);
+    expect(words().trim().split("\n")[0]).toBe("Doctor packet");
+    await back();
     await press("Me");
+    expect(words()).not.toContain("On the website");
+    expect(opened).not.toHaveBeenCalled();
     expect(words()).toContain("Activity log");
     expect(words()).toContain("help@example.com");
     expect(button("Sign out")).toBeTruthy();
@@ -477,15 +486,4 @@ describe("Records, Add and Me", () => {
     expect(cut).toEqual([]);
     expect(pressablesWithoutNameOrRoom()).toEqual([]);
   });
-});
-
-it("the family screen doesn't say that there are no relatives, which it doesn't know", async () => {
-  await show(<FamilyScreen />);
-  expect(words().trim()).toBe(`Family\n${t("en", "family.intro")}\nOpen on the website`);
-  // Nor does it ask for anything about them.
-  for (const call of Object.values(api)) {
-    if (vi.isMockFunction(call)) expect(call).not.toHaveBeenCalled();
-  }
-  await press("Open on the website");
-  expect(opened).toHaveBeenCalledExactlyOnceWith("http://localhost:3001/family");
 });

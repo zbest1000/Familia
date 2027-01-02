@@ -20,6 +20,7 @@ import { EmergencyCodeScreen } from "../src/screens/me/EmergencyCodeScreen";
 import { EmergencyEditScreen } from "../src/screens/me/EmergencyEditScreen";
 import { EmergencyScreen } from "../src/screens/me/EmergencyScreen";
 import { KeptCardOver, KeptCardScreen } from "../src/screens/me/KeptCard";
+import { GuardianWaitScreen } from "../src/screens/teen/GuardianWaitScreen";
 import { ICONS } from "../src/ui";
 import { colors } from "../src/ui/looks";
 import { Around } from "../src/ui/page";
@@ -323,9 +324,9 @@ describe("the copy that opens where nothing else can be shown", () => {
   const check = async () => null;
   const OPEN = "Open my emergency card";
   const NOT_READY = [
-    ...(["needs_details", "needs_consent", "needs_guardian"] as const),
+    ...(["needs_details", "needs_consent"] as const),
     ...(["consent_withdrawn", "restricted"] as const),
-  ];
+  ] as const;
   const WAYS: [string, () => Promise<void>][] = [
     [
       "while the app still asks who they are",
@@ -349,6 +350,16 @@ describe("the copy that opens where nothing else can be shown", () => {
         await press(OPEN);
       },
     ]),
+    [
+      "from the page of a teen who waits for a guardian",
+      async () => {
+        await show(over(<GuardianWaitScreen />), {
+          ...DETAILS,
+          accountState: "needs_guardian",
+        } as never);
+        await press(OPEN);
+      },
+    ],
     [
       "on the page itself, without a connection",
       () =>

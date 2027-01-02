@@ -2,7 +2,6 @@ import * as all from "./all";
 import { AREAS, type Area } from "./areas";
 
 import type { Feature, Place } from "./types";
-import type { WebsitePage } from "../lib/website";
 import type { Kind } from "../ui/Icon";
 import type { CopyKey } from "@familia/copy";
 
@@ -11,7 +10,7 @@ export type { Feature, Place, ScreenProps } from "./types";
 /** All that have a screen on the phone. */
 export const features: Feature[] = Object.values(all);
 
-/** One row of a list, and what it opens: a screen of the app, or a page of the website. */
+/** One row of a list, and the screen that it opens. */
 export type Entry = {
   key: string;
   title: CopyKey;
@@ -19,7 +18,7 @@ export type Entry = {
   kind?: Kind | undefined;
   /** `about` stands below the name, which doesn't say it all. */
   explains?: boolean | undefined;
-  opens: { route: string; params?: object | undefined } | { page: WebsitePage };
+  opens: { route: string; params?: object | undefined };
 };
 
 const isIn = (feature: Feature, place: Place) => [feature.place].flat().includes(place);
@@ -54,9 +53,7 @@ export function groupsOf(place: Place, from: Feature[] = features): EntryGroup[]
       title: group.title,
       entries: group.areas.flatMap((area): Entry[] => {
         const feature = here.find(({ key }) => key === area.key);
-        if (feature) return [entryOf(feature, area)];
-        const { page, ...rest } = area;
-        return page ? [{ ...rest, opens: { page } }] : [];
+        return feature ? [entryOf(feature, area)] : [];
       }),
     })),
     { entries: others },

@@ -147,7 +147,7 @@ test.describe("a page whose data can't be loaded", () => {
 test.describe("with family features on", () => {
   for (const [path, route, message, content] of [
     ["/family", "families", "We couldn't load your family.", "You're not in a family yet"],
-    ["/inbox", "family/alerts/inbox", "We couldn't load your inbox.", "No alerts yet"],
+    ["/inbox", "family/alerts/inbox", "We couldn't load your alerts.", "No alerts yet"],
   ] as const) {
     test(`${path} says that it couldn't load, and can try again`, async ({ page }) => {
       await signUp(page, `family-fails${path.length}@example.com`);

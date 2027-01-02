@@ -1,9 +1,8 @@
 // Sharing health records with family: what someone chooses, what the other one then sees, and
 // how it ends.
 
+import { recordsInWords } from "@familia/records";
 import { expect, type Locator, type Page } from "@playwright/test";
-
-import { recordsInWords } from "../src/lib/sharing/words";
 
 import { hardToRead } from "./contrast";
 import { familyOf, idOf, join, makeFamily, send } from "./families";
@@ -199,14 +198,14 @@ test("an uncertain record says so in the words for a reader", () => {
   const records = [...marks.map(one), { ...about, name: "Confirmed", marks: [] }];
   const contents = { kind: "conditions", records, more: false };
   expect(recordsInWords(contents as Parameters<typeof recordsInWords>[0], dates)).toEqual([
-    { name: "differential", details: ["one of several possible diagnoses"] },
-    { name: "provisional", details: ["provisional diagnosis"] },
-    { name: "unconfirmed", details: ["unconfirmed"] },
-    { name: "confirmationNotStated", details: ["confirmation not stated"] },
-    { name: "statusNotStated", details: ["status not stated"] },
-    { name: "reportedByPatient", details: ["added by them"] },
-    { name: "fromClinician", details: ["written by a clinician, not verified"] },
-    { name: "Confirmed", details: [] },
+    { name: "differential", details: [], marks: ["one of several possible diagnoses"] },
+    { name: "provisional", details: [], marks: ["provisional diagnosis"] },
+    { name: "unconfirmed", details: [], marks: ["unconfirmed"] },
+    { name: "confirmationNotStated", details: [], marks: ["confirmation not stated"] },
+    { name: "statusNotStated", details: [], marks: ["status not stated"] },
+    { name: "reportedByPatient", details: [], marks: ["added by them"] },
+    { name: "fromClinician", details: [], marks: ["written by a clinician, not verified"] },
+    { name: "Confirmed", details: [], marks: [] },
   ]);
   const weight = {
     ...{ kind: "weight", value: 70, secondValue: null, unit: "kg", date: "2026-03-04" },
@@ -214,7 +213,7 @@ test("an uncertain record says so in the words for a reader", () => {
   };
   const measured = { kind: "measurements", records: [weight], more: false };
   expect(
-    recordsInWords(measured as Parameters<typeof recordsInWords>[0], dates)[0]?.details,
+    recordsInWords(measured as Parameters<typeof recordsInWords>[0], dates)[0]?.marks,
   ).toContain("written by a clinician, not verified");
 });
 
@@ -294,6 +293,35 @@ test("when an answer is lost, the page says that it doesn't know, and looks agai
   await button(page, "Save").click();
   await expect(page.locator("form").getByRole("alert")).not.toContainText("We don't know");
   await page.context().setOffline(false);
+});
+
+test("including someone shares nothing again that was taken back on another device", async ({
+  page,
+  browser,
+}) => {
+  const { family, pages } = await familyOf(page, browser, "Include", ["Grace", "Ben"]);
+  const [grace, ben] = (await Promise.all(pages.map(idOf))) as [string, string];
+  const share = (kinds: string[], people: string[]) =>
+    send(page, "PUT", "sharing/family", { familyId: family.id, kinds, notes: false, people });
+  await share(["conditions", "allergies"], [grace]);
+  await page.goto("/family/sharing");
+  await expect(button(page, "Include Ben")).toBeVisible();
+
+  // On their phone, they take conditions back.
+  await share(["allergies"], [grace]);
+  await settled(page);
+  await button(page, "Include Ben").click();
+  await expect(page.getByText("so we included nobody")).toBeVisible();
+  await expect(page.getByText("You share with this family: Allergies.")).toBeVisible();
+  const { families } = await send<{ families: object[] }>(page, "GET", "sharing");
+  expect(families).toMatchObject([{ kinds: ["allergies"] }]);
+  expect(JSON.stringify(families)).not.toContain(ben);
+
+  // It is as the page says now, so this time it works.
+  await settled(page);
+  await button(page, "Include Ben").click();
+  await expect(page.getByText("Saved. Ben is included now.")).toBeVisible();
+  for (const one of pages) await one.close();
 });
 
 test("a form never shares more than was chosen, and an old choice never blocks it", async ({

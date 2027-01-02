@@ -28,10 +28,13 @@ import { phoneAcct } from "./features/phone-acct.js";
 import { phoneBody } from "./features/phone-body.js";
 import { phoneCare } from "./features/phone-care.js";
 import { phoneDay } from "./features/phone-day.js";
+import { phoneDoctor } from "./features/phone-doctor.js";
+import { phoneFamily } from "./features/phone-family.js";
 import { phoneHelp } from "./features/phone-help.js";
 import { phoneLock } from "./features/phone-lock.js";
 import { phoneNum } from "./features/phone-num.js";
 import { phoneRec } from "./features/phone-rec.js";
+import { phoneTeen } from "./features/phone-teen.js";
 import { phoneUi } from "./features/phone-ui.js";
 import { pregnancy } from "./features/pregnancy.js";
 import { reminders } from "./features/reminders.js";
@@ -79,7 +82,7 @@ export const en = {
   "page.goHome": "Go to the home page",
   "vault.loadFailed": "We couldn't load your documents. Try again in a moment.",
   "family.loadFailed": "We couldn't load your family. Try again in a moment.",
-  "inbox.loadFailed": "We couldn't load your inbox. Try again in a moment.",
+  "inbox.loadFailed": "We couldn't load your alerts. Try again in a moment.",
 
   // Home
   "nav.main": "Main",
@@ -94,7 +97,7 @@ export const en = {
   "nav.packet": "Doctor packet",
   "nav.activity": "Activity log",
   "nav.family": "Family",
-  "nav.inbox": "Inbox",
+  "nav.inbox": "Alerts for you",
   "home.hello": "Hello, {name}",
   // Without families there is nobody to share with, but a doctor can still be shown something.
   "home.intro":
@@ -136,11 +139,6 @@ export const en = {
   "home.family": "Connect with relatives, and send each other family alerts.",
   "home.openFamily": "Open Family",
   "home.alerts": "Family alerts",
-  "home.alertsOnPhone": "You can see your alerts on the website.",
-  "home.moreMedicationsOnPhone": "And {count} more on the website.",
-  "home.medicationsOnPhone": "Your medications are on the website.",
-  "home.noMedicationsOnPhone": "None yet. You can add them on the website.",
-  "home.checkInOnPhone": "You can do your check-in on the website.",
 
   // About a form whose page was left while it was being saved. It is above every page, so it
   // says nothing that they typed and nothing about their health.
@@ -257,11 +255,7 @@ export const en = {
   "privacy.leftFamilies": "You withdrew it. You left all your families.",
   "privacy.withdraw.unsure": "We don't know if that worked. Try again.",
 
-  // Phone app: family
-  "family.onPhone": "You can see your family on the website.",
-
   // Phone app: health
-  "health.onPhone": "You can see your health records, and add to them, on the website.",
 
   // Phone app: insights
   "insights.notAvailable": "Summaries of your health are not available yet.",
@@ -271,7 +265,7 @@ export const en = {
   "settings.intro": "There is nothing to set here yet.",
 
   // Phone app: what the system says when it asks for permission
-  "permission.camera": `${APP_NAME} uses your camera to scan medical documents like lab reports.`,
+  "permission.camera": `${APP_NAME} uses your camera to scan medical documents like lab reports, and codes that people show you.`,
   "permission.faceId": `${APP_NAME} uses Face ID to unlock the app and protect your health data.`,
   "permission.photos": `${APP_NAME} uses your photo library to upload medical document images.`,
   "permission.healthRead": `${APP_NAME} reads the kinds you turn on, such as steps, sleep and weight, to show them to you. It changes nothing in Apple Health.`,
@@ -714,7 +708,9 @@ export const en = {
   "family.news.readFailed": "We couldn't save that you've read it. Try again.",
   "family.news.alert": "You have a new alert.",
   "family.news.alerts": "You have {count} new alerts.",
-  "family.news.toInbox": "Open your inbox",
+  "family.news.toInbox": "See your alerts",
+  /** On Home, in place of news that says whom this person blocked. */
+  "family.news.somethingNew": "There is news about one of your families.",
   "family.news.request": "Someone asked to join {name}.",
   "family.news.requests": "{count} people asked to join {name}.",
   "family.news.offer": "{creator} asks you to take over {name}.",
@@ -866,6 +862,8 @@ export const en = {
   "family.link.code": "Code to join the family",
   "family.link.until": "It works until {date}.",
   "family.link.label": "Link",
+  /** What the phone app sends. The app also takes the whole of it, if someone pastes it there. */
+  "family.link.message": `Join my family on ${APP_NAME}. Open this link, or paste it in the app under Family, Join a family: {url}`,
   "family.link.copy": "Copy the link",
   "family.link.copied": "Copied.",
   "family.link.copyFailed": "We couldn't copy it. Select the link and copy it.",
@@ -890,6 +888,9 @@ export const en = {
   "family.requests.youBlocked": "You blocked this person.",
   "family.requests.approve": "Approve",
   "family.requests.decline": "Decline",
+  "family.requests.decline.title": "Decline {name}?",
+  "family.requests.decline.does":
+    "We tell {name} that it was not accepted. They can't ask again with this link.",
   "family.requests.approved": "{name} is now in the family.",
   "family.requests.declined": "You declined. {name} is told that it was not accepted.",
   "family.requests.ended": "This request has ended.",
@@ -936,6 +937,8 @@ export const en = {
     "You manage this family. To leave it, first hand it over to someone here, or close it.",
   "family.remove": "Remove",
   "family.removeFor": "Remove {name}",
+  /** On a page that is about one person. */
+  "family.removeFrom": "Remove {name} from this family",
   "family.remove.title": "Remove {name}?",
   "family.remove.does":
     "{name} leaves at once. The others see that they're no longer in this family, but not why. If there is a link, a new one replaces it.",
@@ -967,6 +970,7 @@ export const en = {
   "block.yes": "Block",
   "block.done": "You blocked {name}. You can undo this under Family.",
   "block.failed": "We couldn't block this person. Try again.",
+  // The same line for everyone, so that it gives nothing away: never "People you blocked".
   "blocked.title": "Blocking people",
   "blocked.nobody":
     "You haven't blocked anyone. You can block a person on the page of a family you're both in.",
@@ -982,7 +986,7 @@ export const en = {
   "blocked.undo.failed": "We couldn't undo it. Try again.",
 
   "family.alerts": "Alerts",
-  "family.inbox": "Alerts that people sent you",
+  "family.inbox": "Alerts for you",
   "family.alerts.nobody": "You can send alerts once other people are in your families.",
   // Said before there were families, or by an old invite
   "family.youSaidByBlood": "You said that you are related by blood. Only you see this.",
@@ -1055,10 +1059,10 @@ export const en = {
   "family.alert.hereditary":
     "Our message only says that it can run in families if you both said you're related by blood. If it matters, tell them yourself.",
   "family.alert.howItArrives":
-    "It goes to their inbox here. We don't send notifications yet, so call them if it's urgent.",
+    "They find it under Family, Alerts for you. We don't send notifications yet, so call them if it's urgent.",
   "family.alert.send": "Send",
   "family.alert.sending": "Sending…",
-  "family.alert.sent": "Sent. It's in their inbox.",
+  "family.alert.sent": "Sent. They find it under Alerts for you.",
   "family.alert.to": "Who should get it?",
   "family.alert.noKind": "Choose what kind of alert it is.",
   "family.alert.nobody": "Choose at least one person.",
@@ -1246,7 +1250,7 @@ export const en = {
   "activity.alertQueued": "A family alert was waiting to be sent.",
   "activity.alertSent": "A family alert was sent.",
   "activity.alertRecalled": "A family alert was taken back.",
-  "activity.alertDelivered": "A family alert arrived in your inbox.",
+  "activity.alertDelivered": "A family alert arrived for you.",
   "activity.alertRead": "A family alert was read.",
   "activity.relativeChanged": "Something changed about who helps with your account.",
   "activity.relativeRemoved": "A family connection was removed.",
@@ -2096,6 +2100,9 @@ export const en = {
   ...phoneDay,
   ...phoneNum,
   ...phoneBody,
+  ...phoneFamily,
+  ...phoneTeen,
+  ...phoneDoctor,
   ...phoneHelp,
   ...phoneLock,
   ...phoneCare,

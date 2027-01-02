@@ -3,12 +3,12 @@ import { space } from "@familia/tokens";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
-import { emailToRead } from "../lib/email";
 import { openWebsite, SUPPORT_EMAIL, writeToSupport } from "../lib/website";
 import { Button, ICONS, Loading, Part, Row, Rows, Screen, Signed, Text } from "../ui";
 
 import { useIsLong, useKeptCard, useOpenCard } from "./me/KeptCard";
 import { SignOutButton } from "./SignOutButton";
+import { SupportLink } from "./Support";
 
 import type { AccountState } from "../lib/account";
 
@@ -22,7 +22,8 @@ export function AccountNotReadyScreen({
   state,
   check,
 }: {
-  state: Exclude<AccountState, "ready">;
+  /** Someone who waits for a guardian has `GuardianWaitScreen`. */
+  state: Exclude<AccountState, "ready" | "needs_guardian">;
   check: Check;
 }) {
   const again = { checkLabel: t("en", "phone.checkAgain"), check };
@@ -44,16 +45,6 @@ export function AccountNotReadyScreen({
         texts={[t("en", "closed.withdrawn"), t("en", "phone.agreeAgain")]}
         page="/home"
         asksSupport
-      />
-    );
-  }
-  if (state === "needs_guardian") {
-    return (
-      <Instead
-        {...again}
-        title={t("en", "phone.guardian.title")}
-        texts={[t("en", "phone.guardian")]}
-        page="/setup/guardian"
       />
     );
   }
@@ -113,7 +104,7 @@ type Props = {
   checkLabel: string;
   check: Check;
   /** Where on the website it goes on. */
-  page?: "/setup/account" | "/setup/guardian" | "/home";
+  page?: "/setup/account" | "/home";
   /** Support can help too. */
   asksSupport?: boolean;
   /** Only support can help, so that is the main button. */
@@ -134,8 +125,6 @@ function Instead({
 }: Props) {
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<string | null>(null);
-  const kept = useKeptCard();
-  const { open } = useOpenCard();
 
   // It takes the place of what was there, which a screen reader doesn't notice.
   useEffect(() => AccessibilityInfo.announceForAccessibility(title), [title]);
@@ -185,28 +174,26 @@ function Instead({
         </View>
         {answer ? <Text strong>{answer}</Text> : null}
       </View>
-      {kept ? (
-        <Rows>
-          <Row
-            kind="emergency"
-            title={t("en", "phone.card.openOffline")}
-            onPress={() => open(kept)}
-          />
-        </Rows>
-      ) : null}
+      <ToKeptCard />
       {asksSupport ? (
         <Part title={t("en", "support.title")}>
-          <Button
-            look="quiet"
-            role="link"
-            label={t("en", "phone.acct.support.to", { email: emailToRead(SUPPORT_EMAIL) })}
-            accessibilityLabel={t("en", "phone.acct.support.to", { email: SUPPORT_EMAIL })}
-            onPress={() => void writeToSupport()}
-          />
+          <SupportLink />
         </Part>
       ) : null}
       <SignOutButton />
     </Screen>
+  );
+}
+
+/** The way to the copy of their emergency card, if this phone keeps one. It asks no server. */
+export function ToKeptCard() {
+  const kept = useKeptCard();
+  const { open } = useOpenCard();
+  if (!kept) return null;
+  return (
+    <Rows>
+      <Row kind="emergency" title={t("en", "phone.card.openOffline")} onPress={() => open(kept)} />
+    </Rows>
   );
 }
 

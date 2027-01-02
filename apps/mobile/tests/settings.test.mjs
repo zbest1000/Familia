@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BROUGHT, faults } from "../../../tools/android-permissions.mjs";
+import { BROUGHT, codeReaderIn, faults } from "../../../tools/android-permissions.mjs";
 
 const require = createRequire(import.meta.url);
 const configFor = require("../app.config.js");
@@ -217,6 +217,48 @@ describe("on Android", () => {
     ]);
   });
 
+  it("reads codes without Google's ML Kit, and without the microphone", async () => {
+    const { compileModsAsync } = require("expo/config-plugins");
+    const { plugins } = configFor({ config: expo });
+    const [, options] = plugins.find((plugin) => plugin[0] === "expo-camera");
+    expect(options).toMatchObject({
+      ...{ barcodeScannerEnabled: false, recordAudioAndroid: false, microphonePermission: false },
+    });
+    // The ready-made library has ML Kit whatever the setting says, so ours is compiled here.
+    const root = dirname(require.resolve("expo-camera/package.json"));
+    const gradle = readFileSync(join(root, "android/build.gradle"), "utf8");
+    expect(gradle).toContain("expo.camera.barcode-scanner-enabled");
+    const own = require("../package.json").expo.autolinking.android;
+    expect(own.buildFromSource).toEqual(["expo-camera"]);
+    expect(own.exclude).not.toContain("expo-camera");
+
+    const withCamera = require("expo-camera/app.plugin.js").default;
+    const withoutMlKit = plugins.find(({ name }) => name === "withoutMlKit");
+    const bare = { name: "a", slug: "a", ios: {}, android: { package: "a.b" } };
+    const config = withoutMlKit(withCamera(bare, options));
+    const { _internal, android: made } = await compileModsAsync(config, {
+      projectRoot: fileURLToPath(new URL("..", import.meta.url)),
+      ...{ introspect: true, platforms: ["android"] },
+    });
+    expect(made.permissions).toEqual(["android.permission.CAMERA"]);
+    const { manifest, gradleProperties } = _internal.modResults.android;
+    expect(gradleProperties).toContainEqual({
+      ...{ type: "property", key: "expo.camera.barcode-scanner-enabled", value: "false" },
+    });
+    expect(manifest.manifest.application[0]["meta-data"]).toContainEqual({
+      $: { "android:name": "com.google.mlkit.vision.DEPENDENCIES", "tools:node": "remove" },
+    });
+  });
+
+  it("CI finds ML Kit in a finished app, if it ever comes back", () => {
+    expect(codeReaderIn(["classes.dex", "lib/arm64-v8a/libreactnative.so"], "")).toEqual([]);
+    expect(codeReaderIn(["lib/arm64-v8a/libbarhopper_v3.so"], "")).toHaveLength(1);
+    expect(codeReaderIn(["assets/mlkit_barcode_models/oned.tflite"], "")).toHaveLength(1);
+    expect(
+      codeReaderIn([], 'name="com.google.mlkit.common.internal.MlKitInitProvider"'),
+    ).toHaveLength(1);
+  });
+
   it("has an answer to each permission that expo-notifications wants", () => {
     const root = dirname(require.resolve("expo-notifications/package.json"));
     const read = (file) => readFileSync(join(root, "android", file), "utf8");
@@ -243,6 +285,52 @@ describe("on Android", () => {
 
   it("is not copied into the person's Google backup", () => {
     expect(android.allowBackup).toBe(false);
+  });
+
+  it("gives nothing to a new phone, such as the reminders of someone who never signed in there", async () => {
+    // Since Android 12, `allowBackup` no longer stops a transfer from one phone to another.
+    const { compileModsAsync, withAndroidManifest } = require("expo/config-plugins");
+    const { default: secureStore } = require("expo-secure-store/app.plugin.js");
+    const [, options] = expo.plugins.find(([name]) => name === "expo-secure-store");
+    expect(options).toEqual({ configureAndroidBackup: false });
+    expect(expo.plugins).toContain("./plugins/with-no-transfer");
+    const withNoTransfer = require("../plugins/with-no-transfer");
+    const bare = () => ({ name: "a", slug: "a", android: { package: "a.b" } });
+    const config = withNoTransfer(bare());
+    const write = config.mods.android.dangerous;
+    // As a project that was made before, with the rules of the library.
+    const old = withAndroidManifest(secureStore(config, options), (mod) => {
+      Object.assign(mod.modResults.manifest.application[0].$, {
+        "android:fullBackupContent": "@xml/secure_store_backup_rules",
+        "android:dataExtractionRules": "@xml/secure_store_data_extraction_rules",
+      });
+      return mod;
+    });
+    const root = fileURLToPath(new URL("..", import.meta.url));
+    const { _internal } = await compileModsAsync(old, {
+      ...{ projectRoot: root, introspect: true, platforms: ["android"] },
+    });
+    expect(_internal.modResults.android.manifest.manifest.application[0].$).toMatchObject({
+      "android:fullBackupContent": "@xml/no_backup",
+      "android:dataExtractionRules": "@xml/no_transfer",
+    });
+
+    const made = mkdtempSync(join(tmpdir(), "familia-"));
+    await write({ ...bare(), modRequest: { platformProjectRoot: made } });
+    const read = (file) => readFileSync(join(made, `app/src/main/res/xml/${file}.xml`), "utf8");
+    // All that Android knows, so that nothing of a later library is left out either.
+    const here = ["root", "file", "database", "sharedpref"];
+    const all = [...here, "external", ...here.map((domain) => `device_${domain}`)];
+    const excluded = (xml) =>
+      [...xml.matchAll(/<exclude domain="(\w+)" path="\." \/>/g)].map(([, domain]) => domain);
+    const [backup, transfer] = [read("no_backup"), read("no_transfer")];
+    expect(excluded(backup)).toEqual(all);
+    for (const part of ["cloud-backup", "device-transfer"]) {
+      const inside = transfer.split(`<${part}>`)[1]?.split(`</${part}>`)[0] ?? "";
+      expect(excluded(inside), part).toEqual(all);
+    }
+    expect(backup + transfer).not.toContain("<include");
+    rmSync(made, { recursive: true });
   });
 
   it("has all its pictures", () => {

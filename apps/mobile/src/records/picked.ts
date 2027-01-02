@@ -11,11 +11,13 @@ import {
   launchCameraAsync,
   launchImageLibraryAsync,
   requestCameraPermissionsAsync,
+  UIImagePickerPreferredAssetRepresentationMode,
 } from "expo-image-picker";
 import { Platform } from "react-native";
 
 import { onAuthChange } from "../lib/api";
 import { errand } from "../lib/lock/away";
+import { throwAwaySummary } from "../lib/summary";
 
 import { cleanImage, typeOfImage } from "./clean-image";
 
@@ -60,13 +62,16 @@ export type Answer = Picked | "nothing" | "noCamera" | "wrongType";
  */
 export const hasCamera = (): boolean => Platform.OS !== "android" || Number(Platform.Version) >= 29;
 
-/** Lets them take a photo or choose a file. "nothing": they went back without one. */
-export async function pick(way: Way): Promise<Answer> {
+/**
+ * Lets them take a photo or choose a file. "nothing": they went back without one. `asJpeg` is for a
+ * photo that every browser must show: an iPhone keeps its own as HEIC, which few can.
+ */
+export async function pick(way: Way, { asJpeg = false } = {}): Promise<Answer> {
   const mine = turn;
   // Coming back from there asks for no PIN, if it didn't take long.
   const mayOpen = way !== "camera" || (await errand(requestCameraPermissionsAsync)).granted;
   if (!mayOpen) return "noCamera";
-  const file = await errand(() => (way === "files" ? chooseFile() : chooseImage(way)));
+  const file = await errand(() => (way === "files" ? chooseFile() : chooseImage(way, asJpeg)));
   if (!file) return "nothing";
   try {
     const answer = await lookAt(file, () => mine !== turn);
@@ -125,10 +130,15 @@ async function chooseFile(): Promise<Given | null> {
     : null;
 }
 
-async function chooseImage(way: "camera" | "photos"): Promise<Given | null> {
+async function chooseImage(way: "camera" | "photos", asJpeg: boolean): Promise<Given | null> {
   // A little smaller, so that a photo of a page uploads in a moment and can still be read.
   // `exif` is only about what the app is told. The file has it all the same: see `cleanImage`.
-  const options = { mediaTypes: ["images" as const], quality: 0.8, exif: false };
+  const options = {
+    ...{ mediaTypes: ["images" as const], quality: 0.8, exif: false },
+    ...(asJpeg && {
+      preferredAssetRepresentationMode: UIImagePickerPreferredAssetRepresentationMode.Compatible,
+    }),
+  };
   const { assets } = await (way === "camera"
     ? launchCameraAsync(options)
     : launchImageLibraryAsync(options));
@@ -152,10 +162,15 @@ function remove(what: File | Directory): void {
 
 export const throwAway = ({ uri }: { uri: string }): void => remove(new File(uri));
 
-/** All that was picked before, also what the app left there when it was closed. */
+/** The pictures in which src/ui/ScanOrPaste.tsx looks for a code. */
+export const throwAwayPictures = (): void => remove(new Directory(Paths.cache, "Camera"));
+
+/** All that was picked before, and a PDF for a doctor, also what the app left there when it was closed. */
 export function throwAwayAll(): void {
-  // The names are those of the two packages.
+  // The names are those of the packages.
   for (const name of ["ImagePicker", "DocumentPicker"]) remove(new Directory(Paths.cache, name));
+  throwAwayPictures();
+  throwAwaySummary();
 }
 
 /** Counts up when the app starts and when someone signs out. */

@@ -12,6 +12,7 @@ const OTHER = [
   ...["listCareTeam", "getCareTeamMember", "addCareTeamMember", "updateCareTeamMember"],
   ...["deleteCareTeamMember", "listInsurancePlans", "getInsurancePlan", "addInsurancePlan"],
   ...["updateInsurancePlan", "deleteInsurancePlan", "insurancePhoto", "getLabResult"],
+  ...["uploadDocument"],
   ...["getHealthProfile"],
 ];
 const api: Record<string, Mock> = Object.fromEntries(

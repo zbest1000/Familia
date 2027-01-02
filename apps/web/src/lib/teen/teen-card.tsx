@@ -1,6 +1,7 @@
 "use client";
 
 import { type CopyKey, t } from "@familia/copy";
+import { inOneList, kindInWords } from "@familia/records";
 import { isNotFound, type MyTeen } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
@@ -15,7 +16,6 @@ import { fullName } from "@/lib/names";
 import { useRefocus } from "@/lib/refocus";
 import { Said } from "@/lib/said";
 import { useSession } from "@/lib/session";
-import { inOneList, kindInWords } from "@/lib/sharing/words";
 import { whyFailed } from "@/lib/why-failed";
 
 import type { EmergencyView } from "@familia/domain";

@@ -53,7 +53,8 @@ struct FirstPage: View {
       if watch.now.kept.isSignedIn {
         EachMinute { here in
           let doses = DosesPage(watch.now, sending: watch.sending, here)
-          VStack(spacing: 6) {
+          // So that all three are in sight at once on a 40 mm watch.
+          VStack(spacing: 4) {
             NavigationLink(value: Place.doses) { Row(Words.watchDoses, doses.brief) }
             Button {
               watch.openCheckIn()

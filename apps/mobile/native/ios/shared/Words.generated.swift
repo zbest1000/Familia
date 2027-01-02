@@ -114,7 +114,7 @@ enum Words {
   static func watchDosesYesterday(time: String) -> String {
     "Yesterday, \(time)"
   }
-  static let watchDosesSetTimes = "No dose times yet. You set them on the website."
+  static let watchDosesSetTimes = "No dose times yet. You set them on your iPhone."
   static let watchDosesUnsure = "We don't know if this was saved. Look on your iPhone before you try again."
   static let watchUndoWaiting = "Undo is waiting for your iPhone."
   static func watchUndoUntil(state: String) -> String {

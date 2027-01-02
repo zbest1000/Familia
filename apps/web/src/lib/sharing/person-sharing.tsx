@@ -2,6 +2,7 @@
 
 import { t } from "@familia/copy";
 import { notesIn, type PersonSharing, sharedWith, type SharingChoices } from "@familia/domain";
+import { kindsInWords, notesInWords } from "@familia/records";
 import { isNotFound, type FamilyPerson } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import { useState } from "react";
@@ -13,7 +14,6 @@ import { fullName } from "@/lib/names";
 import { useRefocus } from "@/lib/refocus";
 import { KindsForm } from "@/lib/sharing/kinds-form";
 import { SharedKinds } from "@/lib/sharing/shared-kinds";
-import { kindsInWords, notesInWords } from "@/lib/sharing/words";
 import { whyNotSurelySaved } from "@/lib/why-failed";
 
 /** What one person gets: their own choice, or else what a family gets. */

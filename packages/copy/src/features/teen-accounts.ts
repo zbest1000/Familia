@@ -66,6 +66,8 @@ export const teenAccounts = {
   "teen.link.code": "Code for your parent or guardian",
   "teen.link.until": "It works until {date}.",
   "teen.link.label": "Link",
+  /** What the phone app sends. */
+  "teen.link.message": `Please confirm my teen account on ${APP_NAME} as my parent or guardian. Open this link, or paste it in the app under Me, Teen accounts: {url}`,
   "teen.link.copy": "Copy the link",
   "teen.link.copied": "Copied.",
   "teen.link.copyFailed": "We couldn't copy it. Select the link and copy it.",
@@ -191,9 +193,4 @@ export const teenAccounts = {
     "Nobody else in the app can see your health records. A doctor sees only what you show them, through a link that you make. Your parent or guardian can open your emergency card.",
   "teen.emergency.guardianSees":
     "Your parent or guardian can open this card too, without its code. You can see when they did in Me, under Teen accounts.",
-
-  // The phone app
-  "phone.guardian.title": "Ask a parent or guardian",
-  "phone.guardian":
-    "A parent or legal guardian has to confirm your account before you can use it. You can make a link for them on our website. Then come back to this app.",
 } as const;

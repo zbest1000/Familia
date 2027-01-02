@@ -1,11 +1,12 @@
 import { space } from "@familia/tokens";
 import { Text } from "@familia/ui-mobile";
 import { Children, type ReactNode } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 
 import { KindIcon, type Kind } from "./Icon";
 import { colors, corners, MIN_TARGET } from "./looks";
 import { useLargeText } from "./phone";
+import { Press } from "./Press";
 import { Row, Rows } from "./Row";
 
 /** One of several kinds, to open or to add. Put it in `Cells`. */
@@ -23,7 +24,7 @@ export function Cell({
   const isLarge = useLargeText();
   if (isLarge) return <Row {...{ kind, title, note, onPress }} />;
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={[title, note].filter(Boolean).join(", ")}
       onPress={onPress}
@@ -39,7 +40,7 @@ export function Cell({
           </Text>
         ) : null}
       </View>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -78,7 +79,6 @@ const styles = StyleSheet.create({
     borderColor: colors.hairline,
     borderRadius: corners.card,
     backgroundColor: colors.page,
-    overflow: "hidden",
   },
   pressed: { backgroundColor: colors.soft },
 });

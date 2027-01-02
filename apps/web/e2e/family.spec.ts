@@ -142,7 +142,7 @@ test("home shows family as a part of the app, and empty pages say what to do", a
   await expect(onlyYou(page)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Your private notes" })).toHaveCount(0);
   await expect(page.locator("main").getByRole("button")).toHaveCount(0);
-  await page.getByRole("link", { name: "Alerts that people sent you" }).click();
+  await page.getByRole("link", { name: "Alerts for you" }).click();
   await expect(page.getByRole("heading", { name: "No alerts yet" })).toBeVisible();
   await page.getByRole("link", { name: "Open Family" }).click();
   await expect(page).toHaveURL(`${WEB}/family`);
@@ -365,7 +365,7 @@ test("an alert says before sending what they get, and is one line in the log", a
     page.getByRole("button", { name: "Send", exact: true }).click(),
   );
   expect(status).toBe(201);
-  await expect(page.getByText("Sent. It's in their inbox.")).toBeVisible();
+  await expect(page.getByText("Sent. They find it under Alerts for you.")).toBeVisible();
 
   await other.goto("/inbox");
   await expect(other.getByText("Test result")).toBeVisible();
@@ -411,7 +411,7 @@ test("when an alert fails, the page says so in our own words", async ({ page, br
   );
   await page.unrouteAll();
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(page.getByText("Sent. It's in their inbox.")).toBeVisible();
+  await expect(page.getByText("Sent. They find it under Alerts for you.")).toBeVisible();
   await other.goto("/inbox");
   await other.getByRole("button", { name: "Mark as read" }).click();
   await expect(other.locator("main").getByRole("alert")).toHaveText(
@@ -473,7 +473,7 @@ for (const [type, back, blood, words] of [
     ).toBeVisible();
     await page.getByLabel("What is it about?").fill("BRCA1");
     await page.getByRole("button", { name: "Send", exact: true }).click();
-    await expect(page.getByText("Sent. It's in their inbox.")).toBeVisible();
+    await expect(page.getByText("Sent. They find it under Alerts for you.")).toBeVisible();
     await other.goto("/inbox");
     await expect(other.getByText(words)).toBeVisible();
     expect(await main(other)).not.toMatch(/not suggesting|affected/);

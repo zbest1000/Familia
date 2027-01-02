@@ -13,8 +13,8 @@ type AnyScreen = ComponentType<never>;
 /** One area of the app that has a screen on the phone. Its row is there by itself. */
 export type Feature = {
   /**
-   * The name of the area. With one of `AREAS` it takes the place of the row that opens the
-   * website. With any other one it gets a new row, below them.
+   * The name of the area. With one of `AREAS` its row stands at the place of that area. With any other
+   * one it gets a new row, below them.
    */
   key: string;
   /** Several, if the same row belongs into several lists. */

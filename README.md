@@ -6,36 +6,38 @@ The name is not final. Every place that shows it to a person takes it from `APP_
 
 ## What works now
 
-|                                                            | Website | Phone app   |
-| ---------------------------------------------------------- | ------- | ----------- |
-| Sign up and sign in with a code sent by email              | yes     | yes         |
-| Second sign-in step: a code from an authenticator app      | yes     | asks for it |
-| See your current medications                               | yes     | yes         |
-| See your conditions, allergies, vaccines and visits        | yes     | no          |
-| Type in lab results, and see a test over time as a chart   | yes     | no          |
-| Add, change and delete health records                      | yes     | no          |
-| See and search all of it in one timeline                   | yes     | no          |
-| Mark a record as sensitive, so that lists hide its name    | yes     | no          |
-| Daily check-in                                             | yes     | no          |
-| See, correct and delete your check-ins, and count them     | yes     | no          |
-| Upload documents, and have their text read by a worker     | yes     | no          |
-| Print a summary for a doctor (PDF)                         | yes     | no          |
-| Activity log: every time someone reads or changes them     | yes     | no          |
-| See where you are signed in, and sign out of other devices | yes     | no          |
+|                                                            | Website | Phone app |
+| ---------------------------------------------------------- | ------- | --------- |
+| Sign up with a code sent by email                          | yes     | no        |
+| Sign in with a code sent by email                          | yes     | yes       |
+| Second sign-in step: a code from an authenticator app      | yes     | yes       |
+| See your current medications                               | yes     | yes       |
+| See your conditions, allergies, vaccines and visits        | yes     | yes       |
+| Type in lab results, and see a test over time as a chart   | yes     | yes       |
+| Add, change and delete health records                      | yes     | yes       |
+| See and search all of it in one timeline                   | yes     | yes       |
+| Mark a record as sensitive, so that lists hide its name    | yes     | yes       |
+| Daily check-in                                             | yes     | yes       |
+| See, correct and delete your check-ins, and count them     | yes     | yes       |
+| Upload documents, and have their text read by a worker     | yes     | yes       |
+| Print a summary for a doctor (PDF)                         | yes     | yes       |
+| Show a doctor chosen records with a link and a code        | yes     | yes       |
+| Connect a health system                                    | yes     | no        |
+| Bring in its records, and check each one                   | yes     | yes       |
+| Activity log: every time someone reads or changes them     | yes     | yes       |
+| See where you are signed in, and sign out of other devices | yes     | yes       |
 
-The second step is optional. It is turned on, turned off and given new recovery codes on the website only, but the phone app asks for it too once it is on. A summary for a doctor also needs a new code when the last one is more than five minutes old.
+The second step is optional. A summary for a doctor also needs a new code when the last one is more than five minutes old.
 
-Family features are on: people in one family can send each other alerts, which arrive in an inbox. **Being connected shares no health records**: they see each other's name and age, what they are to each other, and the alerts they send. Each person can say whether they are related by blood; nobody else is shown the answer. Two people whom an invite connected before there were families get a proposed family, which opens once both agree. On the website, anyone can start a family, also while they sign up, and let people in with a link or its QR code: whoever manages the family approves each one. Members can leave, block someone and mute their alerts. The phone app only links to the website. `FAMILY_ENABLED=0` turns it all off, for the API, the web server and the notifier together. Then its API routes do not exist, `/family` and `/inbox` lead to the home page, old invite links say that sharing is not available yet, and no family notification is sent. Nothing is deleted, so it all comes back when the setting is on again.
+Family features are on: people in one family can send each other alerts, which arrive in an inbox. **Being connected shares no health records**: they see each other's name and age, what they are to each other, and the alerts they send. Each person can say whether they are related by blood; nobody else is shown the answer. Two people whom an invite connected before there were families get a proposed family, which opens once both agree. On the website, anyone can start a family, also while they sign up, and let people in with a link or its QR code: whoever manages the family approves each one. Members can leave, block someone and mute their alerts. The phone app has all of this too, except that accounts are made on the website. `FAMILY_ENABLED=0` turns it all off, for the API, the web server and the notifier together. Then its API routes do not exist, `/family` and `/inbox` lead to the home page, old invite links say that sharing is not available yet, and no family notification is sent. Nothing is deleted, so it all comes back when the setting is on again.
 
 ## What is not built
 
 - Exporting all your data, and deleting your account in the app. Until then support deletes an account when its owner asks: see "Deleting an account" in `deploy/k8s/README.md`. Build both before many people use the app.
-- Turning the second sign-in step on or off in the phone app.
 - A way back in for someone who loses both their authenticator app and their recovery codes. The page says so before they turn it on.
-- Conditions, allergies, vaccines, visits, the health questions and the summary for a doctor in the phone app.
 - Changing or deleting a document.
-- Seeing, correcting and deleting your check-ins in the phone app.
-- Lab results in the phone app and in the summary for a doctor.
+- Lab results in the summary for a doctor.
+- Signing up in the phone app, and starting a connection to a hospital there. Both open the website.
 - A connection to a real hospital or laboratory. The website can connect to one and bring in records, also lab results, but no company has registered this app yet, and it was tested only with a stand-in. See [Connecting hospitals and laboratories](docs/connecting-health-systems.md).
 - Using the text read from a document. The worker finds possible records in it, and the API can accept them, but no screen shows them.
 - Opening an uploaded document again without S3 storage. The website asks the API for a link to it, and with local storage there is none.

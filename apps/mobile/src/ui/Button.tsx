@@ -4,7 +4,6 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Platform,
-  Pressable,
   StyleSheet,
   View,
   type TextLayoutLine,
@@ -16,6 +15,7 @@ import { keepNumber } from "../lib/one-line";
 import { Icon, ICONS } from "./Icon";
 import { colors, corners, MIN_TARGET } from "./looks";
 import { useLargeText, useSignScale } from "./phone";
+import { Press } from "./Press";
 
 /**
  * `main` is what the page is for, and there is at most one. `second` stands beside or below it,
@@ -89,7 +89,7 @@ export function Button({
   // It has no free room at its sides, so the spinner stands in the place of its words or of its sign.
   const isOver = busy && look === "quiet" && !lines;
   return (
-    <Pressable
+    <Press
       accessibilityRole={role}
       accessibilityLabel={accessibilityLabel ?? (busy ? (busyLabel ?? label) : label)}
       accessibilityHint={accessibilityHint}
@@ -134,7 +134,7 @@ export function Button({
           {words}
         </Text>
       )}
-    </Pressable>
+    </Press>
   );
 }
 
@@ -264,7 +264,7 @@ export function RoundButton({
   isOver?: boolean;
 }) {
   return (
-    <Pressable
+    <Press
       accessibilityRole={role}
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
@@ -283,7 +283,7 @@ export function RoundButton({
         lines={icon}
         color={onPicture ? colors.onAct : disabled ? colors.chevron : colors.text}
       />
-    </Pressable>
+    </Press>
   );
 }
 
@@ -302,8 +302,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.s6,
     paddingVertical: space.s2,
     borderRadius: corners.pill,
-    // So that the ripple of Android stays inside the corners.
-    overflow: "hidden",
   },
   main: {
     minHeight: 52,
@@ -344,7 +342,6 @@ const styles = StyleSheet.create({
     borderRadius: corners.pill,
     alignItems: "center",
     justifyContent: "center",
-    overflow: "hidden",
   },
   roundOnPicture: { backgroundColor: colors.overPicture },
   // The white edge is only seen on what is dark.

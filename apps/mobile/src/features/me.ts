@@ -3,6 +3,7 @@ import { AskLaterScreen } from "../screens/lock/AskLaterScreen";
 import { ChangePinScreen } from "../screens/lock/ChangePinScreen";
 import { QuickOpenScreen } from "../screens/lock/QuickOpenScreen";
 import { ActivityScreen } from "../screens/me/ActivityScreen";
+import { AgreedTextScreen } from "../screens/me/AgreedTextScreen";
 import {
   CareTeamEditScreen,
   CareTeamMemberScreen,
@@ -25,6 +26,8 @@ import { ResultScreen, ResultsScreen } from "../screens/me/ResultsScreens";
 import { SecurityScreen } from "../screens/me/SecurityScreen";
 import { TimelineScreen } from "../screens/me/TimelineScreen";
 import { EditRecordScreen } from "../screens/RecordScreens";
+import { GuardianConfirmScreen } from "../screens/teen/GuardianConfirmScreen";
+import { GuardianScreen } from "../screens/teen/GuardianScreen";
 
 import type { Feature } from "./types";
 
@@ -68,6 +71,8 @@ export const privacy: Feature = {
   title: "phone.ui.agreed",
   route: "Privacy",
   screen: PrivacyScreen,
+  // It says the name of the text in place of this title.
+  more: [{ route: "AgreedText", title: "phone.ui.agreed", screen: AgreedTextScreen }],
 };
 export const security: Feature = {
   key: "security",
@@ -95,6 +100,16 @@ export const activity: Feature = {
   title: "nav.activity",
   route: "Activity",
   screen: ActivityScreen,
+};
+
+/** Never give a link of a teen or its secret to one of these in the `params`. */
+export const guardian: Feature = {
+  key: "guardian",
+  place: "me",
+  title: "teen.mine.title",
+  route: "Guardian",
+  screen: GuardianScreen,
+  more: [{ route: "GuardianConfirm", title: "teen.confirm.title", screen: GuardianConfirmScreen }],
 };
 
 // ─── Records ────────────────────────────────────

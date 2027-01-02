@@ -170,7 +170,7 @@ export default function HomePage() {
           </Heading>
           <Card className="mt-3">
             <Text>{t("en", "home.family")}</Text>
-            <FamilyNews />
+            <FamilyNews isOnHome />
             <Link href="/family" className={`mt-3 ${SECOND_LINK}`}>
               {t("en", "home.openFamily")}
             </Link>

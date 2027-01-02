@@ -1,10 +1,13 @@
 // What was answered in a check-in: as a form has it, as the API has it, and in words. The website
 // has the same questions, symptoms and words.
 
-import { t, type CopyKey } from "@familia/copy";
+import { t } from "@familia/copy";
 import { CHECK_IN_QUESTIONS, type CheckIn, type CheckInQuestion } from "@familia/domain";
+import { questionInWords as nameOf, symptomInWords, SYMPTOMS } from "@familia/records";
 
 import { whyTooLong } from "../../lib/why-failed";
+
+export { nameOf, symptomInWords, SYMPTOMS };
 
 /** An answer is undefined until the person gives it. 0 is an answer. */
 export type Answers = Record<CheckInQuestion, number | undefined> & {
@@ -51,28 +54,6 @@ export const saysTheSame = (one: Answers, other: Answers): boolean =>
 
 export const whyNoteTooLong = ({ freeText }: Answers): string | null =>
   whyTooLong(t("en", "checkin.note"), freeText, "checkInNote");
-
-/** The ones to tap, as they are saved. */
-export const SYMPTOMS: ReadonlyMap<string, CopyKey> = new Map([
-  ["headache", "journal.symptom.headache"],
-  ["nausea", "journal.symptom.nausea"],
-  ["fatigue", "journal.symptom.fatigue"],
-  ["anxious", "journal.symptom.anxious"],
-  ["low mood", "journal.symptom.lowMood"],
-  ["joint pain", "journal.symptom.jointPain"],
-  ["back pain", "journal.symptom.backPain"],
-  ["insomnia", "journal.symptom.insomnia"],
-  ["dizziness", "journal.symptom.dizziness"],
-  ["shortness of breath", "journal.symptom.shortBreath"],
-]);
-
-/** One that came from elsewhere is shown as it was written. */
-export function symptomInWords(saved: string): string {
-  const known = SYMPTOMS.get(saved);
-  return known ? t("en", known) : saved;
-}
-
-export const nameOf = (question: CheckInQuestion): string => t("en", `journal.${question}`);
 
 /** Such as "7 of 10", with what the ends of the scale mean. */
 export function scoreInWords(question: CheckInQuestion, value: number | null | undefined): string {

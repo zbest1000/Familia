@@ -1,7 +1,7 @@
 // How a test shows a screen, reads it and uses it, without a phone. A test file still mocks
 // "../src/lib/api" itself: `vi.mock("../src/lib/api", () => ({ api, signOut: vi.fn() }))`.
 
-import { AppState } from "react-native";
+import { AppState, StyleSheet } from "react-native";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import { vi } from "vitest";
 
@@ -124,8 +124,11 @@ function textOf(node: Node | Node[] | null | undefined): string {
   if (typeof node === "string") return node;
   if (node.type === "ScreenView" && node.props.isCovered) return "";
   if (node.type === "HeaderBar" && !node.props.title) return "";
+  const children = (node.children ?? []) as Node[];
+  const stray = node.type === "Text" ? undefined : children.find((one) => typeof one === "string");
+  if (stray) throw new Error(`a phone closes the app: words outside a Text: "${String(stray)}"`);
   const title = node.type === "HeaderBar" ? String(node.props.title) : "";
-  return `${title}${textOf(node.children as Node[])}\n`;
+  return `${title}${textOf(children)}\n`;
 }
 /** All that can be read now, one text on each line. Not what is under another screen. */
 export const words = (): string =>
@@ -176,6 +179,20 @@ export const field = (label: string): ReactTestInstance =>
 
 export const type = (label: string, text: string) =>
   act(async () => field(label).props.onChangeText(text));
+
+const flat = (style: unknown) =>
+  StyleSheet.flatten(
+    (typeof style === "function" ? style({ pressed: false }) : style) as never,
+  ) as Record<string, unknown>;
+/** How it looks while nobody presses it. */
+export const lookOf = ({ props }: ReactTestInstance) => flat(props.style);
+/** The part of a phone that it stands in. */
+export function partAround({ parent }: ReactTestInstance): ReactTestInstance {
+  if (!parent) throw new Error("nothing is around it");
+  return typeof parent.type === "string" ? parent : partAround(parent);
+}
+/** How that looks: it says where a button stands, and cuts off its ripple. */
+export const around = (node: ReactTestInstance) => lookOf(partAround(node));
 
 /** Several fields report what is in them before the app draws again. */
 export const typeAtOnce = (...all: [label: string, text: string][]) =>

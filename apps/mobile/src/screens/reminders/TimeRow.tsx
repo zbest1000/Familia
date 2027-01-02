@@ -51,8 +51,10 @@ export function TimeRow({
           {isLarge ? null : <Icon lines={ICONS.goOn} color={colors.chevron} size={20} />}
         </View>
         <View style={styles.when}>
-          <Text variant="value">{time}</Text>
-          <Text variant="bodySmall" emphasis="secondary">
+          <Text variant="value" style={styles.words}>
+            {time}
+          </Text>
+          <Text variant="bodySmall" emphasis="secondary" style={styles.words}>
             {days}
           </Text>
         </View>

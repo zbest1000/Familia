@@ -61,8 +61,15 @@ function Days({
     <Touched page={page}>
       <Screen intro={t("en", "doses.past.intro")} refresh={loaded.refresh}>
         <WhenLoaded of={loaded}>
-          {({ days, medications }) =>
-            days.length === 0 ? (
+          {({ days: all, medications, now }) => {
+            // What is not due yet is not past. It is on the page for today.
+            const days = all
+              .map(({ day, doses }) => ({
+                day,
+                doses: doses.filter(({ state, at }) => state !== "open" || at <= now),
+              }))
+              .filter(({ doses }) => doses.length > 0);
+            return days.length === 0 ? (
               <Empty kind="medications" text={t("en", "doses.past.none")} />
             ) : (
               <>
@@ -78,8 +85,8 @@ function Days({
                 ))}
                 <WhichOne medications={medications} />
               </>
-            )
-          }
+            );
+          }}
         </WhenLoaded>
         {older ? (
           <Button

@@ -7,6 +7,7 @@ import {
   type SharedItem,
   type SharedKind,
 } from "@familia/domain";
+import { kindInWords } from "@familia/records";
 import { haveItemsChanged } from "@familia/sdk";
 import { Text } from "@familia/ui-web";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
@@ -17,7 +18,6 @@ import { useRefocus } from "@/lib/refocus";
 import { Settled } from "@/lib/settled";
 import { SensitiveItems } from "@/lib/sharing/sensitive-items";
 import { Tick } from "@/lib/sharing/tick";
-import { kindInWords } from "@/lib/sharing/words";
 import { whyNotSurelySaved } from "@/lib/why-failed";
 
 const NOTHING: PersonSharing = { kinds: [], notes: false, items: [] };

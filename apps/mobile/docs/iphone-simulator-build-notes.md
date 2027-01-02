@@ -70,7 +70,8 @@ Seen to work:
 - The watch app starts in the watch Simulator and asks to sign in on the phone.
 
 Not seen yet: a dose saved by Siri's shortcut, Siri by voice, the lock screen, StandBy, the watch face on a real face, the phone and the watch talking
-to each other, a press on a widget, and anything on a real phone or watch.
+to each other, a press on a widget, anything on a real phone or watch, and the first page of the
+watch at 40 mm with less room around its three rows (4 between them, 6 above and below their words): check that the third row is not cut.
 
 How:
 

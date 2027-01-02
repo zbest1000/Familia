@@ -26,9 +26,19 @@ export function sideOfCode(width: number, isInCard: boolean): number {
 }
 
 /** Drawn here on the phone: the text goes to no other service. As on the website. */
-export function QrCode({ text, label }: { text: string; label: string }) {
-  const { width } = useWindowDimensions();
-  const side = sideOfCode(width, useContext(InCard));
+export function QrCode({
+  text,
+  label,
+  isLarge = false,
+}: {
+  text: string;
+  label: string;
+  /** As wide as the phone, on a page that has hardly anything else. */
+  isLarge?: boolean;
+}) {
+  const { width, height } = useWindowDimensions();
+  const usual = sideOfCode(width, useContext(InCard));
+  const side = isLarge ? Math.max(usual, Math.min(width, height) - 2 * space.s4) : usual;
   const { size, path } = useMemo(() => {
     // The standard wants an empty border of four squares, or some apps can't scan it. Here that is
     // the white of the frame, and of the page or the card around it.
@@ -44,7 +54,7 @@ export function QrCode({ text, label }: { text: string; label: string }) {
       accessible
       accessibilityRole="image"
       accessibilityLabel={label}
-      style={{ ...styles.frame, width: side, height: side }}
+      style={{ ...styles.frame, ...(isLarge && styles.large), width: side, height: side }}
     >
       <Svg width="100%" height="100%" viewBox={`0 0 ${size} ${size}`}>
         <Path d={path} fill="#000000" />
@@ -61,4 +71,6 @@ const styles = StyleSheet.create({
     borderRadius: corners.card,
     backgroundColor: "#FFFFFF",
   },
+  // With the white side of the page, still four squares.
+  large: { padding: space.s4 },
 });

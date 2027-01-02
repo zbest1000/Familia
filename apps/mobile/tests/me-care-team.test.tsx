@@ -16,6 +16,7 @@ import { colorsOf } from "../src/ui";
 import { Around } from "../src/ui/page";
 
 import {
+  around,
   button,
   close,
   field,
@@ -135,12 +136,8 @@ describe("the care team", () => {
   it("can be changed with the button that a record has, and says when it was added", async () => {
     on("getCareTeamMember").mockResolvedValue(DOCTOR);
     await show(<CareTeamMemberScreen {...at("d")} />, DETAILS);
-    const change = button("Change").props.style;
-    const { alignSelf } = StyleSheet.flatten(
-      typeof change === "function" ? change({ pressed: false }) : change,
-    );
     // As wide as its words, and not as the page.
-    expect(alignSelf).toBe("flex-start");
+    expect(around(button("Change")).alignSelf).toBe("flex-start");
     expect(words()).toMatch(/You added this on .+\.\n$/);
   });
 

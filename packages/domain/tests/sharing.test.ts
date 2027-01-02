@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   FamilySharingInput,
   notesIn,
+  isSameChoice,
   notIncluded,
   PersonSharingInput,
   SHARED_KINDS,
@@ -95,6 +96,24 @@ describe("notIncluded", () => {
     const members = [{ userId: ANN }, { userId: BEN }];
     expect(notIncluded(members, family({ people: [BEN] }))).toEqual([{ userId: ANN }]);
     expect(notIncluded(members, undefined)).toEqual([]);
+  });
+});
+
+describe("isSameChoice", () => {
+  it("tells whether something was changed since it was shown, whatever the order", () => {
+    const shown = family({ kinds: ["allergies", "visits"] });
+    expect(
+      isSameChoice(shown, family({ kinds: ["visits", "allergies"], people: [BEN, ANN] })),
+    ).toBe(true);
+    for (const changed of [
+      undefined,
+      family({ kinds: ["allergies"] }),
+      family({ kinds: ["allergies", "vaccines"] }),
+      family({ kinds: ["allergies", "visits"], notes: true }),
+      family({ kinds: ["allergies", "visits"], people: [ANN] }),
+    ]) {
+      expect(isSameChoice(shown, changed)).toBe(false);
+    }
   });
 });
 

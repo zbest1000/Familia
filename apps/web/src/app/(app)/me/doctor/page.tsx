@@ -1,6 +1,7 @@
 "use client";
 
 import { t } from "@familia/copy";
+import { doctorSectionInWords } from "@familia/records";
 import { isNotFound } from "@familia/sdk";
 import { Card, Heading, Text } from "@familia/ui-web";
 import Link from "next/link";
@@ -11,7 +12,6 @@ import { AskFirst } from "@/lib/ask-first";
 import { MAIN_LINK, SECOND_BUTTON } from "@/lib/buttons";
 import { useDates } from "@/lib/dates";
 import { Handover } from "@/lib/doctor/handover";
-import { sectionInWords } from "@/lib/doctor/words";
 import { useFreshAuth } from "@/lib/fresh-auth";
 import { LinkList } from "@/lib/link-list";
 import { LoadFailed } from "@/lib/load-failed";
@@ -198,7 +198,7 @@ function OpenShare({
       </div>
       <ul className="list-disc pl-5 text-sm">
         {sections.map((section) => (
-          <li key={section}>{sectionInWords(section)}</li>
+          <li key={section}>{doctorSectionInWords(section)}</li>
         ))}
         {sensitive > 0 ? (
           <li>

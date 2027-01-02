@@ -202,6 +202,20 @@ function rotatingApi() {
   return api;
 }
 
+it("the names of other people arrive without what could turn a page around", async () => {
+  const nasty = "A\u202Ena";
+  answer((path) =>
+    json(
+      200,
+      (path === "/users/me" ? { firstName: nasty } : [{ creatorFirstName: nasty }]) as object,
+    ),
+  );
+  await session.bootstrapSession();
+  expect((await session.api.listFamilies())[0]?.creatorFirstName).toBe("Ana");
+  // Their own stays as they wrote it, because they can change it.
+  expect((await session.api.me()).firstName).toBe(nasty);
+});
+
 describe("an access token that is too old", () => {
   it("is renewed once for requests at the same moment, and each is sent again", async () => {
     const api = rotatingApi();

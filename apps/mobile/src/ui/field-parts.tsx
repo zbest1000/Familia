@@ -174,12 +174,15 @@ export const fieldLook = (is: { focused: boolean; wrong: boolean; disabled: bool
 /** One thing that is so or not so. Its words are the whole answer. */
 export function Checkbox({
   label,
+  note,
   accessibilityLabel,
   isOn,
   onChange,
   disabled = false,
 }: {
   label: string;
+  /** What belongs to it, below its words. */
+  note?: string | undefined;
   /** More than the label, for a screen reader. */
   accessibilityLabel?: string;
   isOn: boolean;
@@ -190,7 +193,7 @@ export function Checkbox({
   return (
     <Pressable
       accessibilityRole="checkbox"
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={accessibilityLabel ?? [label, note].filter(Boolean).join(", ")}
       accessibilityState={{ checked: isOn, disabled }}
       disabled={disabled}
       onPress={() => onChange(!isOn)}
@@ -206,7 +209,16 @@ export function Checkbox({
       >
         {isOn ? <Icon grows lines={ICONS.tick} color={colors.chosenEdge} size={20} /> : null}
       </View>
-      <Text style={disabled ? styles.offWords : styles.words}>{label}</Text>
+      {note ? (
+        <View style={styles.noted}>
+          <Text {...(disabled && { style: styles.offWords })}>{label}</Text>
+          <Text variant="bodySmall" emphasis="secondary">
+            {note}
+          </Text>
+        </View>
+      ) : (
+        <Text style={disabled ? styles.offWords : styles.words}>{label}</Text>
+      )}
     </Pressable>
   );
 }
@@ -243,5 +255,6 @@ const styles = StyleSheet.create({
   boxOn: { borderWidth: 2, borderColor: colors.chosenEdge, backgroundColor: colors.chosen },
   boxOff: { backgroundColor: colors.soft, borderColor: colors.hairline },
   words: { flexShrink: 1 },
+  noted: { flexShrink: 1, gap: 2, paddingVertical: space.s1 },
   offWords: { flexShrink: 1, color: colors.offText },
 });

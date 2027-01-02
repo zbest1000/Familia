@@ -2,7 +2,7 @@ import { knownInWords, localeOf, type PartialDate } from "@familia/domain";
 import { useMemo } from "react";
 
 import { keepTime } from "../one-line";
-import { useMe } from "../signed-in";
+import { usePerson } from "../signed-in";
 
 /** Only what is known: "2019", "March 2019" or "4 March 2019". */
 export const dateInWords = (locale: string, date: NonNullable<PartialDate>): string =>
@@ -33,6 +33,6 @@ export type Dates = ReturnType<typeof datesIn>;
 
 /** As in the country of the person. */
 export function useDates(): Dates {
-  const { country } = useMe();
+  const { country } = usePerson();
   return useMemo(() => datesIn(country), [country]);
 }

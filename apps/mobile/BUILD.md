@@ -134,6 +134,11 @@ The runtime version is pinned to `appVersion` (see `app.json:runtimeVersion`)
 so an OTA update only lands on builds with the same `version` — bumping
 `version` forces a rebuild, which is correct.
 
+**Not for new native code.** `expo-camera` (scanning a code) and `expo-sharing`
+(the PDF for a doctor) are in the app only after a new build of it. An update
+over the air to an older build would open pages whose native part is missing.
+So raise `version` and make a new build for both platforms first.
+
 ```bash
 # Push an OTA to production-channel installs
 EXPO_PUBLIC_ENV=production \

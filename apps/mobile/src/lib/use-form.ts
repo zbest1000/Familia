@@ -1,5 +1,11 @@
 import { t } from "@familia/copy";
-import { checkupProblem, isNotFound, mayHaveWorked, savedAlready } from "@familia/sdk";
+import {
+  checkupProblem,
+  familyProblem,
+  isNotFound,
+  mayHaveWorked,
+  savedAlready,
+} from "@familia/sdk";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useRef } from "react";
 import { AccessibilityInfo } from "react-native";
@@ -35,6 +41,12 @@ type Options<V extends object> = {
    * for a check-in.
    */
   correctsFor?: number;
+  /**
+   * In place of `correctsFor`, where the API takes a repeat for the same thing whatever it says, as
+   * for an alert: only the very same answers get the same `draftId`, and only for so many
+   * milliseconds. `of` is what counts of them.
+   */
+  onlySame?: { for: number; of: (values: V) => object };
   /** Whether nothing of theirs is in it. What they write next is then something else. */
   isEmpty?: (values: V) => boolean;
   /** Only if the screen is still there. */
@@ -116,6 +128,18 @@ function tryAgain(
     : { id: randomUUID(), since: Date.now(), answers: [next] };
 }
 
+/** The same for `onlySame`: these answers, if they were tried a short while ago, or else a new ID. */
+function tryEach(before: NonNullable<Draft["triedEach"]>, answers: object, lasts: number) {
+  const next = JSON.stringify(answers);
+  const age = (since: number) => Date.now() - since;
+  const recent = before.filter(({ since }) => age(since) >= 0 && age(since) <= lasts);
+  const same = recent.find((one) => one.answers[0] === next);
+  const now = same
+    ? { ...same, answers: [...same.answers, next] }
+    : { id: randomUUID(), since: Date.now(), answers: [next] };
+  return { now, all: [...recent.filter((one) => one !== same), now] };
+}
+
 /**
  * A form that keeps what was typed while the person looks at other screens, in memory only. It
  * is forgotten once it is saved, or when they sign out. While it is saved it can't be sent
@@ -171,8 +195,12 @@ export function useForm<V extends object>(options: Options<V>): Form<V> {
       tell(wrong, quietly && wrong.field !== null);
       return false;
     }
-    const tried = tryAgain(latest(name).tried, values, now.current.correctsFor);
-    change(name, { tried, busy: true, problem: null, savedAs: null });
+    const { onlySame } = now.current;
+    const each =
+      onlySame && tryEach(latest(name).triedEach ?? [], onlySame.of(values), onlySame.for);
+    const tried = each?.now ?? tryAgain(latest(name).tried, values, now.current.correctsFor);
+    const ids = each ? { triedEach: each.all } : { tried };
+    change(name, { ...ids, busy: true, problem: null, savedAs: null });
     try {
       await now.current.save(values, { draftId: tried.id, draftTry: tried.answers.length });
     } catch (err) {
@@ -184,6 +212,8 @@ export function useForm<V extends object>(options: Options<V>): Form<V> {
       }
       // For a checkup it doesn't say which one. The same ID would be refused each time.
       if ((await checkupProblem(err)) === "already_saved") change(name, { tried: undefined });
+      // It was made, and is over by now. The next try is about a new one.
+      if ((await familyProblem(err)) === "family_ended") change(name, { tried: undefined });
       return tellWhy(err);
     }
     return finish();

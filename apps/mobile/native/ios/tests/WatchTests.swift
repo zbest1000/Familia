@@ -570,7 +570,7 @@ final class WhatIsPressedOnTheWatch: WithAWatch {
     XCTAssertEqual(page("13:00").lines.first, "Your doses are not on this watch.")
     XCTAssertEqual(page("13:00").brief.words, "Not on this watch")
     try store.take(state: state(3, doses: doses([], written: "09:10")))
-    XCTAssertEqual(page("13:00").lines, ["No dose times yet. You set them on the website."])
+    XCTAssertEqual(page("13:00").lines, ["No dose times yet. You set them on your iPhone."])
     try store.take(state: state(4, doses: doses([("08:00", 2, 0)], written: "09:10")))
     XCTAssertEqual(page("13:00").lines, ["Nothing left to mark today."])
     XCTAssertEqual(page("13:00").rows.map(\.note), ["Taken"])

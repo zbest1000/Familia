@@ -36,6 +36,7 @@ import {
   planValuesOf,
   RELATIONS,
   TYPES,
+  type PhotoIds,
   type PlanText,
   type PlanValues,
 } from "../../lib/me/plan-form";
@@ -45,7 +46,6 @@ import { sayNext } from "../../lib/say-next";
 import { useMe } from "../../lib/signed-in";
 import { useForm } from "../../lib/use-form";
 import { useLoad } from "../../lib/use-load";
-import { openWebsite } from "../../lib/website";
 import { whyFailed } from "../../lib/why-failed";
 import { useGo } from "../../navigation/go";
 import { Removal } from "../../records/Removal";
@@ -82,6 +82,8 @@ import {
   WhenLoaded,
   VERY_LARGE,
 } from "../../ui";
+
+import { PlanPhotos, throwAwayPhotos, uploadPhotos, usePhotosGo } from "./plan-photos";
 
 import type { ScreenProps } from "../../features/types";
 
@@ -556,28 +558,40 @@ const asDataUrl = (blob: Blob) =>
     reader.readAsDataURL(blob);
   });
 
-function Photo({ planId, side }: { planId: string; side: PlanSide }) {
-  const [isLarge, setIsLarge] = useState(false);
-  const name = t("en", `insurance.photo.${side}`);
+function Photo({
+  planId,
+  side,
+  isPreview = false,
+}: {
+  planId: string;
+  side: PlanSide;
+  isPreview?: boolean;
+}) {
   const { data, failed, reload } = useLoad(
     async () => asDataUrl(await api.insurancePhoto(planId, side)),
     t("en", "insurance.photo.failed"),
   );
   if (failed) return <LoadFailed message={failed} onRetry={() => void reload()} />;
   if (!data) return <Loading />;
+  return <Pictured uri={data} name={t("en", `insurance.photo.${side}`)} isPreview={isPreview} />;
+}
+
+/** As wide as a card, or small in the form. Pressing it shows it on the whole screen. */
+function Pictured({ uri, name, isPreview }: { uri: string; name: string; isPreview: boolean }) {
+  const [isLarge, setIsLarge] = useState(false);
   return (
     <>
       <Pressable
         accessibilityRole="imagebutton"
         accessibilityLabel={name}
         onPress={() => setIsLarge(true)}
-        style={photo.small}
+        style={[photo.small, isPreview && photo.preview]}
       >
-        <Image source={{ uri: data }} resizeMode="contain" style={photo.fill} />
+        <Image source={{ uri }} resizeMode="contain" style={photo.fill} />
       </Pressable>
       {/* `onRequestClose` is the Back button of Android. */}
       <Modal visible={isLarge} animationType="none" onRequestClose={() => setIsLarge(false)}>
-        {isLarge ? <WholePhoto uri={data} name={name} onClose={() => setIsLarge(false)} /> : null}
+        {isLarge ? <WholePhoto uri={uri} name={name} onClose={() => setIsLarge(false)} /> : null}
       </Modal>
     </>
   );
@@ -640,6 +654,7 @@ const photo = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: colors.waiting,
   },
+  preview: { maxWidth: 200 },
   fill: { flex: 1, width: "100%" },
   whole: { flex: 1, backgroundColor: colors.text },
   buttons: { flexDirection: "row", justifyContent: "space-between", padding: space.s4 },
@@ -690,7 +705,10 @@ export function InsuranceEditScreen({ route }: ScreenProps<{ id?: string }>) {
 
 function PlanForm({ plan }: { plan: InsurancePlan | null }) {
   const { saved, version, ...others } = useVersions(plan, planValuesOf);
-  return <Fields key={version} plan={saved} version={version} {...others} />;
+  const name = `insurance:${plan?.id ?? ""}:${version}`;
+  // Here, because the fields are new ones with each version, and the photos stay chosen.
+  const clearIfGone = usePhotosGo(name);
+  return <Fields key={version} plan={saved} name={name} clearIfGone={clearIfGone} {...others} />;
 }
 
 /** What each fold has in it. */
@@ -710,37 +728,52 @@ const isFilled = (value: PlanValues[keyof PlanValues]): boolean =>
 
 function Fields({
   plan,
-  version,
+  name,
+  clearIfGone,
   carried,
   onNewer,
 }: {
   plan: InsurancePlan | null;
-  version: string;
+  /** Of the form, for this version of the plan. */
+  name: string;
+  clearIfGone: () => void;
   carried: Partial<PlanValues> | null;
   onNewer: (newer: InsurancePlan, values: PlanValues) => void;
 }) {
   const go = useGo();
+  /** The photos first, and then the plan with them. */
+  const withPhotos = async (values: PlanValues, send: (ids: PhotoIds) => Promise<unknown>) => {
+    try {
+      await send(await uploadPhotos(values));
+      throwAwayPhotos(values);
+    } finally {
+      clearIfGone();
+    }
+  };
   const form = useForm<PlanValues>({
-    name: `insurance:${plan?.id ?? ""}:${version}`,
+    name,
     start: planValuesOf(plan),
     check: checkPlan,
     labels: PLAN_LABELS,
     save: (values, { draftId }) =>
-      plan
-        ? api.updateInsurancePlan(plan.id, {
-            ...planChanges(values, plan),
-            ifUpdatedAt: plan.updatedAt,
-          })
-        : api.addInsurancePlan({ ...planToSend(values), draftId }),
-    update: (id, values) => api.updateInsurancePlan(id, planToSend(values)),
+      withPhotos(values, (ids) =>
+        plan
+          ? api.updateInsurancePlan(plan.id, {
+              ...planChanges(values, plan, ids),
+              ifUpdatedAt: plan.updatedAt,
+            })
+          : api.addInsurancePlan({ ...planToSend(values, ids), draftId }),
+      ),
+    update: (id, values) =>
+      withPhotos(values, (ids) => api.updateInsurancePlan(id, planToSend(values, ids))),
     onSaved: () => {
       sayNext(t("en", "phone.help.plan.saved"));
       go.back();
     },
     explain: async (err) => {
-      if ((await insurancePlanProblem(err)) === "too_many_entries") {
-        return t("en", "insurance.tooMany");
-      }
+      const known = await insurancePlanProblem(err);
+      if (known === "too_many_entries") return t("en", "insurance.tooMany");
+      if (known === "photo_not_found") return t("en", "insurance.photo.gone");
       if (plan && isNotFound(err)) return t("en", "insurance.notFound");
       const now = (await changedSince(err)) as InsurancePlan | null;
       if (!now) return null;
@@ -896,30 +929,24 @@ function Fields({
           disabled={busy}
         />
       )}
-      <Part title={t("en", "insurance.form.photos")}>
-        {plan ? (
-          <>
-            <Text>{t("en", "phone.insurance.photos")}</Text>
-            <Button
-              look="second"
-              role="link"
-              icon={ICONS.website}
-              label={t("en", "phone.manageOnWebsite")}
-              onPress={() => void openWebsite("/records/insurance")}
-            />
-          </>
-        ) : (
-          // No button: it would lead away from a form that isn't saved, to a plan that isn't there.
-          <Text>{t("en", "phone.help.photosLater")}</Text>
+      <PlanPhotos
+        form={form}
+        plan={plan}
+        saved={(planId, side) => <Photo isPreview {...{ planId, side }} />}
+        chosen={(uri, side) => (
+          <Pictured isPreview uri={uri} name={t("en", `insurance.photo.${side}`)} />
         )}
-      </Part>
+      />
       <SavedAlready form={form} />
       {form.isChanged ? (
         <Button
           look="quiet"
           label={t("en", "form.discard")}
           disabled={busy}
-          onPress={form.discard}
+          onPress={() => {
+            throwAwayPhotos(form.now());
+            form.discard();
+          }}
         />
       ) : null}
     </Screen>
