@@ -6,7 +6,7 @@ import { t, type CopyKey } from "@familia/copy";
 import { OUR_ORIGINS } from "./website";
 
 /** What kind of link: the page of our website that it opens. */
-export type LinkPath = "/join";
+export type LinkPath = "/join" | "/guardian";
 
 export type LinkProblem =
   | "none"
@@ -23,6 +23,13 @@ const WHY: Record<LinkPath, Record<LinkProblem, CopyKey>> = {
     notALink: "join.notALink",
     otherSite: "join.otherSite",
     otherPage: "join.notAFamilyLink",
+    cutOff: "join.cutOff",
+  },
+  "/guardian": {
+    none: "join.noLink",
+    notALink: "phone.teen.notALink",
+    otherSite: "phone.teen.otherSite",
+    otherPage: "phone.teen.notALink",
     cutOff: "join.cutOff",
   },
 };

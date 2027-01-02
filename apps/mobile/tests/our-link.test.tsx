@@ -1,4 +1,4 @@
-// What counts as a link to join a family. Everything else is refused, and nothing of it is repeated.
+// What counts as a link to join a family, or of a teen. Everything else is refused, and nothing of it is repeated.
 
 import { en, t } from "@familia/copy";
 import { afterEach, expect, it, vi } from "vitest";
@@ -50,6 +50,19 @@ const WRONG: [string, LinkProblem][] = [
 ];
 it.each(WRONG)("refuses %j: %s", (text, problem) => {
   expect(readLink(text, "/join")).toEqual({ problem });
+});
+
+it("takes the link of a teen only where that is asked for, and says so", () => {
+  const teen = `https://app.our-app.test/guardian#${TOKEN}`;
+  expect(readLink(teen, "/guardian")).toEqual({ token: TOKEN });
+  expect(readLink(OURS, "/guardian")).toEqual({ problem: "otherPage" });
+  expect(readLink(teen.slice(0, -1), "/guardian")).toEqual({ problem: "cutOff" });
+  const why = (problem: LinkProblem) => whyNoLink(problem, "/guardian");
+  for (const problem of ["notALink", "otherPage"] as const) {
+    expect(why(problem)).toBe(t("en", "phone.teen.notALink"));
+  }
+  expect(why("otherSite")).toBe(t("en", "phone.teen.otherSite"));
+  for (const problem of ["none", "cutOff"] as const) expect(why(problem)).not.toMatch(/famil/i);
 });
 
 it("says why in words of its own, and never with what was pasted", () => {

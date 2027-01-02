@@ -21,6 +21,11 @@ import { Problem } from "./states";
 import { TextField } from "./TextField";
 
 const FIELD = "link";
+/** What the field is called, by what the link is for. */
+const PASTE = {
+  "/join": "join.paste",
+  "/guardian": "phone.teen.paste",
+} as const satisfies Record<LinkPath, CopyKey>;
 
 type Why = { text: string; isRefused?: boolean; isQuiet?: boolean };
 const because = (key: CopyKey, more: Partial<Why> = {}): Why => ({ text: t("en", key), ...more });
@@ -133,7 +138,8 @@ export function ScanOrPaste({
       <View style={styles.part}>
         <TextField
           name={FIELD}
-          label={t("en", "join.paste")}
+          // eslint-disable-next-line security/detect-object-injection -- one of two names
+          label={t("en", PASTE[path])}
           value={link}
           onChange={(text) => {
             setLink(text);

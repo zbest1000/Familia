@@ -19,7 +19,7 @@ export type AccountView =
 const STILL = {
   needs_details: "phone.acct.still.setup",
   needs_consent: "phone.acct.still.setup",
-  needs_guardian: "phone.acct.still.guardian",
+  needs_guardian: "teen.wait.notYet",
   consent_withdrawn: "phone.acct.still.withdrawn",
   restricted: "phone.acct.still.restricted",
 } as const satisfies Record<Exclude<AccountState, "ready">, CopyKey>;

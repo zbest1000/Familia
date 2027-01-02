@@ -25,7 +25,6 @@ export const phoneAcct = {
   "phone.acct.slow": "This is taking longer than usual. Check your connection.",
   // After "Check again", when nothing has changed. One for each state.
   "phone.acct.still.setup": "This account isn't ready yet.",
-  "phone.acct.still.guardian": "Your parent or guardian hasn't confirmed yet.",
   "phone.acct.still.withdrawn": "You haven't agreed again yet.",
   "phone.acct.still.restricted": "Nothing has changed.",
   "phone.acct.support": "Write to support",

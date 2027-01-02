@@ -30,6 +30,7 @@ import { MainNavigator } from "./MainNavigator";
 import { useAddresses } from "./open-from";
 import { OpenFrom } from "./OpenFrom";
 import { Pages } from "./Pages";
+import { WaitNavigator } from "./WaitNavigator";
 import { whenUnlocked } from "./when-unlocked";
 import { Workers } from "./Workers";
 
@@ -85,6 +86,17 @@ function ForAccount({ view, check }: ReturnType<typeof useAccount>) {
     );
   }
   const { me } = view;
+  if (me.accountState === "needs_guardian") {
+    return (
+      // Nothing of it is kept. Once someone has confirmed them, `Ready` takes its place.
+      <Pages whose={null}>
+        <SignedInAs me={me}>
+          <WaitNavigator />
+        </SignedInAs>
+        <OpensCopy />
+      </Pages>
+    );
+  }
   if (me.accountState !== "ready") {
     return (
       <>

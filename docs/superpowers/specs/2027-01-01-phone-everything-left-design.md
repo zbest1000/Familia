@@ -416,6 +416,15 @@ The ones of the website for the same rules are the model. Nothing ticked at firs
 - News for Home: `teen.notice.open` with the way to the page.
 - On the emergency card of a teen: `teen.emergency.guardianSees`, if it isn't there.
 
+Corrected while it was built:
+
+- The waiting page has a small stack of its own (`WaitNavigator`), as the code as wide as the phone, Privacy and Devices need one. It has routes only for what the API answers for an account in this state. A page that takes `useMe` fails there, so that no health page can be added by mistake.
+- Signing in with a second step isn't offered there: that page is also about the lock of this app, which begins once the account is ready. It is still on the website.
+- `AskFirst` asks before ending, as everywhere else, and not `AskSheet`. A lost answer says that nobody knows, and not that it failed.
+- The one link part for both is `LinkWithCode`.
+- New texts beyond those above: `phone.teen.otherSite` (the one of `join.*` speaks of a family), `phone.teen.adultsOnly`, `phone.teen.card.closes`, and `phone.teen.families`, as the page is called "What you agreed to" on the phone and not "Privacy choices".
+- `teen.emergency.guardianSees` was there already.
+
 Tests: a teen sees no way to confirm and no button to end it. The card of a teen is fetched only on the press, once, and is gone after locking. The token is in no param. Nothing is sent without relation and box. Each answer of `guardianProblem`. The waiting page makes no health request, shows the link, and goes on by itself once confirmed. Words for those without a name.
 
 ## 7. Package E: doctor and health systems

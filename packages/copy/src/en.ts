@@ -33,6 +33,7 @@ import { phoneHelp } from "./features/phone-help.js";
 import { phoneLock } from "./features/phone-lock.js";
 import { phoneNum } from "./features/phone-num.js";
 import { phoneRec } from "./features/phone-rec.js";
+import { phoneTeen } from "./features/phone-teen.js";
 import { phoneUi } from "./features/phone-ui.js";
 import { pregnancy } from "./features/pregnancy.js";
 import { reminders } from "./features/reminders.js";
@@ -2095,6 +2096,7 @@ export const en = {
   ...phoneNum,
   ...phoneBody,
   ...phoneFamily,
+  ...phoneTeen,
   ...phoneHelp,
   ...phoneLock,
   ...phoneCare,

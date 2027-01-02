@@ -12,7 +12,7 @@ import { askAgain, askAnew } from "../../lib/account";
 import { api } from "../../lib/api";
 import { useDates } from "../../lib/me/dates";
 import { notice } from "../../lib/notice";
-import { useMe } from "../../lib/signed-in";
+import { usePerson } from "../../lib/signed-in";
 import { useGo } from "../../navigation/go";
 import { Part, Row, Rows, Screen, Text } from "../../ui";
 import { SupportLink } from "../Support";
@@ -23,7 +23,7 @@ const KINDS = ["terms", "health_data", "family_name_age"] as const satisfies Con
 
 /** The texts that they agreed to, each with how it ends. */
 export function PrivacyScreen() {
-  const { consents } = useMe();
+  const { consents } = usePerson();
   const { day, date } = useDates();
   const go = useGo();
   const mayEndProposed = useMayEndProposed();
@@ -114,10 +114,12 @@ const Withdraw = ({
  * it for the other person too. False only if there is none for sure.
  */
 function useMayEndProposed(): boolean {
-  const { familyEnabled } = useMe();
+  const { familyEnabled, accountState } = usePerson();
+  // The API answers this only then. A teen who waits for a guardian can be here too.
+  const canAsk = familyEnabled && accountState === "ready";
   const [mayEnd, setMayEnd] = useState(familyEnabled);
   useEffect(() => {
-    if (!familyEnabled) return undefined;
+    if (!canAsk) return undefined;
     let isHere = true;
     api.proposedFamilies().then(
       (proposed) => isHere && setMayEnd(proposed.length > 0),
@@ -126,6 +128,6 @@ function useMayEndProposed(): boolean {
     return () => {
       isHere = false;
     };
-  }, [familyEnabled]);
+  }, [canAsk]);
   return mayEnd;
 }

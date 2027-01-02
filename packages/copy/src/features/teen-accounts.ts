@@ -191,9 +191,4 @@ export const teenAccounts = {
     "Nobody else in the app can see your health records. A doctor sees only what you show them, through a link that you make. Your parent or guardian can open your emergency card.",
   "teen.emergency.guardianSees":
     "Your parent or guardian can open this card too, without its code. You can see when they did in Me, under Teen accounts.",
-
-  // The phone app
-  "phone.guardian.title": "Ask a parent or guardian",
-  "phone.guardian":
-    "A parent or legal guardian has to confirm your account before you can use it. You can make a link for them on our website. Then come back to this app.",
 } as const;

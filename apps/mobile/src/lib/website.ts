@@ -31,7 +31,6 @@ export const SUPPORT_EMAIL = extra?.supportEmail ?? "";
 export type WebsitePage =
   | "/signup"
   | "/setup/account"
-  | "/setup/guardian"
   | "/home"
   | "/checkin"
   | "/cycle"
