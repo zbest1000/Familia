@@ -18,9 +18,14 @@ export function Press({
   const { borderRadius, ...rest } = at(false);
   // Without corners there is nothing to cut.
   if (!borderRadius) return <Pressable {...props} style={({ pressed }) => at(pressed)} />;
+  const { place } = split(rest);
+  const fills = isWide(place) && styles.fills;
   return (
-    <View style={[split(rest).place, styles.around, { borderRadius }]}>
-      <Pressable {...props} style={({ pressed }) => [split(at(pressed)).look, styles.fills]} />
+    <View style={[place, styles.around, { borderRadius }]}>
+      <Pressable
+        {...props}
+        style={({ pressed }) => [split(at(pressed)).look, styles.fits, fills]}
+      />
     </View>
   );
 }
@@ -40,8 +45,14 @@ function split(style: ViewStyle): { place: ViewStyle; look: ViewStyle } {
   };
 }
 
+/** Whether its width comes from the page, and not from its words. */
+const isWide = ({ alignSelf = "stretch", width }: ViewStyle): boolean =>
+  alignSelf === "stretch" || width !== undefined;
+
 const styles = StyleSheet.create({
-  around: { overflow: "hidden" },
-  // Beside a higher one, the part around it grows, and the button with it.
+  // A line, so that the button is always as high as the part around it, without growing. React Native
+  // gives what grows in a column all the height that is left on the page, and not only what it needs.
+  around: { overflow: "hidden", flexDirection: "row" },
+  fits: { flexShrink: 1 },
   fills: { flexGrow: 1 },
 });

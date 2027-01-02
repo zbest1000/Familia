@@ -86,9 +86,45 @@ describe("where a button stands", () => {
       </Buttons>,
     );
     for (const label of ["Yes", "No"]) {
-      expect(around(button(label)).alignSelf).toBe("flex-start");
-      // It fills the part around it, also if that is higher than its words.
-      expect(lookOf(button(label))).toMatchObject({ flexGrow: 1, minHeight: 48 });
+      // In a line, a button is as high as the part around it, also if that is higher than its words.
+      expect(around(button(label))).toMatchObject({
+        alignSelf: "flex-start",
+        flexDirection: "row",
+      });
+      expect(lookOf(button(label))).toMatchObject({ minHeight: 48 });
+      expect(lookOf(button(label)).alignSelf).toBeUndefined();
+    }
+  });
+
+  // A phone gives what grows all the room that is left on the page: "Start a check-in" on Home was
+  // as high as the whole screen, and everything below it was gone.
+  it("never grows if it is only as wide as its words", async () => {
+    await show(
+      <>
+        <Button look="light" label="Start a check-in" onPress={nothing} />
+        <Button look="second" compact label="Open" onPress={nothing} />
+      </>,
+    );
+    for (const label of ["Start a check-in", "Open"]) {
+      expect(lookOf(button(label)).flexGrow).toBeUndefined();
+      // Long words still go on in a second line.
+      expect(lookOf(button(label)).flexShrink).toBe(1);
+    }
+  });
+
+  it("is as wide as the part around it, where that is as wide as the page", async () => {
+    await show(
+      <>
+        <Button label="Save" onPress={nothing} />
+        <RoundButton icon={ICONS.goBack} label="Back" onPress={nothing} />
+        <Cells>
+          <Cell kind="visits" title="Visits" onPress={nothing} />
+        </Cells>
+      </>,
+    );
+    for (const label of ["Save", "Back", "Visits"]) {
+      expect(around(button(label)).flexDirection).toBe("row");
+      expect(lookOf(button(label)).flexGrow).toBe(1);
     }
   });
 
